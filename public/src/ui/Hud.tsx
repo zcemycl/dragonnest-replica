@@ -306,11 +306,15 @@ function MouseSpeed() {
 
 function Preview() {
   const pace = useHud((s) => s.pace);
+  const speed =
+    pace === 0 ? "Stop" : `${pace === 1 ? "1" : pace === 0.5 ? "½" : "¼"}×`;
   const rows: [string[], string][] = [
-    [["Drag"], "Look around"],
+    [["Drag"], "Orbit"],
+    [["Right drag"], "Pan"],
     [["Scroll"], "Zoom"],
     [["V"], "Front, side, back"],
-    [["T"], `Slow motion (${pace === 1 ? "1" : pace === 0.5 ? "½" : "¼"}×)`],
+    [["T"], `Slow / stop (${speed})`],
+    [["F"], pace === 0 ? "Resume" : "Freeze"],
     [["1", "="], "Skills"],
     [["Click"], "Attack"],
     [["W", "A", "S", "D"], "Walk"],

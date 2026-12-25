@@ -271,10 +271,13 @@ export class Game {
     pitch: 0.22,
     dist: 5.5,
     at: new THREE.Vector3(),
+    pan: new THREE.Vector3(),
     moved: 0,
     view: 0,
+    panDrag: false,
   };
   private pace = 1;
+  private paceWas = 1;
   private readonly off: (() => void)[] = [];
 
   constructor(
@@ -427,22 +430,26 @@ export class Game {
       this.heroPos.set(0, 0, 0);
       this.camAt.set(0, 1.3, 0);
       this.orb.at.set(0, 1, 0);
+      this.orb.pan.set(0, 0, 0);
       this.orb.yaw = 0.7;
       this.orb.pitch = 0.22;
       this.orb.dist = 4.5;
       this.orb.view = 3;
+      this.orb.panDrag = false;
+      this.paceWas = 1;
       hud.set({
         phase: "play",
         wave: 0,
         waves: 0,
         banner: null,
         boss: null,
+        pace: 1,
         notice: {
           id: ++this.ids,
           text: "Skill preview",
           sub: hud.get().touch
-            ? "Drag to look around · View and 1× at the top"
-            : "Drag to look around · T slow motion · V front, side, back",
+            ? "Drag to look around · View, speed and Freeze at the top"
+            : "Drag to orbit · Right-drag to pan · T slow / stop · F freeze · V views",
         },
       });
       return;
@@ -1308,7 +1315,13 @@ export class Game {
   // ---- hero actions --------------------------------------------------------
 
   private attack() {
-    if (this.busy > 0 || !this.heroAlive || this.ended || this.guardT > 0)
+    if (
+      this.frozen ||
+      this.busy > 0 ||
+      !this.heroAlive ||
+      this.ended ||
+      this.guardT > 0
+    )
       return;
     // the mace chain is three pitch-like throws and a spinning lunge (art/characters/anime_male/combo.py); other weapons swing four times
     const hits = 4;
@@ -1437,6 +1450,7 @@ export class Game {
 
   private dodge() {
     if (
+      this.frozen ||
       this.dodgeCd > 0 ||
       !this.heroAlive ||
       this.ended ||
@@ -1465,6 +1479,7 @@ export class Game {
 
   private jump() {
     if (
+      this.frozen ||
       this.heroPos.y > 0.01 ||
       this.rooted ||
       this.guardT > 0 ||
@@ -1482,6 +1497,9 @@ export class Game {
   private get playing() {
     return hud.get().phase === "play" && !hud.get().paused;
   }
+  private get frozen() {
+    return this.practice && this.pace === 0;
+  }
   /** The move stick: x to his left, z ahead, -1 to 1 each; pass null when it is let go. A small push walks nowhere. */
   setStick(x: number, z: number): void;
   setStick(off: null): void;
@@ -1492,9 +1510,7 @@ export class Game {
   touchLook(dx: number, dy: number, now: number) {
     if (!this.playing) return;
     if (this.practice) {
-      const o = this.orb;
-      o.yaw -= dx * 0.008;
-      o.pitch = clamp(o.pitch + dy * 0.006, -0.25, 1.45);
+      this.orbitBy(dx, dy);
       return;
     }
     this.turnView(-dx * hud.get().mouse * TOUCH_STEP);
@@ -1519,16 +1535,19 @@ export class Game {
       this.keys.delete(key);
       return;
     }
-    if (!this.playing) return;
+    if (!this.playing || this.frozen) return;
     this.keys.add(key);
     this.cast(i);
   }
-  /** Skill preview only: the V and T keys. */
+  /** Skill preview only: the V, T and F keys. */
   touchView() {
     if (this.practice) this.nextView();
   }
   touchPace() {
     if (this.practice) this.nextPace();
+  }
+  touchFreeze() {
+    if (this.practice) this.toggleFreeze();
   }
 
   /** Show the next twelve skills on the bar, wrapping round. */
@@ -1542,6 +1561,7 @@ export class Game {
     if (
       hud.get().phase !== "play" ||
       hud.get().paused ||
+      this.frozen ||
       !this.heroAlive ||
       this.ended ||
       this.rooted ||
@@ -2689,8 +2709,9 @@ export class Game {
         k = this.slow;
       }
       if (this.practice) k *= this.pace;
-      if (s.phase === "play") this.simulate(real * k);
-      else {
+      if (s.phase === "play") {
+        if (!this.frozen) this.simulate(real * k);
+      } else {
         this.fx.update(real * 0.6);
         this.hero.update(real, 0, 0);
         for (const f of this.foes) f.rig.update(real, 0, f.pos.y);
@@ -2699,7 +2720,7 @@ export class Game {
       this.dim = damp(this.dim, this.dimT > 0 ? 1 : 0, 6, real);
       this.world.setDim(this.dim);
       this.world.update(
-        real * Math.max(k, 0.2),
+        this.frozen ? 0 : real * Math.max(k, 0.2),
         this.heroPos,
         this.camera.position,
       );
@@ -2707,8 +2728,8 @@ export class Game {
       if (this.practice) this.orbitCamera(real);
     }
     this.post.setScene(this.world.scene, this.camera);
-    this.post.render(s.paused ? 0 : real, this.center);
-    this.drawOverlay(s.paused ? 0 : real);
+    this.post.render(s.paused || this.frozen ? 0 : real, this.center);
+    this.drawOverlay(s.paused || this.frozen ? 0 : real);
     this.hudT -= real;
     if (this.hudT <= 0) {
       this.hudT = 0.08;
@@ -3103,9 +3124,9 @@ export class Game {
   private orbitCamera(dt: number) {
     const o = this.orb,
       H = this.heroPos;
-    o.at.x = damp(o.at.x, H.x, 8, dt);
-    o.at.z = damp(o.at.z, H.z, 8, dt);
-    o.at.y = damp(o.at.y, H.y + 1, 6, dt);
+    o.at.x = damp(o.at.x, H.x + o.pan.x, 8, dt);
+    o.at.z = damp(o.at.z, H.z + o.pan.z, 8, dt);
+    o.at.y = damp(o.at.y, H.y + 1 + o.pan.y, 6, dt);
     const c = Math.cos(o.pitch),
       d = o.dist * (this.dimT > 0 ? 1.35 : 1);
     this.camera.position.set(
@@ -3124,16 +3145,47 @@ export class Game {
     this.camera.lookAt(o.at);
     this.center.set(0.5, 0.5);
   }
+  private orbitBy(dx: number, dy: number) {
+    const o = this.orb;
+    o.moved += Math.abs(dx) + Math.abs(dy);
+    o.yaw -= dx * 0.008;
+    o.pitch = clamp(o.pitch + dy * 0.006, -0.25, 1.45);
+  }
+  private panBy(dx: number, dy: number) {
+    const o = this.orb,
+      k = 0.0022 * o.dist;
+    o.pan.x -= Math.cos(o.yaw) * dx * k;
+    o.pan.z += Math.sin(o.yaw) * dx * k;
+    o.pan.y = clamp(o.pan.y + dy * k, -2, 6);
+  }
   /** V: front, his right, back, his left, measured from the way he faces. */
   private nextView() {
     const o = this.orb;
     o.view = (o.view + 1) % 4;
     o.yaw = this.yaw + [0.35, -Math.PI / 2, Math.PI, Math.PI / 2][o.view];
     o.pitch = 0.18;
+    o.pan.set(0, 0, 0);
   }
-  /** T: full speed, half, a quarter. */
+  /** T: full speed, half, a quarter, stop. */
   private nextPace() {
-    this.pace = this.pace === 1 ? 0.5 : this.pace === 0.5 ? 0.25 : 1;
+    this.pace =
+      this.pace === 1
+        ? 0.5
+        : this.pace === 0.5
+          ? 0.25
+          : this.pace === 0.25
+            ? 0
+            : 1;
+    if (this.pace > 0) this.paceWas = this.pace;
+    hud.set({ pace: this.pace });
+  }
+  /** F: hold the current pose, or resume the last speed. */
+  private toggleFreeze() {
+    if (this.pace === 0) this.pace = this.paceWas || 1;
+    else {
+      this.paceWas = this.pace;
+      this.pace = 0;
+    }
     hud.set({ pace: this.pace });
   }
 
@@ -3221,6 +3273,7 @@ export class Game {
       if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.dodge();
       if (this.practice && e.code === "KeyV") this.nextView();
       if (this.practice && e.code === "KeyT") this.nextPace();
+      if (this.practice && e.code === "KeyF") this.toggleFreeze();
       if (e.code === "Space") this.jump();
     });
     on(window, "keyup", (e) => {
@@ -3235,6 +3288,7 @@ export class Game {
       if (!playing()) return;
       if (this.practice) {
         this.drag = true;
+        this.orb.panDrag = e.button === 2 || e.shiftKey;
         this.orb.moved = 0;
         return;
       } // attacks on release, if it wasn't a drag
@@ -3248,9 +3302,17 @@ export class Game {
     });
     on(window, "mouseup", (e) => {
       if (this.practice) {
-        if (this.drag && e.button === 0 && this.orb.moved < 5 && playing())
+        if (
+          this.drag &&
+          e.button === 0 &&
+          !this.orb.panDrag &&
+          this.orb.moved < 5 &&
+          playing() &&
+          !this.frozen
+        )
           this.queued = true;
         this.drag = false;
+        this.orb.panDrag = false;
         return;
       }
       if (e.button === 0) this.mouse = false;
@@ -3266,10 +3328,8 @@ export class Game {
       const dx = clamp(e.movementX, -160, 160),
         dy = clamp(e.movementY, -160, 160);
       if (this.practice) {
-        const o = this.orb;
-        o.moved += Math.abs(dx) + Math.abs(dy);
-        o.yaw -= dx * 0.008;
-        o.pitch = clamp(o.pitch + dy * 0.006, -0.25, 1.45);
+        if (this.orb.panDrag) this.panBy(dx, dy);
+        else this.orbitBy(dx, dy);
         return;
       }
       this.turnView(-dx * hud.get().mouse * MOUSE_STEP);

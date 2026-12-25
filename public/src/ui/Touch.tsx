@@ -290,7 +290,16 @@ function TopButtons({ game }: { game: Game }) {
       )}
       {practice && (
         <button type="button" className={btn} onClick={() => game.touchPace()}>
-          {pace === 1 ? "1×" : pace === 0.5 ? "½×" : "¼×"}
+          {pace === 0 ? "Stop" : pace === 1 ? "1×" : pace === 0.5 ? "½×" : "¼×"}
+        </button>
+      )}
+      {practice && (
+        <button
+          type="button"
+          className={btn}
+          onClick={() => game.touchFreeze()}
+        >
+          {pace === 0 ? "Resume" : "Freeze"}
         </button>
       )}
       {document.fullscreenEnabled && (

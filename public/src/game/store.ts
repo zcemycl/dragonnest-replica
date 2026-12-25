@@ -43,7 +43,7 @@ export interface Hud {
   /** Mouse speed, 1 to MOUSE_MAX, and a count of changes made so the readout knows when to show. */
   mouse: number;
   mouseNote: number;
-  /** Skill preview: no foes and a free camera; pace is its slow motion. */
+  /** Skill preview: no foes and a free camera; pace is its slow motion (0 stops the animation). */
   practice: boolean;
   pace: number;
   /** The costume picked on the ready stage (a Costume id); kept between visits. */

@@ -1,18 +1,9 @@
-# dragonnest-replica
+# DragonNest Replica
 
-Static SPA, FastAPI Lambda, and Terraform. GitHub Pages basename `/dragonnest-replica`.
-
-## Screenshots
-
-![Cleric class select](docs/screenshots/character-cleric.png)
-
-![Saint Cross](docs/screenshots/skill-saint-cross.png)
-
-![Goblins](docs/screenshots/monsters-goblins.png)
-
-![Pigs](docs/screenshots/monsters-pigs.png)
-
-![Ox boss](docs/screenshots/monsters-ox.png)
+| | | |
+| --- | --- | --- |
+| ![Cleric](docs/screenshots/image.png) | ![Saint Cross](<docs/screenshots/Screenshot 2026-12-25 161205.png>) | ![Goblins](docs/screenshots/monsters-goblins.png) |
+| ![Pigs](docs/screenshots/monsters-pigs.png) | ![Ox boss](docs/screenshots/monsters-ox.png) | ![Cleric](<docs/screenshots/Screenshot 2026-12-25 163031.png>) |
 
 ## Layout
 
