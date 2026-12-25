@@ -33,6 +33,7 @@ skip_glob = [".venv/**", "node_modules/**", "**/dist/**"]
 known_first_party = [
     "agents",
     "auth",
+    "constants",
     "models",
     "prompts",
     "routers",

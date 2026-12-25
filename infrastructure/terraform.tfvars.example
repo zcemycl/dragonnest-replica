@@ -1,3 +1,22 @@
 aws_region   = "eu-west-2"
 project_name = "dragonnest-replica"
 environment  = "dev"
+
+# Existing networking — fill with IDs from your account
+vpc_id = "vpc-xxxxxxxxxxxxxxxxx"
+
+public_subnet_ids = []
+
+private_subnet_ids = [
+  "subnet-ccccccccccccccccc",
+  "subnet-ddddddddddddddddd",
+]
+
+user_private_cors_allowed_origins = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "https://zcemycl.github.io",
+]
+
+# First apply: keep false until an image is in ECR.
+create_api_lambda = false
