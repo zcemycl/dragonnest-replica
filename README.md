@@ -14,7 +14,7 @@
 | [`infrastructure/`](infrastructure/) | IaC | Terraform AWS; reuses existing VPC/subnets |
 | [`scripts/`](scripts/) | CI parity and GitHub secrets sync | Bash |
 
-The SPA is the Awakening Arena UI. API, Terraform, and env samples are not filled in yet.
+The SPA is the Awakening Arena UI. Terraform currently provisions Cognito only. API and env samples are not filled in yet.
 
 ## Setup
 
@@ -73,11 +73,11 @@ CI secrets: `ECR_REGISTRY`, `LAMBDA_API_ECR_REPOSITORY`, `LAMBDA_API_FUNCTION_NA
 
 ## `infrastructure/` — Terraform
 
-Reuses an existing VPC; does not create networking. Remote state is S3 (+ DynamoDB lock).
+Cognito user pool, SPA client, and identity pool. Remote state is S3 (+ DynamoDB lock).
 
 ```bash
 cd infrastructure
-cp terraform.tfvars.example terraform.tfvars   # set vpc_id + private_subnet_ids
+cp terraform.tfvars.example terraform.tfvars
 cp backend.hcl.example backend.hcl             # set bucket + lock table
 terraform init -backend-config=backend.hcl
 terraform plan

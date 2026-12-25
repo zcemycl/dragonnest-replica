@@ -1,0 +1,9 @@
+# Copy to backend.hcl (gitignored) for local init:
+#   cp backend.hcl.example backend.hcl
+#   terraform init -backend-config=backend.hcl
+
+bucket         = "your-tf-state-bucket"
+key            = "dragonnest-replica/dev/terraform.tfstate"
+region         = "eu-west-2"
+dynamodb_table = "your-tf-state-lock-table"
+encrypt        = true

@@ -35,6 +35,7 @@ concurrency:
 
 permissions:
   contents: read
+  id-token: write
 
 env:
   TF_WORKING_DIR: infrastructure
@@ -56,8 +57,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ secrets.AWS_REGION }}
 
       - name: Set up Terraform
@@ -79,71 +79,19 @@ jobs:
 
       - name: Write terraform.tfvars
         env:
-          TF_VPC_ID: ${{ secrets.TF_VPC_ID }}
-          TF_PRIVATE_SUBNET_IDS: ${{ secrets.TF_PRIVATE_SUBNET_IDS }}
-          TF_PUBLIC_SUBNET_IDS: ${{ secrets.TF_PUBLIC_SUBNET_IDS }}
           TF_AWS_REGION: ${{ secrets.AWS_REGION }}
-          TF_CREATE_API_LAMBDA: ${{ secrets.TF_CREATE_API_LAMBDA || 'true' }}
         run: |
           python3 <<'PY'
-          import json
           import os
           from pathlib import Path
 
-          def parse_list(raw: str, name: str) -> list[str]:
-              raw = (raw or "").strip()
-              if not raw:
-                  return []
-              try:
-                  value = json.loads(raw)
-              except json.JSONDecodeError as exc:
-                  raise SystemExit(f"{name} must be a JSON array, e.g. [\"subnet-abc\"]") from exc
-              if not isinstance(value, list) or not all(isinstance(x, str) for x in value):
-                  raise SystemExit(f"{name} must be a JSON array of strings")
-              return value
-
-          vpc_id = os.environ["TF_VPC_ID"].strip()
-          if not vpc_id:
-              raise SystemExit("TF_VPC_ID secret is required")
-
-          private = parse_list(os.environ.get("TF_PRIVATE_SUBNET_IDS", ""), "TF_PRIVATE_SUBNET_IDS")
-          if not private:
-              raise SystemExit("TF_PRIVATE_SUBNET_IDS secret is required (JSON array)")
-
-          public = parse_list(os.environ.get("TF_PUBLIC_SUBNET_IDS", "[]"), "TF_PUBLIC_SUBNET_IDS")
           region = (os.environ.get("TF_AWS_REGION") or "eu-west-2").strip()
           environment = os.environ["TF_ENVIRONMENT"].strip()
-
-          def hcl_list(items: list[str]) -> str:
-              if not items:
-                  return "[]"
-              inner = ",\n".join(f'  "{x}"' for x in items)
-              return f"[\n{inner},\n]"
-
-          create_api = (
-              os.environ.get("TF_CREATE_API_LAMBDA", "true").strip().lower()
-              in ("1", "true", "yes")
-          )
-
           content = "\n".join(
               [
                   f'aws_region   = "{region}"',
                   'project_name = "dragonnest-replica"',
                   f'environment  = "{environment}"',
-                  "",
-                  f'vpc_id = "{vpc_id}"',
-                  "",
-                  f"public_subnet_ids = {hcl_list(public)}",
-                  "",
-                  f"private_subnet_ids = {hcl_list(private)}",
-                  "",
-                  f"create_api_lambda = {'true' if create_api else 'false'}",
-                  "",
-                  "user_private_cors_allowed_origins = [",
-                  '  "http://localhost:3000",',
-                  '  "http://127.0.0.1:3000",',
-                  '  "https://zcemycl.github.io",',
-                  "]",
                   "",
               ]
           )
