@@ -1,0 +1,158 @@
+import { useSyncExternalStore } from "react";
+import type { ClassId, StepKind, Tint } from "./types";
+
+export type Phase = "select" | "splash" | "play" | "clear" | "defeat";
+
+export interface Banner {
+  id: number;
+  name: string;
+  ribbon: string;
+  kind: StepKind;
+  tint: Tint;
+  awakening: boolean;
+}
+
+export interface Hud {
+  phase: Phase;
+  paused: boolean;
+  muted: boolean;
+  classId: ClassId;
+  arena: number;
+  level: number;
+  hp: number;
+  maxHp: number;
+  gauge: number;
+  cds: number[];
+  /** Parries left on the ward buff (0: none). */
+  ward: number;
+  /** Which twelve skills the bar shows; Z flips it. */
+  page: number;
+  combo: number;
+  bestCombo: number;
+  kills: number;
+  damage: number;
+  time: number;
+  wave: number;
+  waves: number;
+  foes: number;
+  boss: { name: string; hp: number; max: number } | null;
+  banner: Banner | null;
+  notice: { id: number; text: string; sub: string } | null;
+  hurt: number;
+  locked: boolean;
+  /** Mouse speed, 1 to MOUSE_MAX, and a count of changes made so the readout knows when to show. */
+  mouse: number;
+  mouseNote: number;
+  /** Skill preview: no foes and a free camera; pace is its slow motion. */
+  practice: boolean;
+  pace: number;
+  /** The costume picked on the ready stage (a Costume id); kept between visits. */
+  costume: string;
+  /** A touch screen (or ?touch in the address): on-screen controls instead of keyboard and mouse. */
+  touch: boolean;
+}
+
+export const MOUSE_MAX = 20;
+const MOUSE_DEFAULT = 8,
+  MOUSE_KEY = "awakening-arena.mouse";
+const validMouse = (n: number) =>
+  Math.min(MOUSE_MAX, Math.max(1, Math.round(n)));
+/** Storage can be blocked by the browser; the setting then lasts until the page closes. */
+function savedMouse() {
+  try {
+    const n = Number(localStorage.getItem(MOUSE_KEY));
+    return n ? validMouse(n) : MOUSE_DEFAULT;
+  } catch {
+    return MOUSE_DEFAULT;
+  }
+}
+
+function isTouch() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.has("touch")) return q.get("touch") !== "0";
+    return matchMedia("(pointer: coarse)").matches;
+  } catch {
+    return false;
+  }
+}
+
+let state: Hud = {
+  phase: "select",
+  paused: false,
+  muted: false,
+  classId: "cleric",
+  arena: 0,
+  level: 0,
+  hp: 1000,
+  maxHp: 1000,
+  ward: 0,
+  gauge: 0,
+  cds: [],
+  page: 0,
+  combo: 0,
+  bestCombo: 0,
+  kills: 0,
+  damage: 0,
+  time: 0,
+  wave: 0,
+  waves: 4,
+  foes: 0,
+  boss: null,
+  banner: null,
+  notice: null,
+  hurt: 0,
+  locked: false,
+  mouse: savedMouse(),
+  mouseNote: 0,
+  practice: false,
+  pace: 1,
+  costume: "",
+  touch: isTouch(),
+};
+const subs = new Set<() => void>();
+
+const COSTUME_KEY = "awakening-arena.costume";
+function savedCostume() {
+  try {
+    return localStorage.getItem(COSTUME_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+export function setCostume(id: string) {
+  hud.set({ costume: id });
+  try {
+    localStorage.setItem(COSTUME_KEY, id);
+  } catch {
+    /* not saved */
+  }
+}
+state = { ...state, costume: savedCostume() };
+
+export const hud = {
+  get: () => state,
+  set(patch: Partial<Hud>) {
+    state = { ...state, ...patch };
+    subs.forEach((f) => f());
+  },
+};
+
+export function setMouse(n: number) {
+  const mouse = validMouse(n);
+  hud.set({ mouse, mouseNote: state.mouseNote + 1 });
+  try {
+    localStorage.setItem(MOUSE_KEY, String(mouse));
+  } catch {
+    /* not saved */
+  }
+}
+
+const subscribe = (f: () => void) => {
+  subs.add(f);
+  return () => {
+    subs.delete(f);
+  };
+};
+export const useHud = <T>(pick: (s: Hud) => T): T =>
+  useSyncExternalStore(subscribe, () => pick(state));

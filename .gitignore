@@ -365,3 +365,7 @@ local-agent/.agent_data/
 # Project: root tooling caches
 # ---------------------------------------------------------------------------
 .cache/pre-commit/
+
+# Character GLBs and VFX WebPs load from the Christmas S3 bucket, not git.
+*.glb
+*.webp

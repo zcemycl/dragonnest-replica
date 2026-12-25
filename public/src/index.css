@@ -1,0 +1,205 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Saira Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-title: "Metamorphous", ui-serif, Georgia, serif;
+  --color-ink: #05070d;
+  --color-gold: #f3c66b;
+  --color-bone: #efe6d4;
+  --animate-pop: pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
+  --animate-banner: banner 2.6s both;
+  --animate-line: line 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-badge: badge 2.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-notice: notice 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-note: note 1.8s both;
+  --animate-title: title 2.6s cubic-bezier(0.15, 0.85, 0.25, 1) both;
+  --animate-flare: flare 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-hurt: hurt 0.6s ease-out both;
+  --animate-ready: ready 1.3s ease-in-out infinite;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-ink);
+  color: var(--color-bone);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+button {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+}
+
+/* Engraved gold lettering for class and arena names. */
+@utility gilded {
+  font-family: var(--font-title);
+  text-transform: uppercase;
+  background: linear-gradient(
+    180deg,
+    #fffbe8 6%,
+    #f7cf78 34%,
+    #b5651f 56%,
+    #ffd98a 68%,
+    #8a3d12 96%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 rgb(40 12 2 / 0.9))
+    drop-shadow(0 0 18px rgb(255 120 30 / 0.45));
+}
+@utility wide {
+  font-stretch: 125%;
+}
+@utility ribbon {
+  clip-path: polygon(
+    0.7em 0,
+    calc(100% - 0.7em) 0,
+    100% 50%,
+    calc(100% - 0.7em) 100%,
+    0.7em 100%,
+    0 50%
+  );
+}
+
+@keyframes pop {
+  from {
+    transform: scale(1.5);
+  }
+}
+@keyframes banner {
+  0% {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  8%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes line {
+  0%,
+  5% {
+    transform: scaleX(0);
+  }
+  24%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes badge {
+  0%,
+  14% {
+    opacity: 0;
+    transform: scale(2.2) rotate(-90deg);
+  }
+  26%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes notice {
+  0% {
+    opacity: 0;
+    transform: scale(1.35);
+    filter: blur(10px);
+  }
+  16%,
+  74% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes note {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes title {
+  0% {
+    opacity: 0;
+    transform: scale(1.9);
+    filter: blur(16px);
+  }
+  22% {
+    opacity: 1;
+    filter: none;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+@keyframes flare {
+  0% {
+    opacity: 0;
+    transform: translateX(-60%) scaleX(0.2);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(45%) scaleX(1.1);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes hurt {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes ready {
+  50% {
+    box-shadow: 0 0 26px 4px var(--tint);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-title,
+  .animate-notice,
+  .animate-flare,
+  .animate-rise {
+    animation-timing-function: linear;
+  }
+  .animate-ready {
+    animation: none;
+  }
+}

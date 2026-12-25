@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#05070d" />
+    <title>Awakening Arena</title>
+    <script type="text/javascript">
+      // Single Page Apps for GitHub Pages
+      // MIT License
+      // https://github.com/rafgraph/spa-github-pages
+      (function (l) {
+        if (l.search[1] !== "/") return;
+        var segments = l.search
+          .slice(1)
+          .split("&")
+          .map(function (s) {
+            return s.replace(/~and~/g, "&");
+          });
+        var pathPart = segments[0] || "";
+        var queryParts = segments.slice(1).filter(function (s) {
+          return s && s !== "/";
+        });
+        var basePath = l.pathname.replace(/\/?$/, "/");
+        if (!pathPart || pathPart === "/" || pathPart.indexOf("?") !== -1) {
+          window.history.replaceState(
+            null,
+            null,
+            basePath +
+              (queryParts.length ? "?" + queryParts.join("&") : "") +
+              l.hash,
+          );
+          return;
+        }
+        window.history.replaceState(
+          null,
+          null,
+          l.pathname.slice(0, -1) +
+            pathPart +
+            (queryParts.length ? "?" + queryParts.join("&") : "") +
+            l.hash,
+        );
+      })(window.location);
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

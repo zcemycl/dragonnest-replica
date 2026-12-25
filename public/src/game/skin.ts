@@ -1,0 +1,455 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { modelUrl } from "@/constants";
+import { clamp, damp } from "./util";
+
+/** A skinned character exported from Blender (art/characters/<name>/export.py), with its keyframed clips. */
+export interface SkinModel {
+  scene: THREE.Group;
+  clips: THREE.AnimationClip[];
+}
+
+const cache = new Map<string, Promise<SkinModel>>();
+export function loadSkin(path: string): Promise<SkinModel> {
+  const url = modelUrl(path);
+  if (!cache.has(url))
+    cache.set(
+      url,
+      new GLTFLoader()
+        .loadAsync(url)
+        .then((g) => ({ scene: g.scene, clips: g.animations })),
+    );
+  return cache.get(url)!;
+}
+
+/** Which clip plays each rig action (names as made by art/characters/anime_male/animate.py). */
+const CLIP: Record<string, string> = {
+  bashA: "Combo1",
+  bashB: "Combo2",
+  bashC: "Combo3",
+  finish: "Combo4",
+  blow: "ShieldBlow",
+  swingA: "Attack1",
+  swingB: "Attack2",
+  shootA: "Attack1",
+  shootB: "Attack2",
+  throw: "Attack2",
+  over: "Smash",
+  smash: "Smash",
+  spin: "Spin",
+  dash: "Dash",
+  charge: "Dash",
+  leap: "Leap",
+  roll: "Roll",
+  raise: "Cast",
+  windup: "Cast",
+  cheer: "Cheer",
+  channel: "Channel",
+  burst: "Burst",
+  roar: "Burst",
+  hurt: "Hurt",
+  dodge: "Dodge",
+  air: "Air",
+  down: "Down",
+  rise: "Rise",
+};
+const HEIGHT = 1.6; // game units, crown to sole
+
+/** A clip by name, or the part of it between two fractions (0-1), so one keyed move can serve a wind-up and its strike. */
+export type ClipRef =
+  string | readonly [clip: string, from: number, to: number];
+/**
+ * How a model other than the Cleric maps the rig's actions onto its own clips.
+ * stride: ground speed (the model's own metres per second, as its export records) at which each cycle's planted foot keeps still.
+ * runAt: game speed from which the run plays instead of the walk. height: crown to sole in game units.
+ * Without side or back steps the body turns toward the way it goes and plays the walk or run.
+ */
+export interface SkinProfile {
+  clips: Partial<Record<string, ClipRef>>;
+  stride: Record<string, number>;
+  runAt?: number;
+  height?: number;
+}
+
+/** What the rig is doing this frame. k runs 0..1 through the action; x/z is the step direction (x to its left). */
+/** Standing still: the hand-made IdleFight from Blender when the model has it, else the generated Idle. */
+const IDLES = ["IdleFight", "Idle"];
+/** Shield guard skill: the stance and guarded steps that stand in for the idle and the walks while it lasts (combo.py shield_guard). */
+const GUARD = {
+  idle: "GuardHold",
+  ahead: "GuardForward",
+  back: "GuardBack",
+  left: "GuardLeft",
+  right: "GuardRight",
+};
+const LOOPS = new Set([
+  ...IDLES,
+  "WalkForward",
+  "Run",
+  "WalkBack",
+  "WalkLeft",
+  "WalkRight",
+  ...Object.values(GUARD),
+]);
+/** Ground speed (m/s) at which each cycle's planted foot keeps still; the cycle plays faster or slower to match. */
+const STRIDE: Record<string, number> = {
+  WalkForward: 1.5,
+  Run: 2.6,
+  WalkBack: 0.7,
+  WalkLeft: 1.6,
+  WalkRight: 1.6,
+  GuardForward: 1.1,
+  GuardBack: 1.1,
+  GuardLeft: 1.1,
+  GuardRight: 1.1,
+};
+
+export interface SkinState {
+  action: string | null;
+  clip: string | null;
+  k: number;
+  speed: number;
+  x: number;
+  z: number;
+  heading: number;
+  guard?: boolean;
+}
+
+/** Plays the model's own clips for whatever the rig is doing, crossfading so nothing pops. */
+export class SkinDriver {
+  readonly object: THREE.Object3D;
+  private readonly mixer: THREE.AnimationMixer;
+  private readonly clips = new Map<string, THREE.AnimationAction>();
+  private idle = "Idle";
+  private ahead = "Run";
+  private readonly faces: THREE.Mesh[] = [];
+  private playing?: THREE.AnimationAction;
+  private was = "";
+  private yaw = 0;
+  private anger = 0;
+  /** How far each clip's soles sit above the T-pose's (model units): subtracted so the feet touch the ground. */
+  private readonly lift = new Map<THREE.AnimationAction, number>();
+  private baseY = 0;
+  /** Clips in which the hand sets the weapon down on the hip and leaves it there between two points of the clip (0-1). */
+  private static readonly HOLSTER: Record<string, [number, number]> = {
+    S03_GroundFist: [10 / 46, 40 / 46],
+    S07_AegisBrace: [10 / 39, 34 / 39],
+  };
+  private weapon?: THREE.Object3D;
+  private hips?: THREE.Object3D;
+  private readonly grip = {
+    p: new THREE.Vector3(),
+    q: new THREE.Quaternion(),
+    s: new THREE.Vector3(),
+  };
+  /**
+   * Clips that grip the shaft on the diagonal, like a heavy sword pointed at the enemy: the weapon turns about its grip
+   * by q and slides t (its own glTF space), weighted by keys [clip fraction, weight]. Art: combo.py regrip_setup prints q, t.
+   */
+  private static readonly REGRIP: Record<
+    string,
+    { q: THREE.Quaternion; t: THREE.Vector3; keys: [number, number][] }
+  > = {
+    S08_BoltDrive: {
+      q: new THREE.Quaternion(0.05606, 0, 0.7736, 0.63119).normalize(),
+      t: new THREE.Vector3(-0.0977, -0.0203, 0.0071),
+      keys: [
+        [4 / 27, 0],
+        [7 / 27, 1],
+        [19 / 27, 1],
+        [22 / 27, 0],
+      ],
+    },
+    S09_Beacon: {
+      q: new THREE.Quaternion(-0.09591, 0, 0.58696, 0.80391).normalize(),
+      t: new THREE.Vector3(-0.0944, 0.0293, -0.0154),
+      keys: [
+        [5 / 30, 0],
+        [8 / 30, 1],
+        [22 / 30, 1],
+        [25 / 30, 0],
+      ],
+    },
+  };
+  private regripped = false;
+  private readonly qa = new THREE.Quaternion();
+  private readonly va = new THREE.Vector3();
+  private holster: THREE.Matrix4 | null = null;
+  private readonly m4 = new THREE.Matrix4();
+
+  private readonly stride: Record<string, number>;
+  private readonly clipFor: (action: string) => ClipRef | undefined;
+
+  constructor(
+    model: SkinModel,
+    body: THREE.Object3D,
+    material: (src: THREE.Material) => THREE.Material,
+    private readonly profile?: SkinProfile,
+  ) {
+    const o = (this.object = clone(model.scene));
+    o.traverse((n) => {
+      if (!(n instanceof THREE.Mesh)) return;
+      n.castShadow = true;
+      n.frustumCulled = false;
+      n.material = Array.isArray(n.material)
+        ? n.material.map(material)
+        : material(n.material);
+      if (n.morphTargetDictionary?.Fcl_ALL_Angry !== undefined)
+        this.faces.push(n);
+    });
+    const box = new THREE.Box3().setFromObject(o);
+    o.scale.setScalar((profile?.height ?? HEIGHT) / (box.max.y - box.min.y));
+    o.position.y = this.baseY = -box.min.y * o.scale.y;
+    body.add(o);
+    // A profile's strides are in model metres: turn them into game units at this size.
+    const k = o.scale.y * body.scale.y;
+    this.stride = profile
+      ? Object.fromEntries(
+          Object.entries(profile.stride).map(([n, v]) => [n, v * k]),
+        )
+      : STRIDE;
+    this.clipFor = profile ? (a) => profile.clips[a] : (a) => CLIP[a];
+    this.weapon = o.getObjectByName("Mace");
+    this.hips = o.getObjectByName("J_Bip_C_Hips");
+    if (this.weapon) {
+      this.grip.p.copy(this.weapon.position);
+      this.grip.q.copy(this.weapon.quaternion);
+      this.grip.s.copy(this.weapon.scale);
+    }
+    this.mixer = new THREE.AnimationMixer(o);
+    for (const c of model.clips) {
+      const a = this.mixer.clipAction(c);
+      if (!LOOPS.has(c.name)) {
+        a.setLoop(THREE.LoopOnce, 1);
+        a.clampWhenFinished = true;
+      }
+      this.clips.set(c.name, a);
+    }
+    this.measureSoles(box.min.y);
+    this.idle = IDLES.find((n) => this.clips.has(n)) ?? "Idle";
+    this.ahead = this.clips.has("WalkForward") ? "WalkForward" : "Run"; // your hand-made walk when the model has it
+    this.go(this.idle, 0);
+  }
+
+  /** Poses each clip and finds its lowest foot vertex: over the whole cycle for loops, at the start for one-shot moves
+   *  (they begin standing, and a jump must keep its height). Only the body's lowest vertices are skinned, so it is quick. */
+  private measureSoles(floor: number) {
+    const o = this.object,
+      v = new THREE.Vector3(),
+      feet: [THREE.SkinnedMesh, number[]][] = [];
+    o.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(),
+      m = new THREE.Matrix4();
+    o.traverse((n) => {
+      if (!(n instanceof THREE.SkinnedMesh) || !/^Body/.test(n.name)) return;
+      const pos = n.geometry.attributes.position,
+        idx: number[] = [];
+      for (let i = 0; i < pos.count; i++)
+        if (
+          v
+            .fromBufferAttribute(pos, i)
+            .applyMatrix4(m.multiplyMatrices(inv, n.matrixWorld)).y <
+          floor + 0.25 / o.scale.y
+        )
+          idx.push(i);
+      if (idx.length) feet.push([n, idx]);
+    });
+    const low = () => {
+      o.updateMatrixWorld(true);
+      let mn = Infinity;
+      for (const [n, idx] of feet) {
+        m.multiplyMatrices(inv, n.matrixWorld);
+        for (const i of idx)
+          mn = Math.min(mn, n.getVertexPosition(i, v).applyMatrix4(m).y);
+      }
+      return mn;
+    };
+    for (const [name, a] of this.clips) {
+      const T = a.getClip().duration,
+        steps = LOOPS.has(name) ? 12 : 1;
+      let mn = Infinity;
+      a.reset().setEffectiveWeight(1).play();
+      for (let k = 0; k < steps; k++) {
+        a.time = (k / steps) * T;
+        this.mixer.update(0);
+        mn = Math.min(mn, low());
+      }
+      a.stop();
+      this.lift.set(a, Number.isFinite(mn) ? mn - floor : 0);
+    }
+  }
+
+  has(name: string) {
+    return this.clips.has(name);
+  }
+  /** World position of a named node of the model (a bone, say), or null. */
+  nodeWorld(name: string, out: THREE.Vector3) {
+    const n = this.object.getObjectByName(name);
+    if (!n) return null;
+    this.object.updateMatrixWorld(true);
+    return n.getWorldPosition(out);
+  }
+
+  /** While a holster clip has the hand away, keep the weapon where the hand left it on the hip; give it back after. */
+  private hang(s: SkinState) {
+    const w = this.weapon,
+      h = this.hips,
+      win =
+        s.action === "skill" && s.clip ? SkinDriver.HOLSTER[s.clip] : undefined;
+    if (!w || !h || !w.parent) return;
+    if (win && s.k >= win[0] && s.k < win[1]) {
+      this.object.updateMatrixWorld(true);
+      if (!this.holster)
+        this.holster = h.matrixWorld.clone().invert().multiply(w.matrixWorld); // the weapon, as seen from the hips
+      this.m4
+        .multiplyMatrices(h.matrixWorld, this.holster)
+        .premultiply(this.m4.clone().copy(w.parent.matrixWorld).invert());
+      this.m4.decompose(w.position, w.quaternion, w.scale);
+    } else if (this.holster) {
+      this.holster = null;
+      w.position.copy(this.grip.p);
+      w.quaternion.copy(this.grip.q);
+      w.scale.copy(this.grip.s);
+    }
+    const rg =
+      s.action === "skill" && s.clip ? SkinDriver.REGRIP[s.clip] : undefined;
+    if (rg) {
+      const ks = rg.keys;
+      let e = 0;
+      for (let i = 0; i < ks.length - 1; i++)
+        if (s.k >= ks[i][0] && s.k <= ks[i + 1][0])
+          e =
+            ks[i][1] +
+            (ks[i + 1][1] - ks[i][1]) *
+              ((s.k - ks[i][0]) / (ks[i + 1][0] - ks[i][0]));
+      this.qa.identity().slerp(rg.q, e);
+      w.quaternion.copy(this.grip.q).multiply(this.qa);
+      this.va
+        .copy(rg.t)
+        .multiplyScalar(e)
+        .multiply(this.grip.s)
+        .applyQuaternion(this.grip.q);
+      w.position.copy(this.grip.p).add(this.va);
+      this.regripped = true;
+    } else if (this.regripped) {
+      this.regripped = false;
+      w.position.copy(this.grip.p);
+      w.quaternion.copy(this.grip.q);
+    }
+  }
+  /** Where the head of the held weapon is in the world, or null when the model holds none (the Mace head sits 0.67 along its mesh). */
+  /** The middle of the shield's face in the world, and (into n) which way the face points; null without a shield. */
+  shieldFace(out: THREE.Vector3, n?: THREE.Vector3) {
+    const s = this.object.getObjectByName("Shield");
+    if (!s) return null;
+    s.localToWorld(out.set(0, 0.1, 0.02));
+    if (n) {
+      s.updateWorldMatrix(true, false);
+      n.setFromMatrixColumn(s.matrixWorld, 1).normalize();
+    }
+    return out;
+  }
+  weaponTip(out: THREE.Vector3) {
+    const m = this.object.getObjectByName("Mace");
+    return m ? m.localToWorld(out.set(0, 0.67, 0)) : null;
+  }
+
+  private go(name: string, fade: number) {
+    const next = this.clips.get(name) ?? this.clips.get(this.idle)!;
+    if (next === this.playing) return next;
+    next.reset().setEffectiveWeight(1).play();
+    if (this.playing && fade > 0) next.crossFadeFrom(this.playing, fade, false);
+    else this.playing?.stop();
+    this.playing = next;
+    return next;
+  }
+
+  update(dt: number, s: SkinState) {
+    let yaw = 0;
+    if (s.action) {
+      const ref =
+        (s.action === "skill" ? s.clip : this.clipFor(s.action)) ?? "Cast";
+      const [name, from, to] = typeof ref === "string" ? [ref, 0, 1] : ref,
+        a = this.go(name, s.action + name !== this.was ? 0.07 : 0);
+      this.was = s.action + name;
+      a.timeScale = 0;
+      a.time = (from + clamp(s.k) * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
+      if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
+      if (s.action === "roll" || s.action === "dodge") yaw = s.heading; // step toward where the dodge goes
+    } else if (s.speed > 0.3) {
+      // Ahead: run, turning toward the way the feet go. Otherwise keep facing ahead and step in guard: back, left or right.
+      const run =
+        this.profile?.runAt !== undefined &&
+        s.speed >= this.profile.runAt &&
+        this.clips.has("Run");
+      const gd = s.guard && this.clips.has(GUARD.ahead),
+        ahead = gd ? GUARD.ahead : run ? "Run" : this.ahead,
+        back = gd ? GUARD.back : "WalkBack",
+        left = gd ? GUARD.left : "WalkLeft",
+        right = gd ? GUARD.right : "WalkRight";
+      const ang = Math.atan2(s.x, s.z);
+      let q =
+        Math.abs(ang) < 0.9
+          ? ahead
+          : Math.abs(ang) > 2.25
+            ? back
+            : s.x > 0
+              ? left
+              : right;
+      if (!this.clips.has(q)) q = ahead; // no step that way: turn and go
+      const toward =
+        q === ahead
+          ? 0
+          : q === back
+            ? Math.PI
+            : q === left
+              ? Math.PI / 2
+              : -Math.PI / 2;
+      yaw = Math.atan2(Math.sin(ang - toward), Math.cos(ang - toward)); // diagonals lean the body part of the way
+      this.go(q, 0.15).timeScale = clamp(
+        s.speed / (this.stride[q] ?? 1),
+        0.6,
+        2.2,
+      );
+    } else {
+      this.go(
+        s.guard && this.clips.has(GUARD.idle) ? GUARD.idle : this.idle,
+        0.25,
+      ).timeScale = 1;
+    }
+    if (!s.action) this.was = "";
+    // spins and rolls snap, everything else turns smoothly
+    this.yaw =
+      s.action === "spin" || s.action === "roll"
+        ? yaw
+        : this.yaw +
+          Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) *
+            (1 - Math.exp(-14 * dt));
+    this.object.rotation.y = this.yaw;
+    this.mixer.update(dt);
+    this.hang(s);
+    // sit the soles of whatever is playing (blended through crossfades) on the ground
+    let w = 0,
+      y = 0;
+    for (const [a, l] of this.lift) {
+      const e =
+        a.isRunning() || a === this.playing ? a.getEffectiveWeight() : 0;
+      if (e > 0) {
+        w += e;
+        y += e * l;
+      }
+    }
+    if (w > 0)
+      this.object.position.y = this.baseY - (y / w) * this.object.scale.y;
+    this.anger = damp(
+      this.anger,
+      s.action && s.action !== "cheer" ? 1 : 0,
+      10,
+      dt,
+    );
+    for (const f of this.faces)
+      f.morphTargetInfluences![f.morphTargetDictionary!.Fcl_ALL_Angry] =
+        this.anger;
+  }
+}

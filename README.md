@@ -11,7 +11,7 @@ Static SPA, FastAPI Lambda, and Terraform. GitHub Pages basename `/dragonnest-re
 | [`infrastructure/`](infrastructure/) | IaC | Terraform AWS; reuses existing VPC/subnets |
 | [`scripts/`](scripts/) | CI parity and GitHub secrets sync | Bash |
 
-Package folders are placeholders. App, API, Terraform, and env samples are not filled in yet.
+The SPA is the Awakening Arena UI. API, Terraform, and env samples are not filled in yet.
 
 ## Setup
 
@@ -25,10 +25,9 @@ Requires Node 22, Python 3.12, uv, and Terraform.
 
 ## `public/` — SPA
 
-GitHub Pages SPA with Cognito login. Static assets live in `public/static/`.
+GitHub Pages SPA. Character GLBs load from `leo-leung-dn-vibe-test-christmas` `models/`; VFX kit and WebPs load from `assets/`. Those binaries are not stored in git.
 
 ```bash
-cp public/.env.sample public/.env.development   # fill Cognito IDs + API URL
 npm run dev          # → http://localhost:3000 (basename empty locally)
 npm run lint && npm run prettier:lint && npm run build
 ```

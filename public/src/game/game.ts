@@ -1,0 +1,3301 @@
+import * as THREE from "three";
+import type {
+  ClassDef,
+  ClassId,
+  Missile,
+  Skill,
+  Step,
+  StepKind,
+  Tint,
+} from "./types";
+import { CLASSES, classById, modelOf } from "./classes";
+import { ARENAS } from "./arenas";
+import {
+  GOBLIN,
+  GOBLIN_MODEL,
+  GOBLIN_RELEASE,
+  OX,
+  OX_MODEL,
+  PIG,
+  PIG_MODEL,
+  foeSpec,
+  heroSpec,
+  type FoeKind,
+  type RigSpec,
+} from "./models";
+import { vfxGeometry } from "./vfx";
+import { Rig, type Action } from "./rig";
+import { loadSkin } from "./skin";
+import { Foe, HERO_MASS, type Reaction } from "./foe";
+import { Fx } from "./fx";
+import { Post } from "./post";
+import { Stage } from "./stage";
+import { ARENA_RADIUS, World } from "./world";
+import { hud, setMouse } from "./store";
+import { sfx } from "./audio";
+import {
+  TAU,
+  clamp,
+  damp,
+  dampAngle,
+  forward,
+  lerp,
+  rand,
+  smooth,
+  wrapAngle,
+} from "./util";
+
+interface Task {
+  t: number;
+  dur: number;
+  fn: (k: number, dt: number) => void;
+  end?: () => void;
+  owner: number;
+}
+interface Shot {
+  mesh: THREE.Object3D;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  life: number;
+  r: number;
+  dmg: number;
+  launch: number;
+  tint: Tint;
+  gravity?: number;
+  pierce?: Set<Foe>;
+  burst?: number;
+  spin?: number;
+  hostile?: boolean;
+  trail?: number;
+  floor?: boolean;
+}
+/** Fill and outline of the reaction words over big foes and bosses. */
+const POP = {
+  steel: ["#d6dbe6", "#20242e"],
+  amber: ["#ffa53a", "#4a1800"],
+  gold: ["#ffe066", "#4a3000"],
+} as const;
+interface Pop {
+  p: THREE.Vector3;
+  t: number;
+  text: string;
+  crit: boolean;
+  hostile: boolean;
+  dx: number;
+  color?: "steel" | "amber" | "gold";
+}
+
+/** The model each foe kind wears. */
+const FOE_MODEL: Record<FoeKind, string> = {
+  grunt: GOBLIN_MODEL,
+  thrower: GOBLIN_MODEL,
+  brute: PIG_MODEL,
+  boss: OX_MODEL,
+};
+/** Longest a wave waits for a foe model still loading (ms) before primitives stand in. */
+const WAIT_MODEL = 20000;
+const WAVES: FoeKind[][] = [
+  Array(9).fill("grunt"),
+  [...Array(10).fill("grunt"), "thrower", "thrower", "thrower"],
+  [...Array(7).fill("grunt"), "thrower", "thrower", "brute", "brute"],
+  ["boss", ...Array(5).fill("grunt")],
+];
+/** Seconds the caster is committed to each kind of step. */
+const LOCK: Record<StepKind, (s: Step) => number> = {
+  spin: (s) => (s.n ?? 1) * 0.13 + 0.12,
+  charge: (s) => (s.dur ? s.dur + 0.45 : 0.38),
+  leap: () => 0.88,
+  waves: (s) => (s.n ?? 1) * 0.17 + 0.18,
+  beam: (s) => (s.dur ?? 1) + 0.15,
+  meteor: () => 0.6,
+  nova: () => 0.5,
+  sanctum: () => 0.5,
+  channel: (s) => (s.dur ?? 3) + 0.3,
+  beacon: () => 0.75,
+  ward: () => 0.75,
+  guard: () => 0.15,
+  vortex: () => 0.55,
+  volley: (s) => 0.25 + (s.n ?? 1) * 0.035,
+  roller: () => 0.5,
+  flurry: (s) => (s.n ?? 1) * 0.115 + 0.15,
+  pillars: () => 0.55,
+  tornado: () => 0.55,
+  finisher: () => 1.7,
+  blow: () => 0.62,
+  cross: () => 0.5,
+};
+const EMBER: Tint = [0xfff0c0, 0xff7a20, 0x901800];
+const CUT_IN = 1.15;
+/** The skill bar: twelve slots on keys 1-0, - and =. */
+export const BAR = 12;
+export const BAR_KEYS = [
+  "Digit1",
+  "Digit2",
+  "Digit3",
+  "Digit4",
+  "Digit5",
+  "Digit6",
+  "Digit7",
+  "Digit8",
+  "Digit9",
+  "Digit0",
+  "Minus",
+  "Equal",
+];
+const UP = new THREE.Vector3(0, 1, 0);
+/** How far the mouse can swing the view, in radians: to each side of the way the hero faces, up to the sky, and down to the ground. */
+const LOOK = { side: 1.05, up: 0.6, down: 0.3 };
+/** How fast a shield rush turns after the crosshair (higher is snappier): at 5 it covers most of a quarter turn in 0.3 s. */
+const RUSH_TURN = 5;
+/** Up and down has its own slow speed, untouched by the mouse speed setting: radians per pixel, and a top speed in rad/s. */
+const TILT = { step: 0.00035, max: 0.5 };
+/** How far right of the hero the camera sits, as a share of its distance, so the hero never covers the aim. */
+const SHOULDER = 0.2;
+/** Radians the view turns left or right per pixel of mouse travel, for each step of the mouse speed setting. */
+const MOUSE_STEP = 0.00015;
+/** Radians the view turns per pixel of a finger drag, per step of the turn speed setting: at the default 8, a swipe across a phone is about a half turn. */
+const TOUCH_STEP = 0.00026;
+/** Walking speed in m/s for each direction. */
+const PACE = { ahead: 6.4, side: 5.6, back: 4.4 };
+/** The hero's footprint radius, for bumping into foes (see collide). */
+const HERO_BODY = 0.32;
+/** Walking behind the raised shield (m/s), any direction. */
+const GUARD_PACE = 2.4;
+/** Too many hits: this many landing within STAGGER_WINDOW seconds knock him off balance into the Stagger clip. */
+const STAGGER_HITS = 3,
+  STAGGER_WINDOW = 2.5,
+  STAGGER_TIME = 0.9;
+
+export class Game {
+  readonly fx = new Fx();
+  readonly heroPos = new THREE.Vector3();
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly post: Post;
+  private readonly stage = new Stage();
+  private readonly camera = new THREE.PerspectiveCamera(58, 1.6, 0.1, 420);
+  private readonly overlay: CanvasRenderingContext2D;
+  private world?: World;
+  private hero?: Rig;
+  private def: ClassDef = CLASSES[0];
+  private foes: Foe[] = [];
+  private shots: Shot[] = [];
+  private tasks: Task[] = [];
+  private timers: { t: number; fn: () => void; owner: number }[] = [];
+  private pops: Pop[] = [];
+  private specs = new Map<FoeKind, RigSpec>();
+  private mats = new Map<string, THREE.Material>();
+  private w = 1;
+  private h = 1;
+  private dpr = 1;
+  private raf = 0;
+  private last = 0;
+  private slowFrames = 0;
+  private fastFrames = 0;
+  // hero
+  private hp = 1000;
+  private vy = 0;
+  private yaw = 0;
+  private busy = 0;
+  private safe = 0;
+  private combo = 0;
+  private comboT = 0;
+  private chain = 0;
+  private chainT = 0;
+  private queued = false;
+  private gauge = 55;
+  private cds: number[] = [];
+  private dodgeCd = 0;
+  private knock = new THREE.Vector3();
+  private attackLock = 0;
+  private rooted = false;
+  private airCast = false;
+  private holdKey = "";
+  /** Hits left on the Cleric's ward (skill 4): each hit that lands while any are left is parried for no damage. */
+  private parries = 0;
+  private wardId = 0;
+  private parryCd = 0;
+  /** Shield guard: seconds left with the shield up (every hit blocked, he walks slowly, nothing else). */
+  private guardT = 0;
+  /** When the hits that have landed on him recently struck (game time), for the stagger. */
+  private hitsTaken: number[] = [];
+  /** The cast in progress (0: none), and what to undo if a parry cuts it short. */
+  private castId = 0;
+  private onInterrupt: (() => void)[] = [];
+  private wardSign: { pulse(): void; end(): void } | null = null;
+  // run
+  private wave = -1;
+  private waveDelay = 0;
+  private power = 1;
+  private time = 0;
+  private kills = 0;
+  private damage = 0;
+  private best = 0;
+  private ended = false;
+  // feel
+  private stop = 0;
+  private slow = 1;
+  private slowT = 0;
+  private trauma = 0;
+  private cut = 0;
+  private shot: THREE.Vector3 | null = null;
+  private dim = 0;
+  private dimT = 0;
+  private ids = 0;
+  private runId = 0;
+  /** Foe groups held back while their models load, and a count that cancels them when a run is cleared. */
+  private waiting = 0;
+  private spawnRun = 0;
+  private hudT = 0;
+  private wide = 0;
+  private tilt = 0.1;
+  private readonly swipe = { x: 0, y: 0, at: 0 };
+  private readonly aimed = new THREE.Vector3();
+  private camYaw = Math.PI;
+  private camPitch = 0.1;
+  private anchor = 0;
+  private camDist = 6.4;
+  private zoom = 1;
+  private readonly camAt = new THREE.Vector3();
+  private readonly look = new THREE.Vector3();
+  private readonly camPos = new THREE.Vector3();
+  private readonly center = new THREE.Vector2(0.5, 0.5);
+  private readonly keys = new Set<string>();
+  private mouse = false;
+  private drag = false;
+  /** The touch move stick, x to his left and z ahead; null while it isn't pushed. */
+  private stick: { x: number; z: number } | null = null;
+  // skill preview: no foes, no cooldowns, and a free camera that orbits the hero
+  private practice = false;
+  private readonly orb = {
+    yaw: 0,
+    pitch: 0.22,
+    dist: 5.5,
+    at: new THREE.Vector3(),
+    moved: 0,
+    view: 0,
+  };
+  private pace = 1;
+  private readonly off: (() => void)[] = [];
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    overlay: HTMLCanvasElement,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: "high-performance",
+    });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.12;
+    this.overlay = overlay.getContext("2d")!;
+    this.post = new Post(this.renderer);
+    this.dpr = Math.min(window.devicePixelRatio, 1.75);
+    this.listen();
+    this.resize();
+    this.preview(hud.get().classId);
+    void loadSkin(GOBLIN_MODEL).catch(() => undefined); // the first foes, fetched while the class is being picked
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  dispose() {
+    this.runId++;
+    cancelAnimationFrame(this.raf);
+    this.off.forEach((f) => f());
+    this.world?.dispose();
+    this.renderer.dispose();
+  }
+
+  // ---- flow --------------------------------------------------------------
+
+  preview(id: ClassId) {
+    const d = classById(id);
+    this.stage.setHero(d, modelOf(d, hud.get().costume));
+  }
+
+  /** practice: the skill preview, with no foes, no cooldowns and an orbit camera. */
+  begin(id: ClassId, arena: number, level: number, practice = false) {
+    sfx.unlock();
+    this.def = classById(id);
+    this.clearRun();
+    this.practice = practice;
+    this.pace = 1;
+    hud.set({
+      phase: "splash",
+      classId: id,
+      arena,
+      level,
+      paused: false,
+      practice,
+      pace: 1,
+    });
+    this.stage.setHero(this.def, modelOf(this.def, hud.get().costume));
+    this.stage.flourish();
+    this.post.kick(0.3, 0.5, this.def.tint[1]);
+    sfx.awaken();
+    // Build behind the splash card, and hold the card until the arena's shaders have compiled.
+    const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+      run = ++this.runId;
+    const ready = wait(350)
+      .then(() =>
+        run === this.runId
+          ? Promise.race([this.build(arena), wait(15000)])
+          : undefined,
+      )
+      .catch((e) => console.error(e));
+    void Promise.all([ready, wait(2700)]).then(() => {
+      if (run === this.runId && hud.get().phase === "splash") this.enter();
+    });
+  }
+
+  private async build(arena: number) {
+    const def = ARENAS[arena];
+    if (this.world?.def !== def) {
+      this.world?.dispose();
+      this.world = new World(def);
+      this.specs.clear();
+    }
+    if (this.hero) {
+      this.hero.root.removeFromParent();
+      this.hero.dispose();
+    }
+    const spec = heroSpec(this.def);
+    const model = modelOf(this.def, hud.get().costume);
+    if (model)
+      spec.model = await loadSkin(model).catch((e) => {
+        console.warn("hero model failed, using primitives", e);
+        return undefined;
+      });
+    this.hero = new Rig(spec);
+    this.world.scene.add(this.hero.root, this.fx.root);
+    this.fx.earth.set(def.ground[2]).lerp(new THREE.Color(def.rock[1]), 0.45);
+    // Only the small foes hold up the start (the first waves are all goblins); the pig and the ox load once the fight is on (enter).
+    // The skill preview has no foes, so it waits for none.
+    if (!this.practice) await this.loadFoes(["grunt", "thrower"]);
+    this.fx.camera = this.camera;
+    this.camera.position.set(0, 3, -8);
+    await this.renderer.compileAsync(this.world.scene, this.camera);
+  }
+
+  /** Loads the models of these foe kinds (each file once; skin.ts caches them) and makes their specs. A model that fails
+   *  leaves the primitives standing in. Grunts and throwers are the goblin (art/characters/goblin), brutes the pig
+   *  monster (art/characters/pig), the boss the ox (art/characters/ox). */
+  private loadFoes(kinds: FoeKind[]): Promise<void> {
+    const world = this.world;
+    return Promise.all(
+      kinds.map(async (k) => {
+        if (this.specs.has(k)) return;
+        const url = FOE_MODEL[k],
+          model = await loadSkin(url).catch((e) => {
+            console.warn(url, "failed, using primitives", e);
+            return undefined;
+          });
+        if (this.world !== world || !world || this.specs.has(k)) return; // the arena changed while it loaded
+        const spec = foeSpec(k, world.def.foe);
+        if (model && (k === "grunt" || k === "thrower"))
+          Object.assign(spec, {
+            model,
+            skin: GOBLIN[k],
+            riseTime: 0.95,
+            release: k === "thrower" ? GOBLIN_RELEASE : undefined,
+          });
+        if (model && k === "brute")
+          Object.assign(spec, { model, skin: PIG, riseTime: 1.3 });
+        if (model && k === "boss") Object.assign(spec, { model, skin: OX });
+        this.specs.set(k, spec);
+      }),
+    ).then(() => undefined);
+  }
+
+  private enter() {
+    const s = hud.get();
+    if (!this.world || !this.hero) return this.toSelect();
+    this.power = 1 + s.level * 0.28;
+    this.heroPos.set(0, 0, -9);
+    this.yaw = this.camYaw = this.anchor = 0;
+    this.camPitch = this.tilt = 0.1;
+    this.camAt.copy(this.heroPos).setY(1.3);
+    this.camPos.set(0, 5, -18);
+    this.stage.splash = false;
+    this.waveDelay = 0.9;
+    this.ended = false;
+    const a = ARENAS[s.arena];
+    if (this.practice) {
+      this.heroPos.set(0, 0, 0);
+      this.camAt.set(0, 1.3, 0);
+      this.orb.at.set(0, 1, 0);
+      this.orb.yaw = 0.7;
+      this.orb.pitch = 0.22;
+      this.orb.dist = 4.5;
+      this.orb.view = 3;
+      hud.set({
+        phase: "play",
+        wave: 0,
+        waves: 0,
+        banner: null,
+        boss: null,
+        notice: {
+          id: ++this.ids,
+          text: "Skill preview",
+          sub: hud.get().touch
+            ? "Drag to look around · View and 1× at the top"
+            : "Drag to look around · T slow motion · V front, side, back",
+        },
+      });
+      return;
+    }
+    hud.set({
+      phase: "play",
+      wave: 0,
+      waves: WAVES.length,
+      banner: null,
+      boss: null,
+      notice: { id: ++this.ids, text: a.name, sub: a.sub },
+    });
+    this.lockPointer();
+    void this.loadFoes(["brute", "boss"]); // the big ones, in the background while the goblins are fought; ready long before wave 3
+  }
+
+  toSelect() {
+    this.clearRun();
+    this.practice = false;
+    hud.set({ practice: false });
+    this.stage.splash = false;
+    document.exitPointerLock?.();
+    hud.set({
+      phase: "select",
+      paused: false,
+      boss: null,
+      banner: null,
+      notice: null,
+    });
+  }
+
+  setPaused(p: boolean) {
+    if (hud.get().phase !== "play") return;
+    hud.set({ paused: p });
+    this.keys.clear();
+    this.mouse = false;
+    this.stick = null;
+    if (p) document.exitPointerLock?.();
+    else if (!this.practice) this.lockPointer();
+  }
+
+  private clearRun() {
+    for (const f of this.foes) {
+      f.rig.root.removeFromParent();
+      f.rig.dispose();
+    }
+    for (const s of this.shots) s.mesh.removeFromParent();
+    this.spawnRun++;
+    this.waiting = 0;
+    this.foes = [];
+    this.shots = [];
+    this.tasks = [];
+    this.timers = [];
+    this.pops = [];
+    this.fx.clear();
+    this.hp = 1000;
+    this.vy = 0;
+    this.busy =
+      this.safe =
+      this.combo =
+      this.comboT =
+      this.chain =
+      this.kills =
+      this.damage =
+      this.best =
+      this.time =
+      this.dodgeCd =
+      this.attackLock =
+        0;
+    this.gauge = 55;
+    this.cds = this.def.skills.map(() => 0);
+    hud.set({ page: 0 });
+    this.knock.set(0, 0, 0);
+    this.rooted = this.airCast = this.queued = false;
+    this.parries = 0;
+    this.wardSign?.end();
+    this.wardSign = null;
+    this.endGuard();
+    this.hitsTaken = [];
+    this.wave = -1;
+    this.stop = this.trauma = this.cut = this.dim = this.dimT = this.wide = 0;
+    this.shot = null;
+    this.slow = 1;
+    this.slowT = 0;
+  }
+
+  private spawn(kinds: FoeKind[], near?: THREE.Vector3) {
+    // A kind whose model is still on its way (a slow connection): hold the group until it lands, at most WAIT_MODEL, then go with primitives.
+    const missing = [...new Set(kinds)].filter((k) => !this.specs.has(k));
+    if (missing.length) {
+      const run = this.spawnRun,
+        world = this.world;
+      this.waiting++;
+      void Promise.race([
+        this.loadFoes(missing),
+        new Promise((r) => setTimeout(r, WAIT_MODEL)),
+      ]).then(() => {
+        if (run !== this.spawnRun || this.world !== world || !world) return;
+        this.waiting--;
+        for (const k of missing)
+          if (!this.specs.has(k)) this.specs.set(k, foeSpec(k, world.def.foe));
+        this.spawn(kinds, near);
+      });
+      return;
+    }
+    const base = near
+      ? Math.atan2(near.x, near.z)
+      : Math.atan2(-this.heroPos.x, -this.heroPos.z);
+    kinds.forEach((k, i) => {
+      const a =
+          base + (k === "boss" ? 0 : ((i % 5) - 2) * 0.19 + rand(-0.06, 0.06)),
+        d = k === "boss" ? 17 : ARENA_RADIUS - 1 - Math.floor(i / 5) * 1.6;
+      this.after(k === "boss" ? 0.2 : i * 0.06, () => {
+        const f = new Foe(
+          k,
+          this.specs.get(k)!,
+          new THREE.Vector3(Math.sin(a) * d, 0.1, Math.cos(a) * d),
+          this.power,
+        );
+        this.foes.push(f);
+        this.world!.scene.add(f.rig.root);
+      });
+    });
+  }
+  summonAdds(n: number) {
+    this.spawn(Array(n).fill("grunt"));
+  }
+
+  private nextWave() {
+    this.wave++;
+    const boss = this.wave === WAVES.length - 1;
+    this.spawn(WAVES[this.wave]);
+    const a = ARENAS[hud.get().arena];
+    hud.set({
+      wave: this.wave + 1,
+      ...(this.wave > 0
+        ? {
+            notice: {
+              id: ++this.ids,
+              text: boss ? a.boss : `Wave ${this.wave + 1}`,
+              sub: boss ? "Stay out of the red" : "They keep coming",
+            },
+          }
+        : {}),
+    });
+    if (this.wave > 0) {
+      this.hp = Math.min(1000, this.hp + 180);
+      if (boss) sfx.roar();
+    }
+    this.waveDelay = 1.5;
+  }
+
+  // ---- helpers for skills and foes ----------------------------------------
+
+  get heroAlive() {
+    return this.hp > 0;
+  }
+  mayAttack(f: Foe) {
+    return (
+      this.foes.reduce(
+        (n, o) => n + (o !== f && o.alive && o.attacking ? 1 : 0),
+        0,
+      ) < 3
+    );
+  }
+  shake(v: number) {
+    this.trauma = Math.min(1, this.trauma + v);
+  }
+  /**
+   * Timers and tasks remember the cast that made them (owner: its castId, 0 for none) and pass it on to what they start,
+   * so a parry can stop the skill in progress at once (interruptCast). detach() runs code whose work outlives the cast.
+   */
+  private owner = 0;
+  private as<T>(owner: number, fn: () => T) {
+    const o = this.owner;
+    this.owner = owner;
+    try {
+      return fn();
+    } finally {
+      this.owner = o;
+    }
+  }
+  private detach<T>(fn: () => T) {
+    return this.as(0, fn);
+  }
+  private after(t: number, fn: () => void) {
+    if (t <= 0) fn();
+    else this.timers.push({ t, fn, owner: this.owner });
+  }
+  private run(dur: number, fn: Task["fn"], end?: () => void) {
+    this.tasks.push({ t: 0, dur, fn, end, owner: this.owner });
+  }
+  private hitstop(s: number) {
+    this.stop = Math.max(this.stop, s);
+  }
+  private slowmo(s: number, k: number) {
+    this.slowT = s;
+    this.slow = k;
+  }
+  private focusOn(p: THREE.Vector3) {
+    const v = p.clone().project(this.camera);
+    if (v.z < 1)
+      this.center.set(
+        clamp(v.x * 0.5 + 0.5, 0.1, 0.9),
+        clamp(v.y * 0.5 + 0.5, 0.15, 0.85),
+      );
+  }
+  private readonly tip = new THREE.Vector3();
+  private chest(out = new THREE.Vector3()) {
+    return out.copy(this.heroPos).setY(this.heroPos.y + 0.85);
+  }
+
+  /** Tilts the view up or down. A mostly sideways swipe doesn't tilt at all, so a hand that drifts a little keeps the aim level. */
+  private tiltView(dx: number, dy: number, now: number) {
+    const s = this.swipe,
+      fade = Math.exp(-Math.max(0, now - s.at) / 80);
+    s.at = now;
+    s.x = s.x * fade + Math.abs(dx);
+    s.y = s.y * fade + Math.abs(dy);
+    const want =
+      this.tilt + dy * TILT.step * smooth(0.35, 0.8, s.y / (s.x + 0.001));
+    // Never far ahead of the view, so it stops when the mouse stops.
+    this.tilt = clamp(
+      clamp(want, this.camPitch - 0.05, this.camPitch + 0.05),
+      -LOOK.up,
+      LOOK.down,
+    );
+  }
+  /** Where the camera belongs and which way it looks: behind the hero and over the right shoulder. */
+  private view() {
+    const w = this.wide,
+      p = lerp(this.camPitch, Math.max(this.camPitch, 0.22), w),
+      d = this.camDist,
+      c = Math.cos(p);
+    const dir = new THREE.Vector3(
+        Math.sin(this.camYaw) * c,
+        -Math.sin(p),
+        Math.cos(this.camYaw) * c,
+      ),
+      eye = forward(this.camYaw - Math.PI / 2, d * SHOULDER * (1 - w))
+        .add(this.camAt)
+        .addScaledVector(dir, -d);
+    eye.y = Math.max(eye.y, this.world!.height(eye.x, eye.z) + 0.35);
+    return { eye, dir };
+  }
+  /** What the crosshair is on: a foe, the floor, or a point far ahead. Nothing is steered toward foes. */
+  private aim(pad = 0.1) {
+    const { eye, dir } = this.view(),
+      flat = Math.hypot(dir.x, dir.z),
+      past =
+        ((this.heroPos.x - eye.x) * dir.x + (this.heroPos.z - eye.z) * dir.z) /
+        (flat * flat);
+    let t = dir.y < -0.01 ? Math.min(45, -eye.y / dir.y) : 45,
+      foe: Foe | undefined;
+    t = Math.max(t, past + 1);
+    for (const f of this.foes) {
+      if (!f.alive) continue;
+      const dx = f.pos.x - eye.x,
+        dz = f.pos.z - eye.z,
+        at = (dx * dir.x + dz * dir.z) / (flat * flat),
+        y = eye.y + dir.y * at - f.pos.y;
+      if (
+        at > past &&
+        at < t + f.radius &&
+        Math.abs(dx * dir.z - dz * dir.x) / flat < f.radius + pad &&
+        y > -0.5 &&
+        y < f.rig.spec.scale * 1.5 + pad
+      ) {
+        t = at;
+        foe = f;
+      }
+    }
+    return { point: eye.addScaledVector(dir, t), foe };
+  }
+  /** Turns the hero to the crosshair and remembers the spot for skills that land somewhere. */
+  private takeAim() {
+    const p = this.aimed.copy(this.aim(0.4).point),
+      dx = p.x - this.heroPos.x,
+      dz = p.z - this.heroPos.z;
+    this.yaw =
+      this.camYaw +
+      clamp(wrapAngle(Math.atan2(dx, dz) - this.camYaw), -0.6, 0.6);
+  }
+  /** Distance to the nearest foe straight ahead, so a lunge stops short of it. */
+  private reach(range: number) {
+    let best = Infinity;
+    for (const f of this.foes) {
+      const dx = f.pos.x - this.heroPos.x,
+        dz = f.pos.z - this.heroPos.z,
+        d = Math.hypot(dx, dz) - f.radius;
+      if (
+        f.alive &&
+        d < range &&
+        Math.abs(wrapAngle(Math.atan2(dx, dz) - this.yaw)) < 0.5
+      )
+        best = Math.min(best, d);
+    }
+    return best;
+  }
+  /** Direction held on WASD, measured from the way the hero faces: 0 ahead, a quarter turn is left. */
+  private held(): number | null {
+    if (this.stick) return Math.atan2(this.stick.x, this.stick.z);
+    const k = this.keys,
+      x =
+        (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0) -
+        (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0),
+      z =
+        (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) -
+        (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
+    return x || z ? Math.atan2(x, z) : null;
+  }
+  /** Swings the view sideways. Mid-skill the hero can't turn, so the view stops at the limit; otherwise the hero turns to keep up. */
+  private turnView(by: number) {
+    if (this.rooted) {
+      const now = wrapAngle(this.camYaw - this.anchor),
+        max = Math.max(LOOK.side, Math.abs(now));
+      by = clamp(now + by, -max, max) - now;
+    }
+    this.camYaw += by;
+  }
+  /** The aimed spot on the floor, no further than `range`. */
+  private spot(range: number) {
+    const d = this.aimed.clone().sub(this.heroPos).setY(0);
+    return this.inside(d.clampLength(0, range).add(this.heroPos).setY(0));
+  }
+  private inside(p: THREE.Vector3, pad = 0.6) {
+    const r = Math.hypot(p.x, p.z),
+      m = ARENA_RADIUS - pad;
+    if (r > m) {
+      p.x *= m / r;
+      p.z *= m / r;
+    }
+    return p;
+  }
+
+  /** A hit with no power given: crushing if it throws hard, hard if it lifts or shoves, light otherwise. */
+  private powerOf(launch: number, push: number): 1 | 2 | 3 {
+    return launch >= 9 || push >= 8 ? 3 : launch > 2 || push >= 5 ? 2 : 1;
+  }
+
+  private strikeFoe(
+    f: Foe,
+    dmg: number,
+    from: THREE.Vector3,
+    launch: number,
+    push: number,
+    tint: Tint,
+    power = this.powerOf(launch, push),
+  ): Reaction {
+    const crit = Math.random() < 0.24,
+      d = Math.round(dmg * rand(0.9, 1.12) * (crit ? 1.8 : 1)),
+      wasAlive = f.alive;
+    const re = f.hit(
+      d,
+      f.pos.x - from.x,
+      f.pos.z - from.z,
+      launch,
+      push,
+      power as 1 | 2 | 3,
+    );
+    const c = f.center();
+    this.fx.hit(
+      c
+        .clone()
+        .add(
+          new THREE.Vector3(rand(-0.3, 0.3), rand(-0.2, 0.4), rand(-0.3, 0.3)),
+        ),
+      tint,
+      f.heavy ? 1.3 : 0.9,
+    );
+    this.pops.push({
+      p: c.clone().setY(c.y + 0.6),
+      t: 0,
+      text: String(d),
+      crit,
+      hostile: false,
+      dx: rand(-26, 26),
+    });
+    if (this.pops.length > 70) this.pops.shift();
+    this.react(f, re, c, tint, power);
+    this.combo++;
+    this.comboT = 3.2;
+    this.best = Math.max(this.best, this.combo);
+    this.damage += d;
+    if (this.cut <= 0 && !this.dimT)
+      this.gauge = Math.min(100, this.gauge + 0.55);
+    if (wasAlive && !f.alive) {
+      this.kills++;
+      this.gauge = Math.min(100, this.gauge + 2);
+      if (f.kind === "boss") this.felled(f);
+    }
+    return re;
+  }
+
+  /**
+   * What the player sees and feels from one blow: light hits glance off armour with steel sparks and a dull tick; breaking a
+   * big foe's guard flashes orange with a heavier pause; throwing one up or down hits hardest. Big foes and bosses say so in words.
+   */
+  private tagT = new WeakMap<Foe, number>();
+  private react(
+    f: Foe,
+    re: Reaction,
+    c: THREE.Vector3,
+    tint: Tint,
+    power: number,
+  ) {
+    const fx = this.fx,
+      w = f.weight,
+      tag = (text: string, color: Pop["color"], gap = 0) => {
+        if (gap && this.time - (this.tagT.get(f) ?? -9) < gap) return;
+        this.tagT.set(f, this.time);
+        this.pops.push({
+          p: c.clone().setY(c.y + 1.1),
+          t: 0,
+          text,
+          crit: false,
+          hostile: false,
+          dx: 0,
+          color,
+        });
+      };
+    const steel: Tint = [0xffffff, 0xd8dce8, 0x6a7080],
+      amber: Tint = [0xfff0c0, 0xff9a2a, 0xa03a08];
+    switch (re) {
+      case "armor":
+        fx.sparks(c, steel, power === 1 ? 6 : 12, 6, 0.4);
+        sfx.clank();
+        this.feel(
+          power === 1 ? 0.016 : power === 2 ? 0.045 : 0.07,
+          power === 1 ? 0.04 : 0.2,
+        );
+        tag(w === "boss" ? "Unstoppable" : "Armor", "steel", 1.6);
+        break;
+      case "flinch":
+        this.feel(0.03, 0.08);
+        break;
+      case "juggle":
+        fx.sparks(c, tint, 5, 4, 0.8);
+        this.feel(0.045, 0.1);
+        break;
+      case "stagger":
+        fx.burst(c, f.radius * 1.4, amber, 0.25);
+        fx.sparks(c, amber, 14, 7, 0.6);
+        sfx.hit(true);
+        this.feel(0.08, 0.3);
+        tag("Stagger!", "amber");
+        break;
+      case "launch":
+        if (w === "big") {
+          fx.burst(c, f.radius * 1.6, amber, 0.3);
+          fx.ring(f.pos, f.radius * 2.4, tint, 0.4);
+          sfx.hit(true);
+          this.feel(0.1, 0.4);
+          tag("Launch!", "gold");
+        } else this.feel(0.055, 0.18);
+        break;
+      case "knockdown":
+        fx.burst(c, f.radius * 1.5, amber, 0.3);
+        fx.puff(f.pos, 10, 2.2);
+        fx.decal("crack", f.pos, f.radius * 2, tint[1], 1.4);
+        sfx.hit(true);
+        this.feel(0.1, 0.45);
+        tag("Down!", "gold");
+        break;
+      case "kill":
+        this.feel(w === "small" ? 0.05 : 0.12, w === "small" ? 0.15 : 0.5);
+        break;
+    }
+  }
+  /** Hit-pause and shake from one blow; the strongest blow of the frame wins. */
+  private feel(stop: number, shake: number) {
+    this.hitstop(stop);
+    this.shake(shake);
+  }
+
+  /** Damages every foe in a circle; returns how many were hit. */
+  private area(
+    p: THREE.Vector3,
+    r: number,
+    dmg: number,
+    o: {
+      launch?: number;
+      push?: number;
+      tint: Tint;
+      cone?: [number, number];
+      heavy?: boolean;
+      power?: 1 | 2 | 3;
+      from?: THREE.Vector3;
+    },
+  ) {
+    let n = 0;
+    for (const f of this.foes) {
+      if (!f.alive) continue;
+      const dx = f.pos.x - p.x,
+        dz = f.pos.z - p.z,
+        d = Math.hypot(dx, dz) - f.radius;
+      if (d > r || Math.abs(f.pos.y - p.y) > 6) continue;
+      if (
+        o.cone &&
+        d > 0.5 &&
+        Math.abs(wrapAngle(Math.atan2(dx, dz) - o.cone[0])) > o.cone[1]
+      )
+        continue;
+      this.strikeFoe(
+        f,
+        dmg,
+        o.from ?? p,
+        o.launch ?? 0,
+        o.push ?? 3,
+        o.tint,
+        o.power ?? this.powerOf(o.launch ?? 0, o.push ?? 3),
+      );
+      n++;
+    }
+    if (n) {
+      sfx.hit(o.heavy);
+      this.post.kick(o.heavy ? 0.13 : 0.035);
+      if (o.heavy) this.feel(0.05, 0.2);
+    } // a heavy skill keeps its weight whatever it hits
+    return n;
+  }
+
+  /** Stop the skill in progress at once: its pending steps and running tasks are dropped, he is free to move. */
+  private interruptCast() {
+    const id = this.castId;
+    if (!id || this.cut > 0) return; // the awakening's cut-in plays out
+    this.timers = this.timers.filter((t) => t.owner !== id);
+    this.tasks = this.tasks.filter((t) => t.owner !== id);
+    for (const f of this.onInterrupt) f();
+    this.onInterrupt = [];
+    this.castId = 0;
+    this.rooted = false;
+    this.busy = 0;
+    this.attackLock = 0;
+    this.airCast = false;
+  }
+
+  private endGuard() {
+    this.guardT = 0;
+    if (this.hero) this.hero.guard = false;
+  }
+
+  /** The shield takes a blow: it lights up where it lands, sparks fly off its face, and the shock goes into the ground at his feet. */
+  private shieldHit() {
+    const blue: Tint = [0xf2f8ff, 0x7ab8ff, 0x1a3a9a],
+      gold: Tint = [0xffffff, 0xffd060, 0xa06a10],
+      H = this.heroPos;
+    const face = this.hero!.shieldFace(new THREE.Vector3()) ?? this.chest();
+    this.fx.flash(face, blue, 1);
+    this.fx.burst(face, 0.6, blue, 0.2);
+    this.fx.light(face, blue[1], 18, 0.3);
+    this.fx.sparks(face, gold, 16, 7, 0.5);
+    this.fx.sparks(face, blue, 8, 5, 0.8);
+    // a tiny shield-rush footfall where the force goes into the ground: a few pebble spikes and a wisp of dust, smaller than a foot
+    const g = forward(this.yaw, 0.12).add(H).setY(0);
+    this.fx.spikes(g, 0.11, 4, blue, true, 0.22);
+    this.fx.puff(g, 2, 0.35, 0xc8b898, 1.2, 0.45);
+    sfx.hit();
+    this.shake(0.14);
+    this.hitstop(0.05);
+  }
+
+  /**
+   * Solid bodies. Every pair of touching bodies (foes, and the hero) is pushed apart along the line between them, each side
+   * moving by the other's share of the mass: the hero walks goblins aside and they jostle him, a brute or the boss doesn't
+   * give an inch to either and shoulders them out of its way. Bodies in the air (juggled, jumping) pass over the rest;
+   * a hero rooted in a cast holds his ground against small foes. A foe pinned at the arena wall passes the push back.
+   */
+  private collide() {
+    const H = this.heroPos,
+      solid = (f: Foe) => f.alive && f.pos.y < 0.5,
+      heroSolid = H.y < 0.8 && !this.ended;
+    const share = (mine: number, theirs: number) =>
+      mine === Infinity
+        ? theirs === Infinity
+          ? 0.5
+          : 0
+        : theirs === Infinity
+          ? 1
+          : theirs / (mine + theirs);
+    for (let pass = 0; pass < 2; pass++) {
+      // two passes settle a crowd pressed together
+      for (let i = 0; i < this.foes.length; i++) {
+        const a = this.foes[i];
+        if (!solid(a)) continue;
+        for (let j = i + 1; j < this.foes.length; j++) {
+          const b = this.foes[j];
+          if (!solid(b)) continue;
+          const dx = b.pos.x - a.pos.x,
+            dz = b.pos.z - a.pos.z,
+            d = Math.hypot(dx, dz) || 0.01,
+            m = a.body + b.body;
+          if (d >= m) continue;
+          const o = (m - d) / d,
+            ka = share(a.mass, b.mass),
+            kb = share(b.mass, a.mass);
+          a.pos.x -= dx * o * ka;
+          a.pos.z -= dz * o * ka;
+          b.pos.x += dx * o * kb;
+          b.pos.z += dz * o * kb;
+        }
+        if (!heroSolid) continue;
+        const dx = a.pos.x - H.x,
+          dz = a.pos.z - H.z,
+          d = Math.hypot(dx, dz) || 0.01,
+          m = a.body + HERO_BODY;
+        if (d >= m) continue;
+        const o = (m - d) / d,
+          hold = this.rooted && a.mass < Infinity,
+          kh = hold ? 0 : share(HERO_MASS, a.mass),
+          kf = hold ? 1 : share(a.mass, HERO_MASS);
+        H.x -= dx * o * kh;
+        H.z -= dz * o * kh;
+        a.pos.x += dx * o * kf;
+        a.pos.z += dz * o * kf;
+        const r = Math.hypot(a.pos.x, a.pos.z),
+          lim = ARENA_RADIUS - a.radius; // pinned at the wall: the push comes back
+        if (r > lim) {
+          a.pos.x *= lim / r;
+          a.pos.z *= lim / r;
+          const ex = a.pos.x - H.x,
+            ez = a.pos.z - H.z,
+            e = Math.hypot(ex, ez) || 0.01;
+          if (e < m) {
+            H.x -= (ex / e) * (m - e);
+            H.z -= (ez / e) * (m - e);
+          }
+        }
+      }
+    }
+    this.inside(H);
+  }
+
+  hurtHero(dmg: number, from: THREE.Vector3, push: number) {
+    if (!this.heroAlive || this.ended) return;
+    // shield guard: every hit, from anywhere, lands on the raised shield; no damage, no stagger, he only slides back a little
+    if (this.guardT > 0) {
+      this.shieldHit();
+      this.knock
+        .copy(this.heroPos)
+        .sub(from)
+        .setY(0)
+        .normalize()
+        .multiplyScalar(Math.min(push, 6) * 0.25);
+      this.pops.push({
+        p: this.chest().setY(this.heroPos.y + 1.9),
+        t: 0,
+        text: "Block",
+        crit: false,
+        hostile: false,
+        dx: rand(-20, 20),
+        color: "steel",
+      });
+      return;
+    }
+    // a skill in progress can't be disturbed: its own safety takes every hit, so it plays to the end and no parry is spent
+    if (this.safe > 0 && this.castId) return;
+    // a ward parries every other hit that lands, even in the moment after a skill
+    if (this.parries > 0 && this.parryCd > 0) return;
+    if (this.parries <= 0 && this.safe > 0) return;
+    if (this.parries > 0) {
+      this.parryCd = 0.35; // the ward takes it: a clang off the shield sign, no damage, no stagger
+      this.parries--;
+      this.shieldHit();
+      this.pops.push({
+        p: this.chest().setY(this.heroPos.y + 1.9),
+        t: 0,
+        text: this.parries ? `Parry ${this.parries}` : "Ward broken",
+        crit: false,
+        hostile: false,
+        dx: 0,
+      });
+      this.wardSign?.pulse();
+      if (!this.parries) {
+        this.wardSign?.end();
+        this.wardSign = null;
+      }
+      if (this.hero!.hasClip("Parry")) this.hero!.skill("Parry", 0.43); // the shield comes up to take it
+      return;
+    }
+    const d = Math.round(dmg * rand(0.9, 1.1));
+    this.hp -= d;
+    this.safe = 0.75;
+    this.combo = 0;
+    sfx.hurt();
+    this.shake(0.45);
+    this.post.kick(0.1, 0.22, 0xff1020);
+    this.hero!.glow.uFlash.value = 0.8;
+    this.pops.push({
+      p: this.chest().setY(this.heroPos.y + 1.9),
+      t: 0,
+      text: `-${d}`,
+      crit: false,
+      hostile: true,
+      dx: 0,
+    });
+    this.hitsTaken = this.hitsTaken.filter(
+      (t) => this.time - t < STAGGER_WINDOW,
+    );
+    this.hitsTaken.push(this.time);
+    if (
+      this.hitsTaken.length >= STAGGER_HITS &&
+      this.hero!.hasClip("Stagger")
+    ) {
+      // one hit too many: knocked off balance, whatever he was doing stops, and he can't act until he finds his feet;
+      // a moment's safety afterwards so he isn't held in it
+      this.hitsTaken = [];
+      this.interruptCast();
+      this.hero!.skill("Stagger", STAGGER_TIME);
+      this.knock
+        .copy(this.heroPos)
+        .sub(from)
+        .setY(0)
+        .normalize()
+        .multiplyScalar(push * 1.6);
+      this.busy = Math.max(this.busy, STAGGER_TIME);
+      this.attackLock = STAGGER_TIME;
+      this.safe = STAGGER_TIME + 0.3;
+      this.shake(0.6);
+      this.pops.push({
+        p: this.chest().setY(this.heroPos.y + 2.3),
+        t: 0,
+        text: "Staggered",
+        crit: false,
+        hostile: true,
+        dx: 0,
+        color: "amber",
+      });
+    } else {
+      this.knock
+        .copy(this.heroPos)
+        .sub(from)
+        .setY(0)
+        .normalize()
+        .multiplyScalar(push);
+      this.hero!.play("hurt", 0.45);
+      this.busy = Math.max(this.busy, 0.3);
+      this.attackLock = 0.3;
+    }
+    hud.set({ hurt: ++this.ids });
+    if (this.hp <= 0) {
+      this.hp = 0;
+      this.ended = true;
+      this.tasks = [];
+      this.hero!.play("down", 1, true);
+      this.slowmo(1.2, 0.3);
+      this.after(1.1, () => {
+        hud.set({ phase: "defeat" });
+        this.pushHud();
+        document.exitPointerLock?.();
+      });
+    }
+  }
+
+  private felled(f: Foe) {
+    this.ended = true;
+    this.slowmo(1.5, 0.22);
+    this.focusOn(f.center());
+    this.post.kick(0.45, 0.6);
+    this.fx.boom(f.center(), 6, this.def.tint);
+    sfx.boom(2);
+    this.safe = 9;
+    for (const o of this.foes)
+      if (o.alive) o.hit(99999, o.pos.x - f.pos.x, o.pos.z - f.pos.z, 9, 5);
+    this.after(1.5, () => {
+      this.hero?.play("cheer", 9, true);
+      sfx.win();
+    });
+    this.after(2.7, () => {
+      hud.set({ phase: "clear" });
+      this.pushHud();
+      document.exitPointerLock?.();
+    });
+  }
+
+  private material(kind: Missile, t: Tint) {
+    const glowing =
+        kind === "arrow" ||
+        kind === "sword" ||
+        kind === "lance" ||
+        kind === "orb" ||
+        kind === "ice",
+      key = glowing ? `g${t[1]}` : "solid";
+    let m = this.mats.get(key);
+    if (!m) {
+      m = glowing
+        ? new THREE.MeshBasicMaterial({
+            vertexColors: true,
+            color: new THREE.Color(t[1])
+              .lerp(new THREE.Color(0xffffff), 0.22)
+              .multiplyScalar(1.5),
+            fog: false,
+          })
+        : new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 0.5,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.08,
+          });
+      this.mats.set(key, m);
+    }
+    return m;
+  }
+  private missile(kind: Missile, t: Tint, scale: number) {
+    const m = new THREE.Mesh(vfxGeometry(kind), this.material(kind, t));
+    m.scale.setScalar(scale);
+    m.castShadow = true;
+    this.world!.scene.add(m);
+    return m;
+  }
+  private shoot(
+    s: Partial<Shot> & Pick<Shot, "mesh" | "pos" | "vel" | "dmg" | "tint">,
+  ) {
+    this.shots.push({ life: 2, r: 0.5, launch: 0, ...s });
+  }
+
+  /** A lobbed missile that lands on `to` in a second: an ember bomb, or a tumbling rock from a goblin's hand. */
+  lobBomb(from: THREE.Vector3, to: THREE.Vector3, dmg: number, rock = false) {
+    const T = 1.05,
+      p = from.clone(),
+      target = to.clone().setY(0);
+    this.fx.warn(target, 1.9, T);
+    this.shoot({
+      mesh: rock
+        ? this.missile("rock", EMBER, 0.32)
+        : this.missile("orb", EMBER, 0.34),
+      pos: p,
+      vel: new THREE.Vector3(
+        (target.x - p.x) / T,
+        (0 - p.y) / T + 9 * T,
+        (target.z - p.z) / T,
+      ),
+      gravity: 18,
+      dmg,
+      tint: EMBER,
+      hostile: true,
+      burst: 1.9,
+      life: 3,
+      floor: true,
+      spin: rock ? 9 : 0,
+    });
+  }
+  dropRock(p: THREE.Vector3, dmg: number, delay: number) {
+    this.inside(p);
+    this.fx.warn(p, 2.2, delay + 0.25);
+    this.after(delay - 0.25, () =>
+      this.shoot({
+        mesh: this.missile("rock", EMBER, 1.7),
+        pos: p.clone().setY(13),
+        vel: new THREE.Vector3(0, -26, 0),
+        dmg,
+        tint: EMBER,
+        hostile: true,
+        burst: 2.2,
+        life: 3,
+        spin: 6,
+        floor: true,
+        trail: 1,
+      }),
+    );
+  }
+
+  // ---- hero actions --------------------------------------------------------
+
+  private attack() {
+    if (this.busy > 0 || !this.heroAlive || this.ended || this.guardT > 0)
+      return;
+    // the mace chain is three pitch-like throws and a spinning lunge (art/characters/anime_male/combo.py); other weapons swing four times
+    const hits = 4;
+    const i = this.chainT > 0 ? this.chain % hits : 0,
+      last = i === hits - 1;
+    this.chain = (i + 1) % hits;
+    this.chainT = 0.75;
+    const ranged = this.def.ranged,
+      t = this.def.tint;
+    this.takeAim();
+    if (ranged) {
+      const dur = last ? 0.46 : 0.26;
+      this.busy = dur;
+      this.attackLock = dur;
+      this.hero!.play(
+        last ? "shootB" : i % 2 ? "shootB" : "shootA",
+        dur + 0.12,
+      );
+      sfx.shot();
+      const kind: Missile = this.def.weapon === "bow" ? "arrow" : "orb",
+        n = last ? 3 : 1;
+      this.after(0.06, () => {
+        for (let j = 0; j < n; j++) {
+          const p = this.chest().add(forward(this.yaw, 0.7)),
+            vel = this.aimed
+              .clone()
+              .sub(p)
+              .setLength(30)
+              .applyAxisAngle(UP, (j - (n - 1) / 2) * 0.16);
+          this.fx.flash(p, t, 0.8);
+          this.shoot({
+            mesh: this.missile(
+              kind,
+              t,
+              kind === "arrow" ? 1 : last ? 0.42 : 0.3,
+            ),
+            pos: p,
+            vel,
+            dmg: last ? 60 : 46,
+            tint: t,
+            burst: last ? 1.8 : 0.9,
+            life: 0.8,
+            launch: last ? 6 : 0,
+            trail: 1,
+          });
+        }
+      });
+      return;
+    }
+    const mace = this.def.weapon === "mace";
+    // mace: each throw's clip plays over `len` so the next begins where it landed (0.65 of the clip); `hit` is when the
+    // mace lands, `lunge` when the body travels. The fourth, Combo4, swirls the mace through a full circle and lunges into a heavy slam.
+    const M = [
+      { dur: 0.3, len: 0.46, hit: 0.21, lunge: 0 },
+      { dur: 0.3, len: 0.46, hit: 0.21, lunge: 0 },
+      { dur: 0.3, len: 0.46, hit: 0.21, lunge: 0 },
+      { dur: 0.75, len: 0.95, hit: 0.52, lunge: 0.33 },
+    ][i];
+    const dur = mace ? M.dur : [0.27, 0.27, 0.3, 0.5][i],
+      r = last ? (mace ? 4.4 : 3.7) : 3;
+    this.busy = dur;
+    this.attackLock = dur;
+    this.hero!.play(
+      (mace
+        ? ["bashA", "bashB", "bashC", "finish"]
+        : (["swingA", "swingB", "swingA", "over"] as Action[]))[i] as Action,
+      mace ? M.len : dur + 0.16,
+    );
+    sfx.swing(last);
+    const ahead = this.reach(mace && last ? 7 : 5.5),
+      step =
+        ahead < Infinity
+          ? clamp(ahead - 1.1, 0, mace && last ? 3.8 : 2.8)
+          : mace && last
+            ? 1.8
+            : 0.8;
+    this.after(mace ? M.lunge : 0, () =>
+      this.run(0.14, (_k, dt) => {
+        this.heroPos.add(forward(this.yaw, (step / 0.14) * dt));
+      }),
+    );
+    this.after(mace ? M.hit : last ? 0.17 : 0.08, () => {
+      this.fx.slash(this.heroPos, this.yaw, t, {
+        r,
+        tilt: (mace ? [1.45, 1.45, 1.45, 1.55] : [-0.22, 0.28, -0.6, 1.45])[i],
+        flip: !mace && i === 1,
+        dur: last ? 0.34 : 0.25,
+      });
+      if (this.def.weapon === "daggers" || this.def.weapon === "chakram")
+        this.fx.slash(this.heroPos, this.yaw, t, {
+          r: r * 0.85,
+          tilt: [0.5, -0.4, 0.6, 1.1][i],
+          flip: i !== 1,
+          dur: 0.3,
+        });
+      const p = forward(this.yaw, 1).add(this.heroPos);
+      const heavy = mace && last; // the swirling lunge lands harder, wider and shakes the screen
+      // knocked straight back from him; and as each blow lands he presses in after it, keeping the foe in reach
+      const n = this.area(p, r * 0.85, heavy ? 150 : last ? 105 : 50, {
+        launch: heavy ? 10 : last ? 8.5 : 0,
+        push: last ? 5 : 3.5,
+        tint: t,
+        cone: [this.yaw, heavy ? 2.4 : 1.7],
+        heavy: last,
+        power: heavy ? 3 : last ? 2 : 1,
+        from: this.heroPos.clone(),
+      });
+      if (n && !last) {
+        const room = this.reach(3.5),
+          press = room < Infinity ? clamp(room - 0.8, 0, 0.6) : 0;
+        if (press > 0)
+          this.run(0.14, (_k, dt) => {
+            this.heroPos.add(forward(this.yaw, (press / 0.14) * dt));
+            this.inside(this.heroPos);
+          });
+      }
+      if (last) {
+        const q = forward(this.yaw, 2.2).add(this.heroPos);
+        this.fx.ring(q, heavy ? 3.6 : 2.6, t);
+        this.fx.puff(q, heavy ? 10 : 6, 1.3);
+        this.fx.decal("crack", q, heavy ? 2.4 : 1.7, t[1], 1.4);
+      }
+      if (heavy) this.shake(0.5);
+    });
+  }
+
+  private dodge() {
+    if (
+      this.dodgeCd > 0 ||
+      !this.heroAlive ||
+      this.ended ||
+      this.rooted ||
+      this.cut > 0 ||
+      this.guardT > 0
+    )
+      return;
+    this.dodgeCd = 0.75;
+    this.safe = Math.max(this.safe, 0.42);
+    this.busy = 0.3;
+    this.attackLock = 0;
+    const held = this.held();
+    if (held !== null) this.yaw = this.camYaw;
+    this.hero!.play(
+      this.hero!.hasClip("Dodge") ? "dodge" : "roll",
+      0.36,
+      false,
+      held ?? 0,
+    ); // a fencing step when the model has one sfx.dodge(); this.fx.puff(this.heroPos, 4, 1);
+    const yaw = this.yaw + (held ?? 0);
+    /* about 2 m: one fencing step */ this.run(0.34, (k, dt) => {
+      this.heroPos.add(forward(yaw, 8.4 * (1 - k * 0.6) * dt));
+    });
+  }
+
+  private jump() {
+    if (
+      this.heroPos.y > 0.01 ||
+      this.rooted ||
+      this.guardT > 0 ||
+      !this.heroAlive ||
+      this.busy > 0.1
+    )
+      return;
+    this.vy = 8.6;
+    this.fx.puff(this.heroPos, 3, 0.7);
+    if (this.hero!.hasClip("Jump")) this.hero!.skill("Jump", (2 * 8.6) / 24); // the clip spans the time in the air: it lands as he does
+  }
+
+  // ---- touch (phones and tablets): the on-screen controls in ui/Touch.tsx call these -------------
+
+  private get playing() {
+    return hud.get().phase === "play" && !hud.get().paused;
+  }
+  /** The move stick: x to his left, z ahead, -1 to 1 each; pass null when it is let go. A small push walks nowhere. */
+  setStick(x: number, z: number): void;
+  setStick(off: null): void;
+  setStick(x: number | null, z = 0) {
+    this.stick = x === null || Math.hypot(x, z) < 0.25 ? null : { x, z };
+  }
+  /** A drag on the right of the screen, in CSS pixels: turns and tilts the view like the mouse (the turn speed setting applies). */
+  touchLook(dx: number, dy: number, now: number) {
+    if (!this.playing) return;
+    if (this.practice) {
+      const o = this.orb;
+      o.yaw -= dx * 0.008;
+      o.pitch = clamp(o.pitch + dy * 0.006, -0.25, 1.45);
+      return;
+    }
+    this.turnView(-dx * hud.get().mouse * TOUCH_STEP);
+    this.tiltView(dx, dy * 1.4, now);
+  }
+  /** The attack button: held, it keeps the chain going, like holding the mouse button. */
+  setAttack(on: boolean) {
+    if (on && !this.playing) return;
+    this.mouse = on;
+    if (on) this.queued = true;
+  }
+  touchDodge() {
+    if (this.playing) this.dodge();
+  }
+  touchJump() {
+    if (this.playing) this.jump();
+  }
+  /** A skill button: pressing casts it; a held skill (a channel) lasts while the finger stays down, as with its key. */
+  holdSkill(i: number, on: boolean) {
+    const key = BAR_KEYS[i % BAR];
+    if (!on) {
+      this.keys.delete(key);
+      return;
+    }
+    if (!this.playing) return;
+    this.keys.add(key);
+    this.cast(i);
+  }
+  /** Skill preview only: the V and T keys. */
+  touchView() {
+    if (this.practice) this.nextView();
+  }
+  touchPace() {
+    if (this.practice) this.nextPace();
+  }
+
+  /** Show the next twelve skills on the bar, wrapping round. */
+  flipPage() {
+    const pages = Math.max(1, Math.ceil(this.def.skills.length / BAR));
+    hud.set({ page: (hud.get().page + 1) % pages });
+  }
+
+  /** slot is an index into the class's skills, or 'ult' for the awakening. */
+  cast(slot: number | "ult") {
+    if (
+      hud.get().phase !== "play" ||
+      hud.get().paused ||
+      !this.heroAlive ||
+      this.ended ||
+      this.rooted ||
+      this.cut > 0 ||
+      this.guardT > 0
+    )
+      return;
+    const ult = slot === "ult",
+      skill: Skill | undefined = ult
+        ? this.def.awakening
+        : this.def.skills[slot];
+    if (!skill || (ult ? this.gauge < 100 : this.cds[slot] > 0)) return;
+    this.takeAim();
+    const lead = ult ? CUT_IN : 0.05,
+      lock = Math.max(...skill.steps.map((s) => (s.at ?? 0) + LOCK[s.kind](s)));
+    this.busy = lead + lock;
+    this.rooted = true;
+    this.safe = Math.max(this.safe, lead + lock + 0.25);
+    this.attackLock = this.busy;
+    const channel = skill.steps.find((s) => s.kind === "channel");
+    const id = ++this.ids;
+    this.castId = id;
+    this.onInterrupt = [];
+    if (channel)
+      this.holdKey = BAR_KEYS[(slot as number) % BAR]; // the channel step itself lets him go
+    else
+      this.after(lead + lock, () => {
+        if (this.castId === id) {
+          this.rooted = false;
+          this.castId = 0;
+        }
+      });
+    hud.set({
+      banner: {
+        id: ++this.ids,
+        name: skill.name,
+        ribbon: skill.ribbon,
+        kind: skill.steps[0].kind,
+        tint: skill.tint,
+        awakening: ult,
+      },
+    });
+    if (ult) {
+      this.gauge = 0;
+      this.cut = CUT_IN;
+      this.shot = null;
+      this.dimT = lead + lock;
+      sfx.awaken();
+      this.hero!.play("raise", CUT_IN + 0.1);
+      this.post.kick(0.35, 0.7, skill.tint[1]);
+      this.post.lines = 1.6;
+      this.fx.light(
+        forward(this.yaw + 0.5, 2).add(this.heroPos),
+        0xffffff,
+        26,
+        CUT_IN * 1.8,
+      );
+      this.fx.decal(
+        "rune",
+        this.heroPos,
+        3.4,
+        skill.tint[1],
+        CUT_IN + 0.8,
+        1.6,
+      );
+      this.run(CUT_IN, () => {
+        this.post.lines = 1;
+        this.fx.gather(this.chest(), skill.tint, 4, 4.5);
+        this.fx.motes(this.heroPos, skill.tint, 2, 1.8, 5);
+      });
+      this.after(CUT_IN * 0.92, () => {
+        this.fx.boom(this.heroPos, 3, skill.tint);
+        this.post.kick(0.3, 0.6, skill.tint[0]);
+        this.shake(0.6);
+        sfx.boom(1.4);
+      });
+    } else {
+      this.cds[slot as number] = skill.cd;
+      sfx.cast();
+      if (!(skill.steps[0].kind === "charge" && skill.steps[0].dur)) {
+        this.fx.flash(this.chest(), skill.tint, 2.2);
+        this.fx.ring(this.heroPos, 1.9, skill.tint, 0.35);
+      }
+    } // a shield rush saves its light for the smash
+    // A channel's clip is paced by its step: the raise (to frame 7 of 27) fills the lead-in, then the step scrubs it.
+    if (skill.anim && !ult)
+      this.hero!.skill(
+        skill.anim,
+        channel ? (lead + (channel.at ?? 0)) / (7 / 27) : lead + lock,
+      );
+    this.as(id, () => {
+      for (const s of skill.steps)
+        this.after(
+          lead + (s.at ?? 0),
+          () => this.heroAlive && this.step(s, s.tint ?? skill.tint),
+        );
+    });
+  }
+
+  private step(s: Step, t: Tint) {
+    const { fx, heroPos: H } = this,
+      hero = this.hero!,
+      n = s.n ?? 1,
+      r = s.r ?? 2,
+      dur = s.dur ?? 1,
+      launch = s.launch ?? 0,
+      yaw = this.yaw;
+    switch (s.kind) {
+      case "spin":
+        hero.play("spin", n * 0.13 + 0.1);
+        for (let i = 0; i < n; i++)
+          this.after(i * 0.13, () => {
+            fx.slash(H, this.yaw + i * 2.2, t, {
+              r,
+              whirl: true,
+              tilt: rand(-0.25, 0.25),
+              dur: 0.34,
+              y: rand(0.6, 1.2),
+            });
+            if (i % 2 === 0) fx.ring(H, r * 1.1, t, 0.4);
+            fx.puff(H, 3, 1.3, 0xc8b898, 5);
+            sfx.swing(true);
+            this.area(H, r, s.dmg, {
+              launch,
+              push: i === n - 1 ? 7 : 1,
+              tint: t,
+              heavy: i === n - 1,
+            });
+          });
+        break;
+      case "blow": {
+        // Shield Blow: step through and drive the shield into whatever is in front; heavy knockback.
+        hero.play("blow", 0.62);
+        sfx.swing(true);
+        this.after(0.1, () =>
+          this.run(0.14, (_k, dt) => {
+            H.add(forward(yaw, (1.3 / 0.14) * dt));
+            this.inside(H);
+          }),
+        );
+        this.after(0.25, () => {
+          const front = forward(yaw, 1.1).add(H);
+          fx.flash(front.clone().setY(1.1), t, 1.8);
+          fx.ring(front, r * 0.8, t, 0.35);
+          fx.slash(H, yaw, t, { r, tilt: 0.05, dur: 0.3 });
+          fx.puff(front, 6, 1.4);
+          this.focusOn(this.chest());
+          this.shake(0.3);
+          this.area(H, r, s.dmg, {
+            launch,
+            push: 9,
+            tint: t,
+            cone: [yaw, 0.9],
+            heavy: true,
+          });
+        });
+        break;
+      }
+      case "charge": {
+        // dur, when given, is a run you can see (a shield rush) that ends in a spinning shield shove; otherwise a 0.26 s burst
+        // A shield rush (dur given) runs plain, with no trail or sparks: foes in the way are shoved aside and every effect waits for the smash.
+        const len = s.len ?? 10,
+          from = H.clone(),
+          seen = new Set<Foe>(),
+          go = s.dur ?? 0.26,
+          rush = !!s.dur;
+        let g = 0,
+          step = 1;
+        hero.play("dash", 0.36);
+        sfx.swing(true);
+        if (!rush) {
+          this.post.lines = 1;
+          fx.trail(from, yaw, len, 2.4, t, 1);
+          fx.ghost(hero.root, t);
+        }
+        if (s.dur)
+          this.after(go + 0.15, () => {
+            if (!this.heroAlive) return;
+            const p = forward(this.yaw, 1.2).add(H); // the shove lands where the rush ended up facing
+            fx.burst(p, 2.6, t);
+            fx.ring(H, 3.4, t);
+            fx.puff(H, 10, 1.8);
+            sfx.hit();
+            this.shake(0.35);
+            this.post.kick(0.2);
+            this.area(p, 3.2, s.dmg, {
+              launch: launch + 3,
+              push: 10,
+              tint: t,
+              heavy: true,
+              power: s.power,
+            });
+          });
+        this.run(
+          go,
+          (_k, dt) => {
+            // a shield rush steers after the crosshair while it runs (the view turns freely, as in a channel); a burst goes straight
+            if (rush) {
+              const was = this.yaw;
+              this.takeAim();
+              this.yaw = dampAngle(was, this.yaw, RUSH_TURN, dt);
+              this.anchor = this.yaw;
+            }
+            H.add(forward(rush ? this.yaw : yaw, (len / go) * dt));
+            this.inside(H);
+            if (rush) {
+              g += dt;
+              if (g > 0.17) {
+                g -= 0.17;
+                step = -step; // a footfall: alternate feet, dust and rock kicked up
+                const p = forward(this.yaw + Math.PI / 2, 0.18 * step).add(H);
+                fx.puff(p, 5, 1, 0xc8b898, 2.4, 0.55);
+                fx.spikes(p, 0.55, 4, t, true);
+              }
+              for (const f of this.foes)
+                if (
+                  f.alive &&
+                  !seen.has(f) &&
+                  Math.hypot(f.pos.x - H.x, f.pos.z - H.z) < 1.6 + f.radius
+                ) {
+                  seen.add(f);
+                  f.hit(0, f.pos.x - H.x, f.pos.z - H.z, 0, 6, 1);
+                }
+              return;
+            } // shoved aside: small foes only
+            fx.dashDust(H, yaw, t);
+            g += dt;
+            if (g > 0.05) {
+              g = 0;
+              fx.ghost(hero.root, t, 0.5);
+            }
+            for (const f of this.foes)
+              if (
+                f.alive &&
+                !seen.has(f) &&
+                Math.hypot(f.pos.x - H.x, f.pos.z - H.z) < 2.3 + f.radius
+              ) {
+                seen.add(f);
+                this.strikeFoe(f, s.dmg, H, launch, 4, t);
+                fx.slash(f.pos, yaw + rand(-1, 1), t, {
+                  r: 2.2,
+                  tilt: rand(-1.4, 1.4),
+                  dur: 0.28,
+                });
+                sfx.hit();
+                this.shake(0.12);
+                this.hitstop(0.02);
+              }
+          },
+          () => {
+            this.focusOn(this.chest());
+            if (rush) return;
+            fx.slash(H, yaw, t, { r: 3.6, tilt: -0.3, dur: 0.4 });
+            fx.ring(H, 3, t);
+            fx.puff(H, 8, 1.6);
+            this.post.kick(0.18);
+          },
+        );
+        break;
+      }
+      case "leap": {
+        const len = this.spot((s.len ?? 6) + 3).distanceTo(H);
+        hero.play("leap", 0.8);
+        sfx.swing(true);
+        fx.puff(H, 8, 1.5);
+        fx.ring(H, 2.4, t);
+        this.airCast = true;
+        this.run(
+          0.6,
+          (k, dt) => {
+            H.add(forward(yaw, (len / 0.6) * dt));
+            this.inside(H);
+            H.y = Math.sin(Math.min(1, k * 1.0) * Math.PI) * 3.2;
+            /* peak 2 body heights (1.6 each) */ if (k > 0.5) {
+              fx.dashDust(this.chest().setY(H.y), yaw, t);
+            }
+            const tip = hero.weaponTip(this.tip);
+            if (tip) {
+              fx.torch(tip, EMBER);
+              if (Math.floor(k * 60) % 6 === 0)
+                fx.light(tip.clone().setY(tip.y - 1.4), EMBER[1], 30, 0.12);
+            }
+          },
+          () => {
+            H.y = 0;
+            this.vy = 0;
+            this.airCast = false;
+            fx.boom(H, r * 0.62, t);
+            fx.decal("crack", H, r, t[1], 3);
+            fx.spikes(H, r, 14, t, true);
+            fx.debris(H, 16, 11);
+            fx.dome(H, r, t, 0.4);
+            sfx.boom(1.3);
+            this.focusOn(this.chest());
+            this.post.kick(0.24, 0.12, t[1]);
+            this.shake(0.7);
+            this.area(H, r, s.dmg, {
+              launch,
+              push: 4,
+              tint: t,
+              heavy: true,
+              power: s.power,
+            });
+          },
+        );
+        break;
+      }
+      case "waves":
+        for (let i = 0; i < n; i++)
+          this.after(i * 0.17, () => {
+            hero.play(i % 2 ? "swingB" : "swingA", 0.3);
+            sfx.swing(true);
+            const a = yaw + (n > 2 ? ((i % 3) - 1) * 0.2 : 0),
+              f = forward(a),
+              p = f.clone().multiplyScalar(1).add(H),
+              hit = new Set<Foe>(),
+              tilt = i % 2 ? 0.75 : -0.75;
+            let g = 1;
+            fx.slash(H, yaw, t, { r: 3, tilt, flip: i % 2 === 1 });
+            this.run(0.55, (_k, dt) => {
+              p.addScaledVector(f, ((s.len ?? 16) / 0.55) * dt);
+              g += dt;
+              if (g > 0.045) {
+                g = 0;
+                fx.slash(p, a, t, {
+                  r: r * 1.25,
+                  tilt,
+                  dur: 0.3,
+                  flip: i % 2 === 1,
+                });
+                fx.motes(p, t, 2, r * 0.7, 1.5);
+                fx.puff(p, 1, 1.1);
+              }
+              for (const o of this.foes)
+                if (
+                  o.alive &&
+                  !hit.has(o) &&
+                  Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < r + o.radius
+                ) {
+                  hit.add(o);
+                  this.strikeFoe(o, s.dmg, H, launch || 5, 4, t);
+                  sfx.hit();
+                  this.shake(0.08);
+                }
+            });
+          });
+        break;
+      case "guard": {
+        // Shield guard: the shield comes up before his face and he leans in behind it for dur seconds, walking with WASD;
+        // every hit lands on the shield for no damage (hurtHero). Nothing else can be done until it drops.
+        this.guardT = s.dur ?? 5;
+        hero.guard = true;
+        hero.stop();
+        const face = hero.shieldFace(new THREE.Vector3()) ?? this.chest();
+        fx.flash(face, t, 0.8);
+        fx.ring(H, 1.6, t, 0.5);
+        sfx.hit();
+        this.shake(0.06);
+        break;
+      }
+      case "ward": {
+        // Ward: the same torch raise as Beacon; a shield sign lights over his head and the next n hits that land on him
+        // are parried for no damage, until they are used up or dur seconds pass.
+        const tip = new THREE.Vector3(),
+          top = (hero.weaponTip(tip) ?? this.chest().setY(H.y + 2.6)).clone();
+        fx.flash(top, t, 0.7);
+        fx.light(top, t[1], 10, 0.8);
+        fx.ring(H, 2.2, t, 0.6);
+        fx.motes(H, t, 14, 1.4, 2.5);
+        sfx.boom(0.4);
+        this.shake(0.08);
+        this.run(0.65, () => fx.torch(hero.weaponTip(tip) ?? top, t, 0.22));
+        this.wardSign?.end();
+        this.parries = n;
+        const id = ++this.ids;
+        this.wardId = id;
+        this.wardSign = fx.shieldSign(
+          () => this.chest().setY(this.heroPos.y + 2.15),
+          (s.dur ?? 30) + 1,
+        );
+        this.detach(() =>
+          this.after(s.dur ?? 30, () => {
+            if (this.wardId === id && this.parries) {
+              this.parries = 0;
+              this.wardSign?.end();
+              this.wardSign = null;
+            }
+          }),
+        ); // the ward outlasts the cast
+        break;
+      }
+      case "beacon": {
+        // Beacon: the mace is raised overhead like a torch; it catches fire with holy light, heals him and bursts out,
+        // burning every foe around him, while the flame burns on at the head until he lowers it.
+        const tip = new THREE.Vector3(),
+          at = () => hero.weaponTip(tip) ?? this.chest().setY(H.y + 2.6),
+          top = at().clone();
+        const heal = Math.min(1000 - this.hp, s.heal ?? 0);
+        if (heal > 0) {
+          this.hp += heal;
+          this.pops.push({
+            p: this.chest().setY(H.y + 2.2),
+            t: 0,
+            text: `+${Math.round(heal)}`,
+            crit: false,
+            hostile: false,
+            dx: 0,
+          });
+        }
+        // soft light only: a small glow at the head, a faint ring, motes, and red crosses floating over his head
+        fx.flash(top, t, 0.7);
+        fx.light(top, t[1], 10, 0.8);
+        fx.ring(H, r, t, 0.7);
+        fx.motes(H, t, 18, r * 0.7, 2.5);
+        fx.redCrosses(() => this.chest().setY(H.y + 2.05), 7, 1.2);
+        sfx.boom(0.4);
+        this.shake(0.08);
+        this.area(H, r, s.dmg, {
+          launch,
+          push: 4,
+          tint: t,
+          heavy: true,
+          power: s.power,
+        });
+        this.run(0.65, () => fx.torch(at(), t, 0.26));
+        break;
+      }
+      case "channel": {
+        // Bolt Drive: he raised the mace out ahead during the lead-in (clip 0-7 of 27); now a great electric beam pours
+        // from its head down the line for as long as the key is held (min to dur s), then he lowers it (clip 19-27).
+        const clipA = 7 / 27,
+          clipB = 19 / 27,
+          key = this.holdKey,
+          len = s.len ?? 20,
+          tip = new THREE.Vector3();
+        const at = () => {
+          const p =
+            hero.weaponTip(tip) ?? this.chest().add(forward(this.yaw, 0.9));
+          return { p: p.clone(), yaw: this.yaw };
+        };
+        const end = fx.beam(at, r, len, t, dur + 0.2);
+        this.onInterrupt.push(() => {
+          over = true;
+          end();
+        });
+        hero.scrub(clipA);
+        sfx.beam(dur);
+        fx.flash(at().p, t, 1);
+        let lit = 0;
+        let g = 0,
+          held = 0,
+          over = false;
+        const finish = () => {
+          if (over) return;
+          over = true;
+          end();
+          const from = clipB;
+          let u = 0;
+          this.run(
+            0.3,
+            (_k, dt) => {
+              u += dt / 0.3;
+              hero.scrub(from + (1 - from) * Math.min(1, u));
+            },
+            () => {
+              hero.scrub(1);
+              this.rooted = false;
+              this.busy = 0;
+              this.attackLock = 0;
+            },
+          );
+        };
+        this.run(
+          dur,
+          (_k, dt) => {
+            if (over) return;
+            held += dt;
+            if (
+              !this.heroAlive ||
+              (held > (s.min ?? 0.4) && !this.keys.has(key))
+            ) {
+              finish();
+              return;
+            }
+            hero.scrub(
+              clipA + (clipB - clipA) * (0.5 - 0.5 * Math.cos(held * 5)),
+            ); // the mace thrusts in and out a little
+            const was = this.yaw;
+            this.takeAim();
+            this.yaw = dampAngle(was, this.yaw, 6, dt);
+            this.anchor = this.yaw;
+            const a = at(),
+              f = forward(this.yaw);
+            this.shake(0.025);
+            if ((lit -= dt) <= 0) {
+              lit = 0.3;
+              fx.light(a.p, t[1], 6, 0.45);
+            } // the light lasts only while he holds fx.flash(a.p, t, 0.45 + Math.random() * 0.2);
+            if (Math.random() < dt * 14) {
+              const d = rand(1, len * 0.8);
+              fx.sparks(
+                a.p.clone().add(f.clone().multiplyScalar(d)),
+                t,
+                3,
+                5,
+                0.6,
+              );
+            }
+            if ((g += dt) < 0.12) return;
+            g = 0;
+            let any = false;
+            for (const o of this.foes) {
+              if (!o.alive) continue;
+              const dx = o.pos.x - a.p.x,
+                dz = o.pos.z - a.p.z,
+                along = dx * f.x + dz * f.z,
+                side = Math.abs(dx * f.z - dz * f.x);
+              if (along > -0.5 && along < len && side < r + o.radius + 0.3) {
+                this.strikeFoe(o, s.dmg, H, 1.2, 2.5, t, s.power ?? 1);
+                if (Math.random() < 0.35) fx.bolt(o.pos.clone(), 4, t, 0.4);
+                any = true;
+              }
+            }
+            if (any) {
+              sfx.hit();
+              this.shake(0.05);
+            }
+          },
+          finish,
+        );
+        break;
+      }
+      case "beam": {
+        let g = 0;
+        hero.play("channel", dur + 0.1, false);
+        sfx.beam(dur);
+        const at = () => ({
+          p: this.chest().add(forward(this.yaw, 0.9)),
+          yaw: this.yaw,
+        });
+        fx.beam(at, r, s.len ?? 24, t, dur);
+        fx.light(H, t[1], 14, dur);
+        this.run(dur, (k, dt) => {
+          const was = this.yaw;
+          this.takeAim();
+          this.yaw = dampAngle(was, this.yaw, 8, dt);
+          this.anchor = this.yaw;
+          fx.flash(at().p, t, 1.5);
+          g += dt;
+          this.shake(0.02);
+          if (g < 0.1) return;
+          g = 0;
+          const f = forward(this.yaw);
+          let any = false;
+          for (const o of this.foes) {
+            if (!o.alive) continue;
+            const dx = o.pos.x - H.x,
+              dz = o.pos.z - H.z,
+              along = dx * f.x + dz * f.z,
+              side = Math.abs(dx * f.z - dz * f.x);
+            if (
+              along > 0 &&
+              along < (s.len ?? 24) &&
+              side < r + o.radius + 0.3
+            ) {
+              this.strikeFoe(o, s.dmg, H, k > 0.85 ? 8 : 1.5, 2.5, t);
+              any = true;
+            }
+          }
+          if (any) {
+            sfx.hit();
+            this.shake(0.06);
+          }
+        });
+        break;
+      }
+      case "meteor": {
+        hero.play("raise", 0.75);
+        const c = this.spot(16),
+          kind = s.missile ?? "rock",
+          spread = 2 + n * 0.32;
+        fx.decal("rune", c, spread + 1.2, t[1], 1.6, 1.2);
+        for (let i = 0; i < n; i++)
+          this.after(0.18 + i * (0.9 / n), () => {
+            const a = i * 2.4 + rand(0.5),
+              d = i ? spread * Math.sqrt(i / n) : 0,
+              p = new THREE.Vector3(
+                c.x + Math.sin(a) * d,
+                0,
+                c.z + Math.cos(a) * d,
+              ),
+              slant = kind === "rock" ? 4 : 1.2,
+              m = this.missile(
+                kind,
+                t,
+                kind === "rock" ? r * 0.55 : kind === "arrow" ? 2.2 : 3,
+              );
+            const from = new THREE.Vector3(
+              p.x - Math.sin(yaw) * slant,
+              15,
+              p.z - Math.cos(yaw) * slant,
+            );
+            this.shoot({
+              mesh: m,
+              pos: from,
+              vel: p
+                .clone()
+                .sub(from)
+                .multiplyScalar(1 / 0.36),
+              dmg: s.dmg,
+              tint: t,
+              burst: r,
+              launch,
+              life: 2,
+              spin: kind === "rock" ? 8 : 0,
+              floor: true,
+              trail: 2,
+            });
+          });
+        break;
+      }
+      case "nova":
+        hero.play("burst", 0.5);
+        fx.gather(this.chest(), t, 26, 3);
+        this.after(s.lag ?? 0.14, () => {
+          fx.dome(this.chest(), r, t, 0.55);
+          fx.boom(H, r * 0.45, t);
+          fx.spikes(H, r, 18, t);
+          fx.spikes(H, r * 0.6, 10, t);
+          fx.decal("rune", H, r, t[1], 1.4, 0.9);
+          sfx.boom(1);
+          this.focusOn(this.chest());
+          this.post.kick(0.2, 0.1, t[1]);
+          this.area(H, r, s.dmg, { launch, push: 6, tint: t, heavy: true });
+        });
+        break;
+      case "sanctum": {
+        // Aegis Brace: the hand meets the ground, a holy circle opens in front of him and short beams of light keep rising
+        // out of it into the sky, hurting every foe inside, for `dur` seconds after he has stood up again.
+        const p = this.inside(
+            forward(yaw, r * 0.85)
+              .add(H)
+              .setY(0),
+          ),
+          dur = s.dur ?? 2.4,
+          tick = 0.3;
+        let beams = 0,
+          g = tick; // the circle opens ahead of him, its near edge at his feet
+        fx.sanctum(p, r, t, dur);
+        fx.puff(p, 10, 1.4);
+        fx.motes(p, t, 30, r, 3);
+        sfx.boom(0.8);
+        this.shake(0.35);
+        this.post.kick(0.15, 0.1, t[1]);
+        this.focusOn(this.chest());
+        this.detach(() =>
+          this.run(dur, (_k, dt) => {
+            for (beams += dt * 16; beams >= 1; beams--) {
+              const a = rand(TAU),
+                d = r * Math.sqrt(Math.random()) * 0.95;
+              fx.rise(
+                new THREE.Vector3(
+                  p.x + Math.sin(a) * d,
+                  0,
+                  p.z + Math.cos(a) * d,
+                ),
+                t,
+              );
+            }
+            if ((g += dt) < tick) return;
+            g = 0;
+            let any = false;
+            for (const o of this.foes) {
+              if (
+                o.alive &&
+                Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < r + o.radius
+              ) {
+                this.strikeFoe(o, s.dmg, p, launch, 0.5, t, s.power ?? 1);
+                fx.rise(o.pos.clone().setY(0), t, 1.6, 0.05, 9);
+                any = true;
+              }
+            }
+            if (any) sfx.hit();
+          }),
+        ); // once open, the circle burns on even if he is cut short
+        break;
+      }
+      case "cross": {
+        // Saint Cross: a great cross drops out of the sky onto the aimed spot all at once and the impact does the damage.
+        const p = this.spot(s.len ?? 8);
+        fx.cross(p, yaw, t);
+        this.after(0.08, () => {
+          // the ground bursts: slabs of rock thrown up round the blade, a white flash, blue-violet sparks off the gems
+          const arcane: Tint = [0xf6f0ff, 0x8f74ff, 0x3424a8],
+            up = p.clone().setY(1.2);
+          fx.boom(p, r * 0.55, t);
+          fx.decal("crack", p, r, t[1], 2.4);
+          fx.spikes(p, r * 0.8, 12, t, true);
+          fx.debris(p, 22, 13);
+          fx.debris(p, 8, 7);
+          fx.puff(p, 16, 2.4);
+          fx.flash(up, [0xffffff, 0xfff6e0, t[1]], r * 0.9);
+          fx.burst(up, r * 0.7, arcane, 0.35);
+          fx.sparks(up, arcane, 26, 11, 0.9);
+          fx.sparks(up, t, 18, 8, 1.2);
+          fx.light(p, t[1], 80, 0.5);
+          sfx.boom(1.4);
+          this.shake(0.6);
+          this.post.kick(0.22, 0.12, t[1]);
+          this.focusOn(p.clone().setY(1));
+          this.area(p, r, s.dmg, {
+            launch,
+            push: 5,
+            tint: t,
+            heavy: true,
+            power: s.power,
+          });
+        });
+        break;
+      }
+      case "vortex": {
+        hero.play("raise", 0.7);
+        const c = this.spot(15),
+          up = new THREE.Vector3(c.x, 1.7, c.z);
+        let g = 0;
+        fx.vortex(c, r * 0.72, t, dur + 0.15);
+        sfx.beam(dur);
+        this.run(
+          dur,
+          (_k, dt) => {
+            fx.gather(up, t, 3, r * 0.8);
+            g += dt;
+            for (const f of this.foes) {
+              const d = Math.hypot(f.pos.x - c.x, f.pos.z - c.z);
+              if (d < r) f.drag(c, 9, dt, d < 2.8 ? 1.5 : 0);
+            }
+            if (g > 0.16) {
+              g = 0;
+              this.area(c, r * 0.55, s.dmg, { tint: t, push: 0 });
+            }
+          },
+          () => {
+            fx.boom(up, r * 0.6, t);
+            fx.bolt(c, 10, t, 1.5);
+            fx.bolt(c, 10, t, 1.5, 0.3);
+            fx.pillar(c, 1.6, 12, t, 0.6);
+            fx.decal("crack", c, r * 0.6, t[1], 2.4);
+            fx.debris(c, 12, 11);
+            sfx.boom(1.5);
+            this.focusOn(up);
+            this.post.kick(0.36, 0.2, t[0]);
+            this.shake(0.6);
+            this.area(c, r * 0.8, s.dmg * 6, {
+              launch,
+              push: 6,
+              tint: t,
+              heavy: true,
+            });
+          },
+        );
+        break;
+      }
+      case "volley":
+        hero.play("channel", 0.25 + n * 0.035);
+        for (let i = 0; i < n; i++)
+          this.after(i * 0.035, () => {
+            // Lobbed so they rain down round the aimed spot.
+            const p = this.chest().add(forward(yaw + rand(-1.1, 1.1), 0.5)),
+              a = rand(TAU),
+              d = 2.6 * Math.sqrt(Math.random()),
+              q = this.spot(17).add(
+                new THREE.Vector3(Math.sin(a) * d, 0.1, Math.cos(a) * d),
+              ),
+              T = 0.5 + p.distanceTo(q) / 30 + rand(0.15),
+              vel = q.sub(p).multiplyScalar(1 / T);
+            vel.y += 7 * T;
+            sfx.shot();
+            this.shoot({
+              mesh: this.missile(
+                s.missile ?? "orb",
+                t,
+                s.missile === "arrow" ? 1.2 : 0.85,
+              ),
+              pos: p,
+              vel,
+              dmg: s.dmg,
+              tint: t,
+              burst: s.missile === "rocket" ? 2 : 1.2,
+              launch: 4,
+              life: 2.2,
+              trail: s.missile === "rocket" ? 2 : 1,
+              gravity: 14,
+              floor: true,
+            });
+          });
+        break;
+      case "roller": {
+        hero.play("raise", 0.5);
+        const len = s.len ?? 20,
+          f = forward(yaw),
+          p = f.clone().multiplyScalar(1.5).add(H),
+          m = this.missile(s.missile ?? "gear", t, r),
+          hit = new Map<Foe, number>(),
+          T = 1.5;
+        let age = 0;
+        m.rotation.y = yaw;
+        fx.boom(p, 1.8, t);
+        this.run(
+          T,
+          (k, dt) => {
+            age += dt;
+            p.addScaledVector(f, (len / T) * dt);
+            const lim = Math.hypot(p.x, p.z);
+            if (lim > ARENA_RADIUS) {
+              p.multiplyScalar(ARENA_RADIUS / lim);
+            }
+            m.position.set(
+              p.x,
+              r *
+                (s.missile === "duck"
+                  ? 0.52 + Math.abs(Math.sin(age * 12)) * 0.16
+                  : 0.55),
+              p.z,
+            );
+            if (s.missile === "gear") {
+              m.rotation.set(age * 11, yaw, 0, "YXZ");
+            } else
+              m.rotation.set(
+                Math.sin(age * 12) * 0.12,
+                yaw,
+                Math.sin(age * 9) * 0.1,
+                "YXZ",
+              );
+            m.scale.setScalar(r * smooth(0, 0.08, k));
+            fx.dashDust(p, yaw, t);
+            if (Math.random() < 0.5) fx.puff(p, 2, 1.8);
+            for (const o of this.foes)
+              if (
+                o.alive &&
+                Math.hypot(o.pos.x - p.x, o.pos.z - p.z) <
+                  r * 0.75 + o.radius &&
+                age - (hit.get(o) ?? -1) > 0.3
+              ) {
+                hit.set(o, age);
+                this.strikeFoe(o, s.dmg, p, launch, 8, t);
+                sfx.hit(true);
+                this.shake(0.15);
+                this.hitstop(0.025);
+              }
+          },
+          () => {
+            m.removeFromParent();
+            fx.boom(p, r, t);
+            fx.debris(p, 10, 9, 0x8a7a60);
+            sfx.boom(1);
+            this.shake(0.4);
+            this.area(p, r * 1.5, s.dmg, {
+              launch: 9,
+              push: 5,
+              tint: t,
+              heavy: true,
+            });
+          },
+        );
+        break;
+      }
+      case "flurry": {
+        const seen = new Set<Foe>(),
+          start = H.clone(); // only foes in the aimed direction
+        for (let i = 0; i < n; i++)
+          this.after(i * 0.115, () => {
+            fx.ghost(hero.root, t, 0.6);
+            const near = this.foes.filter(
+              (f) =>
+                f.alive &&
+                Math.hypot(f.pos.x - start.x, f.pos.z - start.z) < 15 &&
+                Math.abs(
+                  wrapAngle(
+                    Math.atan2(f.pos.x - start.x, f.pos.z - start.z) - yaw,
+                  ),
+                ) < 0.8,
+            );
+            let pool = near.filter((f) => !seen.has(f));
+            if (!pool.length) {
+              seen.clear();
+              pool = near;
+            }
+            const foe = pool[(Math.random() * pool.length) | 0],
+              old = H.clone(),
+              a = rand(TAU);
+            if (foe) {
+              seen.add(foe);
+              H.set(
+                foe.pos.x + Math.sin(a) * (foe.radius + 1),
+                Math.max(0, foe.pos.y * 0.8),
+                foe.pos.z + Math.cos(a) * (foe.radius + 1),
+              );
+              this.yaw = a + Math.PI;
+            } else {
+              H.add(forward(yaw + rand(-1.4, 1.4), 2.6));
+              this.yaw = a;
+            }
+            this.inside(H);
+            this.airCast = true;
+            hero.play(i % 2 ? "swingB" : "swingA", 0.2);
+            hero.root.rotation.y = this.yaw;
+            const way = H.clone().sub(old);
+            fx.trail(
+              old.setY(0),
+              Math.atan2(way.x, way.z),
+              way.length(),
+              1.1,
+              t,
+              0.45,
+            );
+            const c = foe ? foe.pos : H;
+            for (let j = 0; j < 2; j++)
+              fx.slash(c, rand(TAU), t, {
+                r: rand(2.4, 3.6),
+                tilt: rand(-1.5, 1.5),
+                dur: 0.3,
+                flip: j > 0,
+              });
+            sfx.swing();
+            this.area(c.clone(), 2.2, s.dmg, { launch: 3.5, push: 1, tint: t });
+            this.focusOn(this.chest());
+            this.post.kick(0.09);
+          });
+        this.after(n * 0.115 + 0.05, () => {
+          this.airCast = false;
+          fx.ring(H, 3.4, t);
+        });
+        break;
+      }
+      case "pillars": {
+        hero.play("over", 0.5);
+        sfx.swing(true);
+        const len = s.len ?? 14,
+          from = H.clone();
+        for (let i = 0; i < n; i++)
+          this.after(0.2 + i * 0.07, () => {
+            const p = this.inside(
+              forward(yaw, 2 + (len * i) / n)
+                .add(from)
+                .setY(0),
+            );
+            fx.pillar(p, r * 0.5, 7 + i * 0.5, t, 0.6);
+            fx.ring(p, r * 1.3, t, 0.4);
+            fx.sparks(p.clone().setY(0.4), t, 12, 9, 1.4);
+            fx.decal("crack", p, r * 0.8, t[1], 1.6);
+            fx.puff(p, 4, 1.4);
+            if (i % 3 === 0) fx.light(p, t[1], 22, 0.4);
+            sfx.boom(0.4);
+            this.area(p, r, s.dmg, { launch, push: 2, tint: t });
+          });
+        break;
+      }
+      case "tornado": {
+        hero.play("spin", 0.45);
+        sfx.swing(true);
+        const f = forward(yaw),
+          p = f.clone().multiplyScalar(2).add(H).setY(0),
+          len = s.len ?? 12;
+        let g = 0;
+        fx.tornado(() => p, r, 7.5, t, dur + 0.3);
+        sfx.beam(dur);
+        this.run(
+          dur,
+          (_k, dt) => {
+            p.addScaledVector(f, (len / dur) * dt);
+            this.inside(p);
+            g += dt;
+            fx.puff(p, 1, 1.8, 0xc8b898, 5);
+            fx.motes(p, t, 1, r, 6);
+            for (const o of this.foes) {
+              const d = Math.hypot(o.pos.x - p.x, o.pos.z - p.z);
+              if (d < r * 2) o.drag(p, 8, dt, d < r * 1.1 ? 2.6 : 0);
+            }
+            if (g > 0.17) {
+              g = 0;
+              fx.slash(p, rand(TAU), t, {
+                r: r * 1.2,
+                whirl: true,
+                tilt: rand(-0.3, 0.3),
+                y: rand(0.4, 3),
+                dur: 0.3,
+              });
+              this.area(p, r * 1.1, s.dmg, { tint: t, push: 0 });
+            }
+          },
+          () => {
+            fx.boom(p, r * 0.8, t);
+            sfx.boom(0.8);
+            this.area(p, r * 1.4, s.dmg * 2.5, {
+              launch,
+              push: 6,
+              tint: t,
+              heavy: true,
+            });
+          },
+        );
+        break;
+      }
+      case "finisher": {
+        hero.play("raise", 1.1);
+        const c = this.spot(16),
+          kind = s.missile ?? "sword",
+          big = kind === "rock" ? 7 : kind === "gear" ? 9 : 13,
+          m = this.missile(kind, t, big),
+          tip =
+            kind === "rock"
+              ? big * 0.3
+              : kind === "gear"
+                ? big * 0.5
+                : big * 0.6;
+        m.visible = false;
+        let struck = false;
+        fx.decal("rune", c, r, t[1], 2.2, 0.7);
+        fx.decal("rune", c, r * 0.55, t[0], 2.2, -1.4);
+        sfx.awaken();
+        this.focusOn(c);
+        this.shot = c;
+        this.after(2.2, () => {
+          this.shot = null;
+        });
+        this.run(
+          2.1,
+          (k, dt) => {
+            const at = k * 2.1;
+            if (at < 0.6) {
+              fx.gather(new THREE.Vector3(c.x, 3, c.z), t, 4, 9);
+              this.post.lines = 0.9;
+              return;
+            }
+            m.visible = true;
+            const q = Math.min(1, (at - 0.6) / 0.3);
+            m.position.set(c.x, tip + (1 - q * q) * 42, c.z);
+            if (kind === "rock" || kind === "gear") {
+              if (!struck) m.rotation.x += dt * 6;
+            } else m.rotation.x = Math.PI / 2;
+            if (!struck)
+              for (let i = 0; i < 4; i++)
+                fx.glow.emit({
+                  x: c.x + rand(-1, 1),
+                  y: m.position.y + rand(5),
+                  z: c.z + rand(-1, 1),
+                  vy: 12,
+                  life: 0.4,
+                  size: 3,
+                  sizeEnd: 0.5,
+                  color: new THREE.Color(t[1]),
+                  gain: 1.4,
+                  alpha: 0.6,
+                });
+            if (q >= 1 && !struck) {
+              struck = true;
+              for (let i = 0; i < 4; i++)
+                fx.bolt(c, 14, t, r * 0.5, rand(0.2, 0.4));
+              fx.boom(c, r * 0.6, t);
+              fx.boom(c, r * 0.3, t);
+              fx.dome(c, r, t, 0.8);
+              fx.pillar(c, 3.6, 26, t, 1.2);
+              fx.decal("crack", c, r * 1.05, t[1], 4);
+              fx.spikes(c, r * 0.85, 26, t, true);
+              fx.debris(c, 30, 16);
+              fx.ring(c, r * 1.9, t, 1);
+              sfx.boom(2.4);
+              this.focusOn(new THREE.Vector3(c.x, 1.5, c.z));
+              this.post.kick(0.6, 0.85, t[0]);
+              this.trauma = 1;
+              this.area(c, r, s.dmg, {
+                launch: 14,
+                push: 8,
+                tint: t,
+                heavy: true,
+              });
+              if (!this.ended) this.slowmo(0.55, 0.22);
+              this.hitstop(0.12);
+            }
+            if (at > 1.7)
+              m.scale.setScalar(big * (1 - smooth(1.7, 2.08, at)) + 0.001);
+          },
+          () => m.removeFromParent(),
+        );
+        break;
+      }
+    }
+  }
+
+  // ---- frame ---------------------------------------------------------------
+
+  private readonly frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    const raw = (now - this.last) / 1000;
+    this.last = now;
+    this.tune(raw);
+    this.tick(Math.min(0.05, raw));
+  };
+
+  /** Drops or raises resolution to hold a steady frame rate. */
+  private tune(raw: number) {
+    if (document.hidden || raw > 0.5) return;
+    if (raw > 1 / 42) {
+      this.slowFrames++;
+      this.fastFrames = 0;
+    } else {
+      this.fastFrames++;
+      this.slowFrames = Math.max(0, this.slowFrames - 1);
+    }
+    const top = Math.min(window.devicePixelRatio, 1.75);
+    if (this.slowFrames > 50 && this.dpr > 0.65) {
+      this.dpr = Math.max(0.65, this.dpr - 0.2);
+      this.slowFrames = 0;
+      this.resize();
+    } else if (this.fastFrames > 900 && this.dpr < top) {
+      this.dpr = Math.min(top, this.dpr + 0.15);
+      this.fastFrames = 0;
+      this.resize();
+    }
+  }
+
+  /** Advances and draws one frame. Public so tests can drive it directly. */
+  tick(real: number) {
+    const s = hud.get();
+    if (
+      s.phase === "select" ||
+      s.phase === "splash" ||
+      !this.world ||
+      !this.hero
+    ) {
+      this.stage.update(real, this.w / this.h);
+      this.post.setScene(this.stage.scene, this.stage.camera);
+      this.overlay.clearRect(0, 0, this.w, this.h);
+      this.center.set(0.5, 0.45);
+      this.post.render(real, this.center);
+      return;
+    }
+    if (!s.paused) {
+      let k = 1;
+      if (this.stop > 0) {
+        this.stop -= real;
+        k = 0.06;
+      } else if (this.slowT > 0) {
+        this.slowT -= real;
+        k = this.slow;
+      }
+      if (this.practice) k *= this.pace;
+      if (s.phase === "play") this.simulate(real * k);
+      else {
+        this.fx.update(real * 0.6);
+        this.hero.update(real, 0, 0);
+        for (const f of this.foes) f.rig.update(real, 0, f.pos.y);
+        this.camYaw += real * 0.12;
+      }
+      this.dim = damp(this.dim, this.dimT > 0 ? 1 : 0, 6, real);
+      this.world.setDim(this.dim);
+      this.world.update(
+        real * Math.max(k, 0.2),
+        this.heroPos,
+        this.camera.position,
+      );
+      this.moveCamera(real);
+      if (this.practice) this.orbitCamera(real);
+    }
+    this.post.setScene(this.world.scene, this.camera);
+    this.post.render(s.paused ? 0 : real, this.center);
+    this.drawOverlay(s.paused ? 0 : real);
+    this.hudT -= real;
+    if (this.hudT <= 0) {
+      this.hudT = 0.08;
+      this.pushHud();
+    }
+  }
+
+  private simulate(dt: number) {
+    const H = this.heroPos,
+      hero = this.hero!;
+    this.time += this.ended ? 0 : dt;
+    for (let i = this.timers.length - 1; i >= 0; i--) {
+      const t = this.timers[i];
+      t.t -= dt;
+      if (t.t <= 0) {
+        this.timers.splice(i, 1);
+        this.as(t.owner, t.fn);
+      }
+    }
+    for (const t of [...this.tasks]) {
+      if (!this.tasks.includes(t)) continue;
+      const left = t.dur - t.t,
+        d = Math.min(dt, left);
+      t.t += dt;
+      this.as(t.owner, () => t.fn(Math.min(1, t.t / t.dur), d));
+      if (t.t >= t.dur) {
+        const i = this.tasks.indexOf(t);
+        if (i >= 0) this.tasks.splice(i, 1);
+        if (t.end) this.as(t.owner, t.end);
+      }
+    }
+    this.busy -= dt;
+    this.safe -= dt;
+    this.parryCd -= dt;
+    if (this.guardT > 0) {
+      this.guardT -= dt;
+      if (this.guardT <= 0) this.endGuard();
+    }
+    this.chainT -= dt;
+    this.dodgeCd -= dt;
+    this.attackLock -= dt;
+    this.cut -= dt;
+    this.dimT = Math.max(0, this.dimT - dt);
+    this.comboT -= dt;
+    if (this.comboT <= 0) this.combo = 0;
+    for (let i = 0; i < this.cds.length; i++)
+      this.cds[i] = Math.max(0, this.cds[i] - dt);
+    if (this.heroAlive) this.hp = Math.min(1000, this.hp + dt * 3);
+    if (this.practice) {
+      this.cds.fill(0);
+      this.hp = 1000;
+      if (this.cut <= 0 && !this.rooted) this.gauge = 100;
+    } // try anything, again and again
+
+    if (
+      (this.mouse || this.keys.has("KeyJ") || this.queued) &&
+      this.busy <= 0.02
+    ) {
+      this.queued = false;
+      this.attack();
+    }
+    // Walking, the hero faces the view and steps from there. Standing, the view may swing to the limit before the hero turns with it.
+    const held =
+      this.busy <= 0 && this.heroAlive && !this.rooted && !this.ended
+        ? this.held()
+        : null;
+    let speed = 0;
+    if (held !== null) {
+      const z = Math.cos(held);
+      speed =
+        this.guardT > 0
+          ? GUARD_PACE
+          : lerp(PACE.side, z > 0 ? PACE.ahead : PACE.back, Math.abs(z));
+      this.yaw = dampAngle(this.yaw, this.camYaw, 16, dt);
+      H.add(forward(this.yaw + held, speed * dt));
+    } else if (!this.rooted) {
+      const d = wrapAngle(this.camYaw - this.yaw);
+      if (Math.abs(d) > LOOK.side)
+        this.yaw = this.camYaw - Math.sign(d) * LOOK.side;
+    }
+    if (!this.rooted) this.anchor = this.yaw;
+    H.addScaledVector(this.knock, dt);
+    this.knock.multiplyScalar(Math.exp(-7 * dt));
+    if (!this.airCast) {
+      this.vy -= 24 * dt;
+      H.y += this.vy * dt;
+      if (H.y <= 0) {
+        if (this.vy < -7) this.fx.puff(H, 3, 0.8);
+        H.y = 0;
+        this.vy = 0;
+      }
+    }
+    this.inside(H);
+
+    // Keep the close-up clear: shove the crowd back and hide whoever is still in the lens.
+    for (const f of this.foes) {
+      const dx = f.pos.x - H.x,
+        dz = f.pos.z - H.z,
+        d = Math.hypot(dx, dz) || 1,
+        near = this.cut > 0 && d < 5.5 + f.radius;
+      if (near) {
+        f.pos.x += (dx / d) * 9 * dt;
+        f.pos.z += (dz / d) * 9 * dt;
+      }
+      f.rig.root.visible = !near;
+    }
+    const foeDt = this.cut > 0 ? dt * 0.06 : dt;
+    for (const f of this.foes) f.update(foeDt, this);
+    this.collide();
+    this.foes = this.foes.filter((f) => {
+      if (f.gone) {
+        f.rig.root.removeFromParent();
+        f.rig.dispose();
+      }
+      return !f.gone;
+    });
+    this.moveShots(dt);
+    this.fx.update(dt);
+
+    const was = hero.root.rotation.y,
+      now = dampAngle(was, this.yaw, 24, dt);
+    hero.root.position.copy(H);
+    hero.root.rotation.y = now;
+    const casting = this.rooted ? 1 : 0;
+    hero.glow.uRim.value
+      .set(this.def.tint[1])
+      .multiplyScalar(0.28 + casting * 1.5);
+    hero.update(dt, speed, H.y, {
+      x: Math.sin(held ?? 0),
+      z: Math.cos(held ?? 0),
+      turn: wrapAngle(now - was) / Math.max(dt, 1e-4),
+      look: clamp(wrapAngle(this.camYaw - now), -LOOK.side, LOOK.side),
+    });
+    if (speed && Math.random() < dt * 7)
+      this.fx.puff(H, 1, 0.5, 0xc8b898, 0.8, 0.3);
+
+    if (
+      !this.practice &&
+      !this.ended &&
+      this.wave < WAVES.length - 1 &&
+      !this.timers.length &&
+      !this.waiting &&
+      !this.foes.some((f) => f.alive)
+    ) {
+      this.waveDelay -= dt;
+      if (this.waveDelay <= 0) this.nextWave();
+    }
+  }
+
+  private moveShots(dt: number) {
+    const aim = new THREE.Vector3();
+    this.shots = this.shots.filter((s) => {
+      s.life -= dt;
+      if (s.gravity) s.vel.y -= s.gravity * dt;
+      s.pos.addScaledVector(s.vel, dt);
+      s.mesh.position.copy(s.pos);
+      if (s.spin) {
+        s.mesh.rotation.x += s.spin * dt;
+        s.mesh.rotation.z += s.spin * 0.6 * dt;
+      } else s.mesh.lookAt(aim.copy(s.pos).add(s.vel));
+      for (let i = 0; i < (s.trail ?? 0); i++)
+        this.fx.glow.emit({
+          x: s.pos.x + rand(-0.1, 0.1),
+          y: s.pos.y + rand(-0.1, 0.1),
+          z: s.pos.z + rand(-0.1, 0.1),
+          life: 0.3,
+          size: s.trail! > 1 ? 0.8 : 0.4,
+          sizeEnd: 0.05,
+          color: new THREE.Color(s.tint[1]),
+          gain: 1.3,
+          alpha: 0.7,
+        });
+      let end = s.life <= 0 || (s.pos.y < 0.1 && (s.floor || s.vel.y < 0));
+      if (!end && s.hostile) end = s.pos.distanceTo(this.chest(aim)) < 0.8;
+      else if (!end && s.vel.y > -20)
+        end = this.foes.some(
+          (f) => f.alive && f.center(aim).distanceTo(s.pos) < f.radius + 0.55,
+        );
+      if (!end) return true;
+      s.mesh.removeFromParent();
+      const p = s.pos.clone().setY(Math.max(0, s.pos.y)),
+        r = s.burst ?? 1;
+      if (r > 1.6) {
+        this.fx.boom(p, r * 0.6, s.tint);
+        if (p.y < 0.5) this.fx.decal("crack", p, r * 0.9, s.tint[1], 1.6);
+        sfx.boom(r * 0.25);
+        this.shake(0.12);
+      } else this.fx.flash(p, s.tint, 1.2);
+      if (s.hostile) {
+        if (
+          Math.hypot(p.x - this.heroPos.x, p.z - this.heroPos.z) < r &&
+          this.heroPos.y < 2
+        )
+          this.hurtHero(s.dmg, p, 7);
+      } else
+        this.area(p, r, s.dmg, { launch: s.launch, push: 3, tint: s.tint });
+      return false;
+    });
+  }
+
+  private moveCamera(dt: number) {
+    if (this.keys.has("KeyQ")) this.turnView(dt * 2.2);
+    if (this.keys.has("KeyE")) this.turnView(-dt * 2.2);
+    this.camPitch += clamp(
+      this.tilt - this.camPitch,
+      -TILT.max * dt,
+      TILT.max * dt,
+    );
+    const H = this.heroPos,
+      big = this.dimT > 0 && this.cut <= 0;
+    this.camDist = damp(
+      this.camDist,
+      (big ? 7.5 : this.foes.some((f) => f.kind === "boss") ? 6.2 : 4.8) *
+        this.zoom,
+      3,
+      dt,
+    );
+    this.trauma = Math.max(0, this.trauma - dt * 1.9);
+    if (this.cut > 0) {
+      // close-up that swings round the caster
+      const k = 1 - this.cut / CUT_IN,
+        a = this.yaw + 0.75 - k * 0.6,
+        d = 2.5 + k * 0.8;
+      this.camPos.set(
+        H.x + Math.sin(a) * d,
+        H.y + 0.5 + k * 0.25,
+        H.z + Math.cos(a) * d,
+      );
+      this.look.copy(this.camAt.set(H.x, H.y + 1.05, H.z));
+    } else {
+      const c0 = this.shot,
+        gap = c0 ? Math.hypot(c0.x - H.x, c0.z - H.z) : 0,
+        m = c0 ? 0.55 : 0;
+      if (c0) this.camDist = damp(this.camDist, 11 + gap * 0.3, 5, dt);
+      this.camAt.x = damp(
+        this.camAt.x,
+        c0 ? H.x + (c0.x - H.x) * m : H.x,
+        10,
+        dt,
+      );
+      this.camAt.z = damp(
+        this.camAt.z,
+        c0 ? H.z + (c0.z - H.z) * m : H.z,
+        10,
+        dt,
+      );
+      this.camAt.y = damp(
+        this.camAt.y,
+        H.y * 0.6 + (c0 ? 3.2 : big ? 1.75 : 1.45),
+        8,
+        dt,
+      );
+      this.wide = damp(this.wide, c0 ? 1 : 0, 6, dt);
+      const { eye, dir } = this.view();
+      this.camPos.lerp(eye, 1 - Math.exp(-(this.time < 1.2 ? 4 : 22) * dt));
+      this.look.copy(this.camPos).addScaledVector(dir, 10); // look along the aim, so the crosshair never lies
+    }
+    const s = this.trauma * this.trauma * 0.42;
+    this.camera.position
+      .copy(this.camPos)
+      .add(new THREE.Vector3(rand(-s, s), rand(-s, s), rand(-s, s)));
+    this.camera.lookAt(this.look);
+    this.camera.rotateZ(rand(-s, s) * 0.08);
+    const fov = 58 + this.post.blur * 22;
+    if (Math.abs(fov - this.camera.fov) > 0.05) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.post.blur < 0.03) this.center.set(0.5, 0.5);
+  }
+
+  private drawOverlay(dt: number) {
+    const g = this.overlay,
+      v = new THREE.Vector3();
+    g.clearRect(0, 0, this.w, this.h);
+    if (this.cut > 0 || hud.get().phase !== "play") return;
+    const at = (p: THREE.Vector3) => {
+      v.copy(p).project(this.camera);
+      return v.z > 1
+        ? null
+        : ([(v.x * 0.5 + 0.5) * this.w, (0.5 - v.y * 0.5) * this.h] as const);
+    };
+    for (const f of this.foes) {
+      if (!f.alive || f.kind === "boss" || f.hpShown <= 0) continue;
+      const s = at(f.center().setY(f.pos.y + f.rig.spec.scale * 1.75));
+      if (!s) continue;
+      const w = f.heavy ? 74 : 46,
+        k = f.hp / f.maxHp;
+      g.globalAlpha = Math.min(1, f.hpShown * 2);
+      g.fillStyle = "rgba(8,6,14,.75)";
+      g.fillRect(s[0] - w / 2 - 1, s[1] - 1, w + 2, 6);
+      g.fillStyle = "#f0503a";
+      g.fillRect(s[0] - w / 2, s[1], w * k, 4);
+    }
+    if (!this.shot && !this.ended && !this.practice) {
+      // crosshair, red while it is on a foe
+      const x = this.w / 2,
+        y = this.h / 2,
+        hot = !!this.aim().foe,
+        gap = hot ? 5 : 7;
+      g.globalAlpha = 1;
+      g.lineCap = "round";
+      for (const [w, c] of [
+        [5, "rgba(8,6,14,.7)"],
+        [2, hot ? "#ff5540" : "#ffffff"],
+      ] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = c;
+        g.beginPath();
+        for (const [i, j] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          g.moveTo(x + i * gap, y + j * gap);
+          g.lineTo(x + i * (gap + 7), y + j * (gap + 7));
+        }
+        g.moveTo(x, y);
+        g.lineTo(x, y + 0.01);
+        g.stroke();
+      }
+    }
+    g.textAlign = "center";
+    g.lineJoin = "round";
+    this.pops = this.pops.filter((p) => {
+      p.t += dt;
+      if (p.t > 0.85) return false;
+      const s = at(p.p);
+      if (!s) return true;
+      const k = p.t / 0.85,
+        pop = 1 + Math.max(0, 1 - p.t * 9) * 0.9,
+        size =
+          (p.color
+            ? p.color === "steel"
+              ? 18
+              : 28
+            : p.crit
+              ? 34
+              : p.hostile
+                ? 26
+                : 22) * pop,
+        y = s[1] - 52 * (1 - (1 - k) ** 3);
+      g.globalAlpha = 1 - smooth(0.6, 1, k);
+      g.font = `italic 800 ${size}px "Saira Variable", sans-serif`;
+      g.lineWidth = size * 0.2;
+      g.strokeStyle = p.color
+        ? POP[p.color][1]
+        : p.crit
+          ? "#6a1404"
+          : p.hostile
+            ? "#3a0008"
+            : "#1a1428";
+      g.strokeText(p.text, s[0] + p.dx * (0.4 + k), y);
+      g.fillStyle = p.color
+        ? POP[p.color][0]
+        : p.crit
+          ? "#ffd23e"
+          : p.hostile
+            ? "#ff5a5a"
+            : "#ffffff";
+      g.fillText(p.text, s[0] + p.dx * (0.4 + k), y);
+      return true;
+    });
+    g.globalAlpha = 1;
+  }
+
+  private pushHud() {
+    const boss = this.foes.find((f) => f.kind === "boss");
+    hud.set({
+      ward: this.parries,
+      hp: this.hp,
+      gauge: this.gauge,
+      cds: [...this.cds],
+      combo: this.combo,
+      bestCombo: this.best,
+      kills: this.kills,
+      damage: this.damage,
+      time: this.time,
+      foes: this.foes.filter((f) => f.alive).length,
+      boss: boss
+        ? {
+            name: ARENAS[hud.get().arena].boss,
+            hp: Math.max(0, boss.hp),
+            max: boss.maxHp,
+          }
+        : null,
+    });
+  }
+
+  /** Skill preview camera: orbits the hero wherever the mouse drags it, and follows him (up into a leap, too). */
+  private orbitCamera(dt: number) {
+    const o = this.orb,
+      H = this.heroPos;
+    o.at.x = damp(o.at.x, H.x, 8, dt);
+    o.at.z = damp(o.at.z, H.z, 8, dt);
+    o.at.y = damp(o.at.y, H.y + 1, 6, dt);
+    const c = Math.cos(o.pitch),
+      d = o.dist * (this.dimT > 0 ? 1.35 : 1);
+    this.camera.position.set(
+      o.at.x + Math.sin(o.yaw) * c * d,
+      o.at.y + Math.sin(o.pitch) * d,
+      o.at.z + Math.cos(o.yaw) * c * d,
+    );
+    this.camera.position.y = Math.max(
+      this.camera.position.y,
+      this.world!.height(this.camera.position.x, this.camera.position.z) + 0.15,
+    );
+    const s = this.trauma * this.trauma * 0.15;
+    this.camera.position.add(
+      new THREE.Vector3(rand(-s, s), rand(-s, s), rand(-s, s)),
+    );
+    this.camera.lookAt(o.at);
+    this.center.set(0.5, 0.5);
+  }
+  /** V: front, his right, back, his left, measured from the way he faces. */
+  private nextView() {
+    const o = this.orb;
+    o.view = (o.view + 1) % 4;
+    o.yaw = this.yaw + [0.35, -Math.PI / 2, Math.PI, Math.PI / 2][o.view];
+    o.pitch = 0.18;
+  }
+  /** T: full speed, half, a quarter. */
+  private nextPace() {
+    this.pace = this.pace === 1 ? 0.5 : this.pace === 0.5 ? 0.25 : 1;
+    hud.set({ pace: this.pace });
+  }
+
+  // ---- input ---------------------------------------------------------------
+
+  /** Asks for raw mouse movement, so the system's pointer acceleration can't speed the view up. Not every browser has it. */
+  private lockPointer() {
+    const ask = (o?: object) => {
+      try {
+        return Promise.resolve(
+          (this.canvas.requestPointerLock as (o?: object) => unknown).call(
+            this.canvas,
+            o,
+          ),
+        );
+      } catch (e) {
+        return Promise.reject(e);
+      }
+    };
+    ask({ unadjustedMovement: true })
+      .catch((e) => (e?.name === "NotSupportedError" ? ask() : undefined))
+      .catch(() => {
+        /* refused: right-drag and Q/E still turn the view */
+      });
+  }
+
+  private resize = () => {
+    this.w = this.canvas.clientWidth || window.innerWidth;
+    this.h = this.canvas.clientHeight || window.innerHeight;
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(this.w, this.h, false);
+    this.post.setSize(this.w, this.h, this.dpr);
+    const o = this.overlay.canvas,
+      k = Math.min(2, window.devicePixelRatio);
+    o.width = this.w * k;
+    o.height = this.h * k;
+    this.overlay.setTransform(k, 0, 0, k, 0, 0);
+    this.camera.aspect = this.w / this.h;
+    this.camera.updateProjectionMatrix();
+  };
+
+  private listen() {
+    const on = <K extends keyof WindowEventMap>(
+      t: EventTarget,
+      e: K,
+      f: (ev: WindowEventMap[K]) => void,
+    ) => {
+      t.addEventListener(e, f as EventListener);
+      this.off.push(() => t.removeEventListener(e, f as EventListener));
+    };
+    const playing = () => hud.get().phase === "play" && !hud.get().paused;
+    on(window, "resize", this.resize);
+    on(window, "keydown", (e) => {
+      if (hud.get().phase !== "play") return;
+      if (e.code === "Escape" || e.code === "KeyP") {
+        if (!e.repeat) this.setPaused(!hud.get().paused);
+        return;
+      }
+      // By printed character first, then by position, so brackets work on any keyboard layout.
+      const faster =
+          e.key === "]" || (e.key !== "[" && e.code === "BracketRight"),
+        slower = e.key === "[" || (e.key !== "]" && e.code === "BracketLeft");
+      if (faster || slower) {
+        setMouse(hud.get().mouse + (faster ? 1 : -1));
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey || !playing()) return;
+      if (
+        [
+          "Space",
+          "ArrowUp",
+          "ArrowDown",
+          "ArrowLeft",
+          "ArrowRight",
+          "Tab",
+        ].includes(e.code)
+      )
+        e.preventDefault();
+      this.keys.add(e.code);
+      if (e.repeat) return;
+      const slot = BAR_KEYS.indexOf(e.code);
+      if (slot >= 0) this.cast(hud.get().page * BAR + slot);
+      if (e.code === "KeyR") this.cast("ult");
+      if (e.code === "KeyZ" && !e.repeat) this.flipPage();
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.dodge();
+      if (this.practice && e.code === "KeyV") this.nextView();
+      if (this.practice && e.code === "KeyT") this.nextPace();
+      if (e.code === "Space") this.jump();
+    });
+    on(window, "keyup", (e) => {
+      this.keys.delete(e.code);
+    });
+    on(window, "blur", () => {
+      this.keys.clear();
+      this.mouse = this.drag = false;
+      this.stick = null;
+    });
+    on(this.canvas, "mousedown", (e) => {
+      if (!playing()) return;
+      if (this.practice) {
+        this.drag = true;
+        this.orb.moved = 0;
+        return;
+      } // attacks on release, if it wasn't a drag
+      const locked = document.pointerLockElement === this.canvas;
+      if (!locked) this.lockPointer();
+      if (e.button === 0) {
+        this.mouse = true;
+        this.queued = true;
+      }
+      if (e.button === 2) this.drag = true;
+    });
+    on(window, "mouseup", (e) => {
+      if (this.practice) {
+        if (this.drag && e.button === 0 && this.orb.moved < 5 && playing())
+          this.queued = true;
+        this.drag = false;
+        return;
+      }
+      if (e.button === 0) this.mouse = false;
+      if (e.button === 2) this.drag = false;
+    });
+    on(this.canvas, "contextmenu", (e) => e.preventDefault());
+    on(window, "mousemove", (e) => {
+      if (
+        !playing() ||
+        (document.pointerLockElement !== this.canvas && !this.drag)
+      )
+        return;
+      const dx = clamp(e.movementX, -160, 160),
+        dy = clamp(e.movementY, -160, 160);
+      if (this.practice) {
+        const o = this.orb;
+        o.moved += Math.abs(dx) + Math.abs(dy);
+        o.yaw -= dx * 0.008;
+        o.pitch = clamp(o.pitch + dy * 0.006, -0.25, 1.45);
+        return;
+      }
+      this.turnView(-dx * hud.get().mouse * MOUSE_STEP);
+      this.tiltView(dx, dy, e.timeStamp);
+    });
+    on(this.canvas, "wheel", (e) => {
+      if (playing() && this.practice) {
+        this.orb.dist = clamp(
+          this.orb.dist * Math.exp(e.deltaY * 0.0012),
+          1.6,
+          18,
+        );
+        return;
+      }
+      if (playing())
+        this.zoom = clamp(this.zoom + e.deltaY * 0.0006, 0.65, 1.6);
+    });
+    const lock = () => {
+      const locked = document.pointerLockElement === this.canvas,
+        was = hud.get().locked;
+      hud.set({ locked });
+      if (was && !locked && playing() && !this.ended) this.setPaused(true);
+    };
+    document.addEventListener("pointerlockchange", lock);
+    this.off.push(() =>
+      document.removeEventListener("pointerlockchange", lock),
+    );
+  }
+}
