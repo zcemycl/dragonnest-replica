@@ -1,0 +1,38 @@
+---
+description: GitHub Pages SPA — 404/index scripts, Vite basename, PR previews
+globs: "{public/index.html,public/static/404.html,public/vite.config.ts,.github/workflows/**}"
+alwaysApply: false
+---
+
+# GitHub Pages SPA
+
+Pattern from **rafgraph/spa-github-pages** (same as sibling repos).
+
+## Required
+
+1. **`public/static/404.html`** — redirect-only (no React bundle). Copied via Vite `publicDir`.
+   - `pathSegmentsToKeep` is **dynamic**:
+     - `2` when pathname segment `[2]` matches `^pr-\d+$` (PR preview under `/dragonnest-replica/pr-<N>/`)
+     - `1` otherwise (production Project Pages `/dragonnest-replica`)
+   - **Anti-nest:** if `search[1] === "/"`, replace to the project/preview root — never append another `?/…` (that caused `?/&/&/&/…` loops)
+   - If path is already that root with no query, do nothing
+2. **`public/index.html`** — restore script (`search[1] === "/"` → `history.replaceState`); drop empty `"/"` segments from nested redirects
+3. **`public/static/.nojekyll`** — disable Jekyll on `gh-pages`
+4. **Vite** — `base` from `VITE_APP_BASENAME`; `publicDir: "static"`; **do not** add `404.html` as a Rollup input (avoids injecting the app into the 404 page)
+
+```ts
+base: appBasename ? `${appBasename}/` : "/",
+publicDir: "static",
+```
+
+## Env / deploy
+
+- Local: `VITE_APP_BASENAME=` (empty)
+- Production GH Pages: `VITE_APP_BASENAME=/dragonnest-replica`
+- PR preview: `VITE_APP_BASENAME=/dragonnest-replica/pr-<N>`
+- CI (`.github/workflows/ci.yml`): build `public` → deploy `public/dist` to `gh-pages` **root** on push to `main` / `workflow_dispatch`, with `clean-exclude: pr-*` so previews survive
+- Previews (`.github/workflows/pages-preview.yml`): deploy to `gh-pages/pr-<N>/` on PR open/sync; delete folder on PR close/merge; sticky PR comment with URL
+- All `gh-pages` writes share concurrency group `gh-pages` (`cancel-in-progress: false`) as a deploy lock
+- Inject Cognito `VITE_*` secrets in frontend build jobs
+- Repo Settings → Pages → Deploy from branch `gh-pages` / `/ (root)`
+- Only use `pathSegmentsToKeep = 0` for a custom domain at the site root

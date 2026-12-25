@@ -1,0 +1,53 @@
+---
+description: Cognito Amplify auth — configure, hooks, provider, protected routes
+globs: public/src/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Cognito Auth
+
+No `aws-exports.js`. Config is Vite env + Amplify v6.
+
+## Boot
+
+```ts
+// main.tsx — before render
+configureAmplify();
+```
+
+`amplify.ts`: `Amplify.configure({ Auth: { Cognito: { userPoolId, userPoolClientId, ... }}})`
+Optional Identity Pool + S3 when both env vars are set.
+
+## Env
+
+Template: `public/.env.sample`. Local: `.env.development` (empty basename). Prod: `.env.production` (`/dragonnest-replica`).
+
+```
+VITE_COGNITO_USER_POOL_ID=
+VITE_COGNITO_USER_POOL_CLIENT_ID=
+VITE_COGNITO_REGION=eu-west-2
+VITE_COGNITO_IDENTITY_POOL_ID=   # optional
+VITE_S3_USER_PRIVATE_BUCKET=     # optional
+VITE_API_BASE_URL=               # lambdas/api
+VITE_APP_BASENAME=/dragonnest-replica
+```
+
+## File map
+
+| Path | Role |
+|------|------|
+| `amplify.ts` | One-time Amplify configure |
+| `auth/cognitoChallenge.ts` | MFA / new-password step mapping |
+| `utils/auth.ts` | `signIn` / `confirmSignIn` wrappers |
+| `hooks/useCognitoAuth.ts` | Session bootstrap, login, confirm, logout |
+| `context/auth-context.ts` + `AuthProvider.tsx` | Context + redirects |
+| `hooks/useAuth.ts` | Context consumer |
+| `components/ProtectedRoute.tsx` | Outlet guard |
+| `pages/landing/` | Public `/` |
+| `pages/LoginPage.tsx` | Public `/login` |
+| `pages/home/` | Private `/app` |
+
+## Router
+
+Public: `/`, `/login`. After login → `/app`. Logout → `/`.
+API calls: `Authorization: Bearer <accessToken>`. Lambda JWT verify → `lambdas/api/auth.py`.

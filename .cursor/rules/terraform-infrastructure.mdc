@@ -1,0 +1,49 @@
+---
+description: Terraform IaC — reuse existing VPC/subnets, no new networking
+globs: infrastructure/**/*.tf
+alwaysApply: false
+---
+
+# Infrastructure (`infrastructure/`)
+
+## Layout
+
+```
+infrastructure/
+  versions.tf                 # terraform + aws provider pins + empty s3 backend
+  providers.tf                # default_tags
+  variables.tf                # vpc_id, public/private subnet IDs
+  data.tf                     # aws_vpc / aws_subnet lookups + locals
+  cognito.tf                  # user pool + SPA client + identity pool
+  s3_user_private.tf          # private user bucket + Cognito IAM prefix policy
+  lambda_api.tf               # ECR + API Lambda (LWA image) + Function URL + SQS ESM
+  sqs_ingest.tf               # doc ingest queue + DLQ (UI-triggered, not S3 events)
+  dynamodb_docs.tf            # document meta + ingest job progress
+  bedrock.tf                  # Bedrock InvokeModel IAM for ingest summaries
+  outputs.tf
+  terraform.tfvars.example    # copy → terraform.tfvars (gitignored)
+  backend.hcl.example         # copy → backend.hcl (gitignored)
+```
+
+CI plan + optional apply: `.github/workflows/infrastructure.yml` (auto plan on `infrastructure/**` PR/push to `main`; manual `workflow_dispatch` with `confirm_deploy` tick to apply).
+
+## Networking rules
+
+- **Reuse** existing VPC and subnets — do **not** create `aws_vpc`, `aws_subnet`, IGW, NAT, or route tables unless explicitly asked
+- Required vars: `vpc_id`, `private_subnet_ids` (non-empty)
+- Optional: `public_subnet_ids`
+- Consume networking via `local.vpc_id`, `local.private_subnet_ids`, etc. from `data.tf`
+
+```hcl
+# ✅ attach new resources to locals
+subnet_ids = local.private_subnet_ids
+
+# ❌ aws_vpc / aws_subnet resource blocks for the shared network
+```
+
+## Hygiene
+
+- Keep secrets out of git: `*.tfvars` ignored; commit `*.tfvars.example` only
+- Prefer `default_tags` in the provider for Project / Environment / ManagedBy
+- New AWS resources: add files by concern (`lambda.tf`, `iam.tf`, …) or keep a thin `main.tf` — do not dump everything into `data.tf`
+- Region default: `eu-west-2` unless the user specifies otherwise

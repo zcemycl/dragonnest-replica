@@ -1,0 +1,81 @@
+# See https://pre-commit.com for more information
+minimum_pre_commit_version: "3.0.0"
+
+exclude: |
+  (?x)^(
+    node_modules/.*|
+    .*/node_modules/.*|
+    .*\.venv/.*|
+    public/dist/.*|
+    package-lock\.json|
+    .*/uv\.lock
+  )$
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+        exclude: ^tsconfig.*\.json$
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: debug-statements
+
+  - repo: https://github.com/psf/black
+    rev: 25.1.0
+    hooks:
+      - id: black
+        language_version: python3.12
+
+  - repo: https://github.com/pycqa/isort
+    rev: 6.0.1
+    hooks:
+      - id: isort
+        args: ["--settings-path", "pyproject.toml"]
+
+  - repo: https://github.com/pycqa/flake8
+    rev: 7.2.0
+    hooks:
+      - id: flake8
+        additional_dependencies:
+          - Flake8-pyproject>=1.2.0
+
+  - repo: https://github.com/antonbabenko/pre-commit-terraform
+    rev: v1.99.3
+    hooks:
+      - id: terraform_fmt
+        args:
+          - --args=-recursive
+      - id: terraform_validate
+        args:
+          - --args=-json
+          - --hook-config=--retry-once-with-cleanup=true
+
+  - repo: local
+    hooks:
+      - id: github-secrets-example
+        name: github secrets example allowlist
+        entry: bash scripts/check-gh-secrets-example.sh
+        language: system
+        pass_filenames: false
+        files: ^(\.github/workflows/.*|\.github/\.env\.example)$
+      # Auto-format like black: writes, then pre-commit fails until re-stage.
+      # Previous files: ^(public/|…)$ only matched the exact path "public/" — skipped src/*.
+      - id: npm-prettier
+        name: prettier (write)
+        entry: npm run prettier:format -w public
+        language: system
+        pass_filenames: false
+        files: ^public/
+        stages: [pre-commit, pre-push]
+      - id: npm-eslint
+        name: npm lint (eslint)
+        entry: npm run lint
+        language: system
+        pass_filenames: false
+        files: ^public/.*\.(ts|tsx|js|jsx)$
+        stages: [pre-commit, pre-push]

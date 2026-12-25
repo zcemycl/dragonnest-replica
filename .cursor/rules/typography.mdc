@@ -1,0 +1,24 @@
+---
+description: Brand typography — DM Sans + Space Mono
+globs: "{public/index.html,public/tailwind.config.js,public/src/index.css,public/src/**/*.{tsx,ts,css}}"
+alwaysApply: false
+---
+
+# Typography
+
+| Role | Font | Usage |
+|------|------|--------|
+| Body + display | **DM Sans** | Body, buttons, titles |
+| Meta / chrome | **Space Mono** | Logo, nav, eyebrows, labels, uppercase tracking |
+
+Load both ways: `public/index.html` `<link>` and `STYLES_BASE` `@import` in `App.tsx`.
+
+```js
+// tailwind.config.js
+fontFamily: {
+  sans: ['"DM Sans"', "ui-sans-serif", "sans-serif"],
+  mono: ['"Space Mono"', "ui-monospace", "monospace"],
+},
+```
+
+Do not use Inter / Roboto / system stacks or a third display font for branded UI.

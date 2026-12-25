@@ -1,0 +1,45 @@
+---
+description: dragonnest-replica layout — public React, lambdas FastAPI, Terraform
+alwaysApply: true
+---
+
+# Project Init (dragonnest-replica)
+
+## Packages
+
+| Path | Role | Stack |
+|------|------|--------|
+| `public/` | Static SPA (npm workspace) | Vite + React 19 + TS + Tailwind + Amplify Cognito |
+| `lambdas/api/` | Backend API (local + AWS) | FastAPI + uvicorn + AWS Lambda Web Adapter |
+| `infrastructure/` | IaC | Terraform AWS; **reuses** existing VPC/subnets |
+
+## Commands
+
+```bash
+npm run dev                          # public SPA → :3000
+cd lambdas/api && uvicorn main:app --reload --port 8000
+cd infrastructure && terraform plan  # needs terraform.tfvars
+bash scripts/check-gh-secrets-example.sh  # workflows secrets.* ⊆ .github/.env.example
+bash scripts/sync-gh-secrets.sh --all     # sync non-empty local env → gh secret set
+
+# Root tooling (pre-commit + CI parity)
+uv sync
+uv run pre-commit install --hook-type pre-commit --hook-type pre-push
+./scripts/ci-precommit.sh            # same suite as CI pre-commit job
+```
+
+## CI / hooks
+
+| Check | Pre-commit | GitHub Actions (`ci.yml`) |
+|-------|------------|---------------------------|
+| Python format/lint | black, isort, flake8 | pre-commit job |
+| TypeScript / React | npm eslint + prettier | `frontend-lint` + `frontend` (build → `gh-pages`) + `pages-preview` |
+| Terraform | `terraform_fmt` + `terraform_validate` | `terraform` job + `infrastructure` (auto plan; `confirm_deploy` to apply) |
+| Lambda API | flake8 via pre-commit | compile + import; `push-lambda-api.yml` → ECR + update |
+
+## Do not
+
+- Put the Vite app under a nested CRA-style `public/public` — static assets live in `public/static/`
+- Create a new VPC in Terraform — use `vpc_id` / subnet ID variables
+- Use Mangum — FastAPI uses Lambda Web Adapter + uvicorn
+- Invent a different Cognito or page-folder pattern — follow the React rules

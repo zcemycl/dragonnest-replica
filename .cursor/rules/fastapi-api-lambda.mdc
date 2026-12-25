@@ -1,0 +1,37 @@
+---
+description: FastAPI API lambda layout — agents, models, prompts, routers, tools, utils
+globs: lambdas/api/**/*.py
+alwaysApply: false
+---
+
+# API Lambda Layout (`lambdas/api/`)
+
+Keep sibling packages. Do not put routes, schemas, tools, or prompts in `main.py` or agent files.
+
+```
+lambdas/api/
+  main.py       # FastAPI app, CORS, include_router only
+  auth.py       # Cognito bearer verification (dependency)
+  agents/       # orchestration / tool loops
+  constants/    # hardcoded defaults (cors, docs, llm) — not env secrets
+  models/       # Pydantic schemas
+  prompts/      # prompt strings
+  routers/      # APIRouter packages (see fastapi-routers.mdc)
+  tools/        # LangChain @tool
+  utils/        # helpers, clients
+  Dockerfile    # Python 3.12-slim + AWS Lambda Web Adapter (not Mangum)
+```
+
+Local: `cp lambdas/api/.env.sample .env` then `uvicorn` / `npm run dev:api`. AWS: ECR image + Function URL (`infrastructure/lambda_api.tf`, `push-lambda-api.yml`).
+
+## Rules
+
+- `main.py`: app + middleware + `include_router` only
+- Empty package `__init__.py` — no eager re-exports (**exception**: `routers/<name>/__init__.py` owns `APIRouter` and imports route modules)
+- Auth dependency stays in root `auth.py`, not under `utils/`
+- Hardcoded long literals / defaults → `constants/` (`from constants.docs import …`); do not put them in `utils/`
+- Dependency direction: `main` → `routers` → `agents` → `prompts` / `tools` / `models` / `constants` / leaf `utils`
+- New endpoint: schema → `models/`, prompt → `prompts/`, tools → `tools/`, agent → `agents/`, route → `routers/<pkg>/`, register import in that package `__init__` (+ `main.py` if new router)
+- Health: `GET /health` (Lambda Web Adapter readiness path)
+- Import submodules directly: `from routers.health import …` / `from routers.doc_chat import router` (flat package, not `src/` layout)
+- Router file length and one-route-per-file: `.cursor/rules/fastapi-routers.mdc`

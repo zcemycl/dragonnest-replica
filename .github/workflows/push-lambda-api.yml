@@ -1,0 +1,96 @@
+# Build lambdas/api image → ECR → update Lambda (mirrors hc-misc-frontend chat).
+# Requires: AWS_*, ECR_REGISTRY, LAMBDA_API_ECR_REPOSITORY, LAMBDA_API_FUNCTION_NAME
+# First image: create ECR via terraform (create_api_lambda=false), run this workflow
+# (update step soft-fails if function missing), then terraform apply with
+# create_api_lambda=true, then re-run this workflow.
+
+name: Push API Lambda to ECR
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - lambdas/api/**
+      - .github/workflows/push-lambda-api.yml
+  workflow_dispatch:
+
+env:
+  aws_region: eu-west-2
+  lambda_context: lambdas/api
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ secrets.AWS_REGION || 'eu-west-2' }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Base images come from public.ecr.aws; anonymous pulls hit 429 data limits.
+      - name: Login to Amazon ECR Public
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          registry-type: public
+        env:
+          AWS_REGION: us-east-1
+
+      - name: Build and push API Lambda image
+        id: build
+        env:
+          ECR_REGISTRY: ${{ secrets.ECR_REGISTRY }}
+          ECR_REPOSITORY: ${{ secrets.LAMBDA_API_ECR_REPOSITORY }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${ECR_REGISTRY}" || -z "${ECR_REPOSITORY}" ]]; then
+            echo "ECR_REGISTRY and LAMBDA_API_ECR_REPOSITORY secrets are required"
+            exit 1
+          fi
+          # Lambda rejects BuildKit provenance/SBOM OCI indexes — disable attestations.
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          docker build \
+            --platform linux/amd64 \
+            --provenance=false \
+            --sbom=false \
+            -t "$IMAGE_URI" \
+            -t "$ECR_REGISTRY/$ECR_REPOSITORY:latest" \
+            "$lambda_context"
+          docker push "$IMAGE_URI"
+          docker push "$ECR_REGISTRY/$ECR_REPOSITORY:latest"
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
+
+      - name: Update API Lambda function
+        env:
+          LAMBDA_FUNCTION_NAME: ${{ secrets.LAMBDA_API_FUNCTION_NAME }}
+          IMAGE_URI: ${{ steps.build.outputs.image_uri }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${LAMBDA_FUNCTION_NAME}" ]]; then
+            echo "LAMBDA_API_FUNCTION_NAME secret is required"
+            exit 1
+          fi
+          if ! aws lambda get-function --function-name "$LAMBDA_FUNCTION_NAME" >/dev/null 2>&1; then
+            echo "Lambda '$LAMBDA_FUNCTION_NAME' does not exist yet."
+            echo "Push succeeded. Set create_api_lambda=true and terraform apply, then re-run this workflow."
+            exit 0
+          fi
+          aws lambda update-function-code \
+            --function-name "$LAMBDA_FUNCTION_NAME" \
+            --image-uri "$IMAGE_URI" \
+            --publish
+          aws lambda wait function-updated-v2 \
+            --function-name "$LAMBDA_FUNCTION_NAME"

@@ -1,0 +1,34 @@
+---
+description: TypeScript React folder conventions — root types, http, constants, hooks, context
+globs: public/src/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Folder Organization
+
+**Always use root-level folders** under `public/src/` — never colocate types, hooks, constants, http, or context inside pages or feature components.
+
+```
+public/src/
+  types/       # all types & interfaces
+  http/        # all API calls & query hooks
+  constants/   # all constants & shareable config
+  hooks/       # all useXxx custom hooks
+  context/     # all createContext definitions
+  pages/       # page UI only (index, model, view, controller)
+  components/  # feature UI only
+```
+
+- Types → `src/types/` (one file per domain; re-export from `index.ts`; import `@/types`)
+- HTTP → `src/http/` (no fetches inside pages/components; import `@/http`)
+- Constants → `src/constants/` (no feature-local `constants.ts`)
+- Hooks → `src/hooks/` (import `@/hooks`)
+- Context → `src/context/` (Provider stays in page `model.tsx`; context hooks in `src/hooks/`)
+
+```typescript
+// ✅
+import type { HomePageContextValue } from "@/types";
+import { useHomePageContext } from "@/hooks";
+
+// ❌ types/hooks defined inside pages/home/
+```

@@ -1,0 +1,24 @@
+{
+  "name": "dragonnest-replica",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "workspaces": [
+    "public"
+  ],
+  "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
+    "prettier:lint": "npm run prettier:lint --workspaces --if-present",
+    "prettier:format": "prettier --write",
+    "build": "npm run build --workspaces --if-present",
+    "build:dev": "npm run build:dev --workspaces --if-present",
+    "build:prod": "npm run build:prod --workspaces --if-present",
+    "dev": "npm run dev -w public",
+    "dev:api": "docker compose up --build api",
+    "dev:stack": "docker compose up --build",
+    "preview": "npm run preview -w public"
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2"
+  }
+}

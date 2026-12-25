@@ -1,0 +1,19 @@
+---
+description: TypeScript React code quality — 200-line limit and refactor checklist
+globs: public/src/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Code Quality
+
+## File size ≤ 200 lines
+
+When approaching the limit, split: UI siblings → page folder; logic → `hooks/`; shapes → `types/`; API → `http/`; values → `constants/`; context → `context/`.
+
+## Checklist
+
+- [ ] Folder has `index.ts` / `index.tsx`; cross-folder imports use index only
+- [ ] Types / context / hooks / constants / http at root — never inside pages
+- [ ] Page folder is only model → view (with controller inside)
+- [ ] Named exports preferred; default exports for route entries only
+- [ ] Explicit prop types live in `src/types/`

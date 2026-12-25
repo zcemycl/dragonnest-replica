@@ -1,0 +1,38 @@
+---
+description: No over-explaining — terse LLM replies, pages, and docs
+alwaysApply: true
+---
+
+# No over-explaining
+
+## LLM replies
+
+- Lead with the answer; skip task restatements and filler.
+- Do not repeat the same point in a summary section.
+- Prefer short bullets over long prose.
+
+## Pages / UI copy
+
+- One purpose per section: one headline, at most one short supporting line.
+- Do not stack eyebrow + title + subtitle that restate each other.
+- Nav labels and panel titles must not duplicate the same description nearby.
+- Avoid filler (“Session summary and starter checklist…”, “Replace this panel…”).
+
+## Docs / README / comments
+
+- State facts once; no mirrored “Overview” paragraphs under every heading.
+- No redundant subtitles under titles that already say the same thing.
+- Comments only for non-obvious intent — never narrate what the next line does.
+
+## Anti-patterns
+
+```tsx
+// ❌
+<p>Users</p>
+<h2>Manage users</h2>
+<p>Admin-only: create Cognito users in the admin or user group.</p>
+
+// ✅
+<h2>Users</h2>
+{/* form only */}
+```

@@ -1,0 +1,38 @@
+---
+description: TypeScript React page architecture — model, view, controller, provider
+globs: public/src/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Page Architecture
+
+Every **page** and **feature component** is a folder — not a single flat file.
+
+```
+MyPage/
+  index.tsx        # Provider wraps View
+  model.tsx        # Provider only (root context)
+  view.tsx         # presentational UI; mounts Controller
+  controller.tsx   # useEffect side effects only
+```
+
+Supporting code at root: `src/types/`, `src/context/`, `src/hooks/`.
+
+## Composition
+
+```
+index → <Provider> (model) → view → controller (inside view)
+```
+
+| File | Responsibility |
+|------|----------------|
+| `index.tsx` | Thin entry; Provider wraps View |
+| `model.tsx` | State + root `Context.Provider` |
+| `view.tsx` | UI; `useXxxContext` from `@/hooks` |
+| `controller.tsx` | Side effects only |
+
+## Rules
+
+- No types, hooks, context, constants, or http inside the page folder
+- Consume state via root hook — no prop drilling
+- Split when approaching 200 lines

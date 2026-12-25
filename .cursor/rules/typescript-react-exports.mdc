@@ -1,0 +1,26 @@
+---
+description: Barrel exports — index.ts re-exports and index-only imports
+globs: public/src/**/*.{ts,tsx}
+alwaysApply: false
+---
+
+# Barrel Exports & Imports
+
+Every folder with multiple modules **must** have an `index.ts` / `index.tsx` re-exporting its public API. Consumers import from the folder index — never from individual files.
+
+```typescript
+// ✅
+import { useAuth } from "@/hooks";
+import { AuthProvider } from "@/context";
+import type { AuthContextValue } from "@/types";
+
+// ❌
+import { useAuth } from "@/hooks/useAuth";
+import { AuthContext } from "@/context/auth-context";
+```
+
+Same-folder siblings may import each other directly (`./controller`). Cross-folder imports go through index.
+
+| Folder | Import as |
+|--------|-----------|
+| `types/` `http/` `constants/` `hooks/` `context/` `pages/` `components/` `utils/` | `@/<folder>` |

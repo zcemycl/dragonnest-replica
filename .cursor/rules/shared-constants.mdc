@@ -1,0 +1,53 @@
+---
+description: Extract long repeated literals into shared constants/variables
+alwaysApply: true
+---
+
+# Shared constants for long / repeated values
+
+When the same long literal (tuple, list, field set, magic string, ARN pattern, etc.) appears more than once—or would be copy-pasted beside a near-identical loop—define a **named constant** (or shared variable) once and reuse it.
+
+## Do
+
+```python
+DOC_META_ATTACH_FIELDS: tuple[str, ...] = (
+ "chunked",
+ "ingest_pending",
+ # …
+)
+
+for field in DOC_META_ATTACH_FIELDS:
+    row[field] = meta.get(field)
+```
+
+```ts
+const DOC_META_ATTACH_FIELDS = [
+ "chunked",
+ "ingest_pending",
+ // …
+] as const;
+```
+
+Prefer a dedicated constants package/module when the value is cross-cutting:
+
+- API Lambda: `lambdas/api/constants/` (e.g. `constants/docs.py`, `constants/cors.py`) — `from constants.docs import …`
+- Frontend: `src/constants.ts` or a feature-local `const`
+- Otherwise a nearby module-level `UPPER_SNAKE` / shared `const` is enough
+
+Do **not** stash shared hardcoded lists under `utils/constants.py` for the API — that path is removed.
+
+## Don't
+
+```python
+# ❌ same long tuple twice
+for field in ("chunked", "ingest_pending", …):
+ row[field] = meta.get(field)
+else:
+ for field in ("chunked", "ingest_pending", …):
+ row[field] = None
+```
+
+## Threshold
+
+- **Always extract** if the literal is long (roughly ≥5 items or multi-line) **and** used ≥2 times.
+- Also extract single-use multi-line blobs when they are domain vocabulary shared with schemas/docs (field lists, stage enums).

@@ -1,0 +1,99 @@
+# PR-scoped GitHub Pages previews under /dragonnest-replica/pr-<N>/.
+# Shares concurrency group `gh-pages` with CI production deploy (write lock).
+
+name: pages-preview
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+concurrency:
+  group: gh-pages
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  node_version: "22"
+  deploy_folder: public/dist
+  deploy_workspace: public
+  preview_folder: pr-${{ github.event.number }}
+  vite_app_basename: /dragonnest-replica/pr-${{ github.event.number }}
+
+jobs:
+  deploy:
+    name: deploy preview
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.node_version }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install and build
+        env:
+          VITE_APP_BASENAME: ${{ env.vite_app_basename }}
+          VITE_COGNITO_USER_POOL_ID: ${{ secrets.VITE_COGNITO_USER_POOL_ID }}
+          VITE_COGNITO_USER_POOL_CLIENT_ID: ${{ secrets.VITE_COGNITO_USER_POOL_CLIENT_ID }}
+          VITE_COGNITO_REGION: ${{ secrets.VITE_COGNITO_REGION || 'eu-west-2' }}
+          VITE_COGNITO_IDENTITY_POOL_ID: ${{ secrets.VITE_COGNITO_IDENTITY_POOL_ID }}
+          VITE_S3_USER_PRIVATE_BUCKET: ${{ secrets.VITE_S3_USER_PRIVATE_BUCKET }}
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          npm ci
+          npm run build -w ${{ env.deploy_workspace }}
+
+      - name: Deploy preview to GH Pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: ${{ env.deploy_folder }}
+          target-folder: ${{ env.preview_folder }}
+
+      - name: Comment preview URL
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: pages-preview
+          message: |
+            **GitHub Pages preview:** https://${{ github.repository_owner }}.github.io/dragonnest-replica/${{ env.preview_folder }}/
+
+            Deployed from commit `${{ github.event.pull_request.head.sha }}`. Removed automatically when this PR is closed or merged.
+
+  cleanup:
+    name: remove preview
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout gh-pages
+        uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+
+      - name: Delete preview folder
+        env:
+          FOLDER: ${{ env.preview_folder }}
+        run: |
+          if [[ ! -d "$FOLDER" ]]; then
+            echo "No preview folder to remove: $FOLDER"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf "$FOLDER"
+          git add -A
+          if git diff --staged --quiet; then
+            echo "Nothing to commit"
+            exit 0
+          fi
+          git commit -m "Remove Pages preview ${FOLDER}"
+          git push

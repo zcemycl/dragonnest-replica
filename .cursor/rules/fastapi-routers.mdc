@@ -1,0 +1,56 @@
+---
+description: FastAPI router packages — folder per router, one file per route, ≤300 lines
+globs: lambdas/api/routers/**/*.py
+alwaysApply: false
+---
+
+# API Routers (`lambdas/api/routers/`)
+
+## Layout
+
+Each non-trivial router is a **package** (folder), not a single module.
+
+```
+routers/
+  health/                # even single-route routers are packages
+    __init__.py          # APIRouter + import sibling route modules
+    health.py
+  doc_chat/
+    __init__.py
+    common.py            # shared helpers / Query aliases (not a route)
+    create_thread.py     # one route per file
+    stream_run/          # folder when one route needs helpers
+      __init__.py        # import route module (side-effect register)
+      route.py
+      sse.py
+```
+
+## Rules
+
+- `__init__.py` owns `router = APIRouter(...)` then imports each sibling route module so decorators register on that router.
+- One HTTP route → one file. Name the file after the handler (`create_thread.py`, not `threads.py` dumping many handlers).
+- Shared ownership / query helpers → `common.py` (or a small sibling module), not copied into every route file.
+- If a single route’s logic needs helpers that would bloat the file → make a **subfolder** for that route (`route.py` + helpers); parent `__init__` still imports that package for registration.
+- Do **not** nest a second `APIRouter` unless the URL prefix truly splits; prefer one router in the package `__init__`.
+- Soft cap: **200–300 lines per file**. Split before crossing ~300.
+
+## Registering routes
+
+```python
+# doc_chat/__init__.py
+router = APIRouter(prefix="/chat", tags=["chat"], dependencies=[...])
+
+from . import create_thread  # noqa: F401  # decorators bind to router
+from . import stream_run  # noqa: F401
+```
+
+```python
+# doc_chat/create_thread.py
+from routers.doc_chat import router
+from routers.doc_chat.common import ...
+
+@router.post("/threads", ...)
+async def create_chat_thread(...): ...
+```
+
+`main.py` keeps `from routers.doc_chat import router as doc_chat_router`.

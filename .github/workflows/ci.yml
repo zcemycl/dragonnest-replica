@@ -1,0 +1,183 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  # Any base branch (stacked PRs into feature branches, not only main).
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  node_version: "22"
+  python_version: "3.12"
+  deploy_folder: public/dist
+  deploy_workspace: public
+  vite_app_basename: /dragonnest-replica
+
+jobs:
+  github-secrets-example:
+    name: github secrets example
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Require .github/.env.example for every secrets.* ref
+        run: bash scripts/check-gh-secrets-example.sh
+
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install ${{ env.python_version }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.node_version }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Sync root tooling
+        run: uv sync --frozen --python ${{ env.python_version }}
+
+      - name: Run pre-commit
+        run: uv run --python ${{ env.python_version }} pre-commit run --all-files
+
+  frontend-lint:
+    name: frontend (lint)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.node_version }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier
+        run: npm run prettier:lint
+
+  frontend:
+    name: frontend (build + gh-pages)
+    runs-on: ubuntu-latest
+    # Serialize gh-pages writes with pages-preview (lock); PRs use a separate group.
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && format('ci-frontend-{0}', github.ref) || 'gh-pages' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.node_version }}
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install and build
+        env:
+          VITE_APP_BASENAME: ${{ env.vite_app_basename }}
+          VITE_COGNITO_USER_POOL_ID: ${{ secrets.VITE_COGNITO_USER_POOL_ID }}
+          VITE_COGNITO_USER_POOL_CLIENT_ID: ${{ secrets.VITE_COGNITO_USER_POOL_CLIENT_ID }}
+          VITE_COGNITO_REGION: ${{ secrets.VITE_COGNITO_REGION || 'eu-west-2' }}
+          VITE_COGNITO_IDENTITY_POOL_ID: ${{ secrets.VITE_COGNITO_IDENTITY_POOL_ID }}
+          VITE_S3_USER_PRIVATE_BUCKET: ${{ secrets.VITE_S3_USER_PRIVATE_BUCKET }}
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: |
+          npm ci
+          npm run build -w ${{ env.deploy_workspace }}
+
+      - name: Deploy to GH Pages
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main')
+          || github.event_name == 'workflow_dispatch'
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          branch: gh-pages
+          folder: ${{ env.deploy_folder }}
+          # Keep PR preview folders (pr-<N>/) when refreshing production root.
+          clean-exclude: |
+            pr-*
+
+  lambda-api:
+    name: lambda api (syntax)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lambdas/api
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.python_version }}
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compile and import check
+        run: |
+          python -m compileall -q .
+          python -c "from main import app; assert app.title"
+
+  terraform:
+    name: terraform (fmt + validate)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infrastructure
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: Terraform init
+        run: terraform init -backend=false
+
+      - name: Terraform validate
+        run: terraform validate
