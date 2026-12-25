@@ -49,6 +49,8 @@ resource "aws_cloudwatch_log_group" "api" {
 }
 
 resource "aws_security_group" "api_lambda" {
+  count = local.use_vpc ? 1 : 0
+
   name        = "${local.api_lambda_name}-sg"
   description = "API Lambda in the existing VPC"
   vpc_id      = local.vpc_id
@@ -78,7 +80,16 @@ resource "aws_iam_role" "api_lambda" {
   })
 }
 
+resource "aws_iam_role_policy_attachment" "api_lambda_basic" {
+  count = local.use_vpc ? 0 : 1
+
+  role       = aws_iam_role.api_lambda.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
 resource "aws_iam_role_policy_attachment" "api_lambda_vpc" {
+  count = local.use_vpc ? 1 : 0
+
   role       = aws_iam_role.api_lambda.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
@@ -93,9 +104,12 @@ resource "aws_lambda_function" "api" {
   timeout       = var.api_lambda_timeout
   memory_size   = var.api_lambda_memory_size
 
-  vpc_config {
-    subnet_ids         = local.private_subnet_ids
-    security_group_ids = [aws_security_group.api_lambda.id]
+  dynamic "vpc_config" {
+    for_each = local.use_vpc ? [1] : []
+    content {
+      subnet_ids         = local.private_subnet_ids
+      security_group_ids = [aws_security_group.api_lambda[0].id]
+    }
   }
 
   environment {
@@ -108,6 +122,7 @@ resource "aws_lambda_function" "api" {
 
   depends_on = [
     aws_cloudwatch_log_group.api,
+    aws_iam_role_policy_attachment.api_lambda_basic,
     aws_iam_role_policy_attachment.api_lambda_vpc,
   ]
 

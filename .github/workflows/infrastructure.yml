@@ -102,15 +102,11 @@ jobs:
                   raise SystemExit(f"{name} must be a JSON array of strings")
               return value
 
-          vpc_id = os.environ["TF_VPC_ID"].strip()
-          if not vpc_id:
-              raise SystemExit("TF_VPC_ID secret is required")
-
-          private = parse_list(os.environ.get("TF_PRIVATE_SUBNET_IDS", ""), "TF_PRIVATE_SUBNET_IDS")
-          if not private:
-              raise SystemExit("TF_PRIVATE_SUBNET_IDS secret is required (JSON array)")
-
+          vpc_id = os.environ.get("TF_VPC_ID", "").strip()
+          private = parse_list(os.environ.get("TF_PRIVATE_SUBNET_IDS", "[]"), "TF_PRIVATE_SUBNET_IDS")
           public = parse_list(os.environ.get("TF_PUBLIC_SUBNET_IDS", "[]"), "TF_PUBLIC_SUBNET_IDS")
+          if private and not vpc_id:
+              raise SystemExit("TF_VPC_ID secret is required when TF_PRIVATE_SUBNET_IDS is non-empty")
           region = (os.environ.get("TF_AWS_REGION") or "eu-west-2").strip()
           environment = os.environ["TF_ENVIRONMENT"].strip()
 

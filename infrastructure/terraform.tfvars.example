@@ -2,15 +2,10 @@ aws_region   = "eu-west-2"
 project_name = "dragonnest-replica"
 environment  = "dev"
 
-# Existing networking — fill with IDs from your account
-vpc_id = "vpc-xxxxxxxxxxxxxxxxx"
-
-public_subnet_ids = []
-
-private_subnet_ids = [
-  "subnet-ccccccccccccccccc",
-  "subnet-ddddddddddddddddd",
-]
+# Optional. Leave empty to run the API Lambda outside a VPC.
+vpc_id             = ""
+public_subnet_ids  = []
+private_subnet_ids = []
 
 user_private_cors_allowed_origins = [
   "http://localhost:3000",

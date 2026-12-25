@@ -73,11 +73,11 @@ CI secrets: `ECR_REGISTRY`, `LAMBDA_API_ECR_REPOSITORY`, `LAMBDA_API_FUNCTION_NA
 
 ## `infrastructure/` — Terraform
 
-Cognito plus API Lambda (ECR, Function URL). Reuses an existing VPC; does not create networking. Remote state is S3 (+ DynamoDB lock).
+Cognito plus API Lambda (ECR, Function URL). Optional existing VPC/subnets; does not create networking. Remote state is S3 (+ DynamoDB lock).
 
 ```bash
 cd infrastructure
-cp terraform.tfvars.example terraform.tfvars   # set vpc_id + private_subnet_ids
+cp terraform.tfvars.example terraform.tfvars   # vpc_id + private_subnet_ids optional
 cp backend.hcl.example backend.hcl             # set bucket + lock table
 terraform init -backend-config=backend.hcl
 terraform plan

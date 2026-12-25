@@ -1,5 +1,5 @@
 output "vpc_id" {
-  description = "Existing VPC ID in use"
+  description = "Existing VPC ID in use, if any"
   value       = local.vpc_id
 }
 

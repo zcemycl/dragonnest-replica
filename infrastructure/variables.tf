@@ -23,8 +23,9 @@ variable "additional_tags" {
 }
 
 variable "vpc_id" {
-  description = "ID of the existing VPC to reuse"
+  description = "ID of the existing VPC to reuse (required when private_subnet_ids is non-empty)"
   type        = string
+  default     = ""
 }
 
 variable "public_subnet_ids" {
@@ -34,13 +35,9 @@ variable "public_subnet_ids" {
 }
 
 variable "private_subnet_ids" {
-  description = "IDs of existing private subnets in the VPC (preferred for workloads)"
+  description = "IDs of existing subnets for the API Lambda. Empty runs the Lambda outside the VPC."
   type        = list(string)
-
-  validation {
-    condition     = length(var.private_subnet_ids) > 0
-    error_message = "At least one private subnet ID is required."
-  }
+  default     = []
 }
 
 variable "user_private_cors_allowed_origins" {
