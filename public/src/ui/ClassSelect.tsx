@@ -249,6 +249,12 @@ export function ClassSelect({ game }: { game: Game }) {
             <GoldButton quiet onClick={() => game.begin(id, arena, 0, true)}>
               Skill preview
             </GoldButton>
+            <GoldButton
+              quiet
+              onClick={() => game.begin(id, arena, 0, false, true)}
+            >
+              Debug mode
+            </GoldButton>
             <GoldButton onClick={() => game.begin(id, arena, 0)}>
               Enter the arena
             </GoldButton>

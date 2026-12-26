@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { MOUSE_MAX, classById, useHud, type Game } from "@/game";
 import { Key, SkillIcon, css, tintVars } from "./bits";
+import { DebugPanel } from "./Debug";
 import { TouchControls } from "./Touch";
 
 /** Name, ribbon and a line of light running to the skill's emblem. */
@@ -349,6 +350,7 @@ function Controls() {
     const t = setTimeout(() => setShow(false), 14000);
     return () => clearTimeout(t);
   }, []);
+  const debugMode = useHud((s) => s.debug);
   if (!show) return null;
   const rows: [string[], string][] = [
     [["W", "A", "S", "D"], "Ahead, left, back, right"],
@@ -357,9 +359,11 @@ function Controls() {
     [["Click"], "Attack"],
     [["Shift"], "Dodge"],
     [["Space"], "Jump"],
+    [["Tab"], "Put away / draw weapon"],
     [["1", "="], "Skills"],
     [["Z"], "Next skill page"],
     [["Esc"], "Pause"],
+    ...(debugMode ? ([[["`"], "Debug panel"]] as [string[], string][]) : []),
   ];
   return (
     <dl className="absolute top-5 right-5 hidden animate-rise grid-cols-[auto_auto] gap-x-3 gap-y-1.5 bg-ink/55 p-4 text-sm md:grid">
@@ -388,6 +392,7 @@ function Controls() {
 export function Hud({ game }: { game: Game }) {
   const hurt = useHud((s) => s.hurt),
     practice = useHud((s) => s.practice),
+    debugMode = useHud((s) => s.debug),
     touch = useHud((s) => s.touch);
   return (
     <div className="pointer-events-none absolute inset-0">
@@ -410,6 +415,7 @@ export function Hud({ game }: { game: Game }) {
       )}
       <Notice />
       <MouseSpeed />
+      {debugMode && <DebugPanel game={game} />}
       <SkillBanner />
       {touch ? (
         <div className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] origin-top-left scale-85">

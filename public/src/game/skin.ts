@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { modelUrl } from "@/constants";
+import { clipSpeed, partSpeed, warpK } from "./debug";
 import { clamp, damp } from "./util";
 
 /** A skinned character exported from Blender (art/characters/<name>/export.py), with its keyframed clips. */
@@ -83,8 +84,11 @@ const GUARD = {
   left: "GuardLeft",
   right: "GuardRight",
 };
+/** Mace away (Tab, art: sheathe.py): the idle and the run with it on the left hip; the run turns the body the way it goes. */
+const SHEATHED = { idle: "IdleUnarmed", run: "RunUnarmed" };
 const LOOPS = new Set([
   ...IDLES,
+  ...Object.values(SHEATHED),
   "WalkForward",
   "Run",
   "WalkBack",
@@ -103,6 +107,7 @@ const STRIDE: Record<string, number> = {
   GuardBack: 1.1,
   GuardLeft: 1.1,
   GuardRight: 1.1,
+  RunUnarmed: 3.5, // sheathe.py RUN_STRIDE: a longer, looser stride than Run
 };
 
 export interface SkinState {
@@ -114,6 +119,16 @@ export interface SkinState {
   z: number;
   heading: number;
   guard?: boolean;
+  /** The mace is on the hip: it stays there (outside the clips that move it), and the unarmed idle and run play. */
+  sheathed?: boolean;
+  /** Take the debug panel's clip speeds and part timings (the hero only). */
+  debug?: boolean;
+  /** Debug: read the fight's set rhythm (true) or the panel's draft (the timeline preview). */
+  live?: boolean;
+  /** Debug: the rhythm a skill clip plays by, when not its clip's own ("clip@Skill name"). */
+  rhythm?: string | null;
+  /** Debug timeline: hold the move's clip at this point of it (0-1) instead of where k puts it. */
+  pin?: number | null;
 }
 
 /** Plays the model's own clips for whatever the rig is doing, crossfading so nothing pops. */
@@ -135,6 +150,8 @@ export class SkinDriver {
   private static readonly HOLSTER: Record<string, [number, number]> = {
     S03_GroundFist: [10 / 46, 40 / 46],
     S07_AegisBrace: [10 / 39, 34 / 39],
+    IdleSheathe: [13 / 30, 2], // on the hip from frame 13, and kept there while sheathed
+    IdleDraw: [0, 18 / 30], // still on the hip until the hand takes it at frame 18
   };
   private weapon?: THREE.Object3D;
   private hips?: THREE.Object3D;
@@ -283,6 +300,31 @@ export class SkinDriver {
   has(name: string) {
     return this.clips.has(name);
   }
+  /** Every clip of the model, by name. */
+  get clipNames() {
+    return [...this.clips.keys()];
+  }
+  /** The clip playing now (the one faded in last), and how far through it is (0-1). */
+  get current() {
+    return this.playing?.getClip().name ?? "";
+  }
+  get at() {
+    const a = this.playing;
+    return a ? (a.time / a.getClip().duration) % 1 : 0;
+  }
+  /** Every clip's length in seconds. */
+  get clipLengths() {
+    return Object.fromEntries(
+      [...this.clips].map(([n, a]) => [n, a.getClip().duration]),
+    );
+  }
+  /** Where the move's clip is (0-1): the game's k, or its debug timing; the holster and regrip windows go by it. */
+  private frac = 0;
+  /** The clip a rig action plays (debug speeds). */
+  clipOf(action: string) {
+    const ref = this.clipFor(action) ?? "Cast";
+    return typeof ref === "string" ? ref : ref[0];
+  }
   /** World position of a named node of the model (a bone, say), or null. */
   nodeWorld(name: string, out: THREE.Vector3) {
     const n = this.object.getObjectByName(name);
@@ -291,14 +333,17 @@ export class SkinDriver {
     return n.getWorldPosition(out);
   }
 
-  /** While a holster clip has the hand away, keep the weapon where the hand left it on the hip; give it back after. */
+  /** While a holster clip has the hand away, or the mace is sheathed, keep the weapon where the hand left it on the hip; give it back after. */
   private hang(s: SkinState) {
     const w = this.weapon,
       h = this.hips,
       win =
-        s.action === "skill" && s.clip ? SkinDriver.HOLSTER[s.clip] : undefined;
+        s.action === "skill" && s.clip ? SkinDriver.HOLSTER[s.clip] : undefined,
+      on = win
+        ? this.frac >= win[0] && this.frac < win[1]
+        : !s.action && !!s.sheathed;
     if (!w || !h || !w.parent) return;
-    if (win && s.k >= win[0] && s.k < win[1]) {
+    if (on) {
       this.object.updateMatrixWorld(true);
       if (!this.holster)
         this.holster = h.matrixWorld.clone().invert().multiply(w.matrixWorld); // the weapon, as seen from the hips
@@ -318,11 +363,11 @@ export class SkinDriver {
       const ks = rg.keys;
       let e = 0;
       for (let i = 0; i < ks.length - 1; i++)
-        if (s.k >= ks[i][0] && s.k <= ks[i + 1][0])
+        if (this.frac >= ks[i][0] && this.frac <= ks[i + 1][0])
           e =
             ks[i][1] +
             (ks[i + 1][1] - ks[i][1]) *
-              ((s.k - ks[i][0]) / (ks[i + 1][0] - ks[i][0]));
+              ((this.frac - ks[i][0]) / (ks[i + 1][0] - ks[i][0]));
       this.qa.identity().slerp(rg.q, e);
       w.quaternion.copy(this.grip.q).multiply(this.qa);
       this.va
@@ -367,6 +412,14 @@ export class SkinDriver {
 
   update(dt: number, s: SkinState) {
     let yaw = 0;
+    // debug: a loop plays at its clip speed times the speed of the part it is in
+    const sp = (n: string) => {
+      const a = this.clips.get(n);
+      return s.debug && a
+        ? clipSpeed(n, s.live) *
+            partSpeed(n, (a.time / a.getClip().duration) % 1, s.live)
+        : 1;
+    };
     if (s.action) {
       const ref =
         (s.action === "skill" ? s.clip : this.clipFor(s.action)) ?? "Cast";
@@ -374,7 +427,10 @@ export class SkinDriver {
         a = this.go(name, s.action + name !== this.was ? 0.07 : 0);
       this.was = s.action + name;
       a.timeScale = 0;
-      a.time = (from + clamp(s.k) * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
+      this.frac =
+        s.pin ??
+        (s.debug ? warpK(s.rhythm ?? name, clamp(s.k), s.live) : clamp(s.k));
+      a.time = (from + this.frac * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
       if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
       if (s.action === "roll" || s.action === "dodge") yaw = s.heading; // step toward where the dodge goes
     } else if (s.speed > 0.3) {
@@ -384,10 +440,11 @@ export class SkinDriver {
         s.speed >= this.profile.runAt &&
         this.clips.has("Run");
       const gd = s.guard && this.clips.has(GUARD.ahead),
-        ahead = gd ? GUARD.ahead : run ? "Run" : this.ahead,
-        back = gd ? GUARD.back : "WalkBack",
-        left = gd ? GUARD.left : "WalkLeft",
-        right = gd ? GUARD.right : "WalkRight";
+        sh = s.sheathed && this.clips.has(SHEATHED.run),
+        ahead = sh ? SHEATHED.run : gd ? GUARD.ahead : run ? "Run" : this.ahead,
+        back = sh ? ahead : gd ? GUARD.back : "WalkBack",
+        left = sh ? ahead : gd ? GUARD.left : "WalkLeft",
+        right = sh ? ahead : gd ? GUARD.right : "WalkRight";
       const ang = Math.atan2(s.x, s.z);
       let q =
         Math.abs(ang) < 0.9
@@ -407,18 +464,21 @@ export class SkinDriver {
               ? Math.PI / 2
               : -Math.PI / 2;
       yaw = Math.atan2(Math.sin(ang - toward), Math.cos(ang - toward)); // diagonals lean the body part of the way
-      this.go(q, 0.15).timeScale = clamp(
-        s.speed / (this.stride[q] ?? 1),
-        0.6,
-        2.2,
-      );
+      this.go(q, 0.15).timeScale =
+        clamp(s.speed / (this.stride[q] ?? 1), 0.6, 2.2) * sp(q);
     } else {
-      this.go(
-        s.guard && this.clips.has(GUARD.idle) ? GUARD.idle : this.idle,
-        0.25,
-      ).timeScale = 1;
+      const idle =
+        s.guard && this.clips.has(GUARD.idle)
+          ? GUARD.idle
+          : s.sheathed && this.clips.has(SHEATHED.idle)
+            ? SHEATHED.idle
+            : this.idle;
+      this.go(idle, 0.25).timeScale = sp(idle);
     }
-    if (!s.action) this.was = "";
+    if (!s.action) {
+      this.was = "";
+      this.frac = 0;
+    }
     // spins and rolls snap, everything else turns smoothly
     this.yaw =
       s.action === "spin" || s.action === "roll"

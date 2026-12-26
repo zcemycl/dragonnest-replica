@@ -102,6 +102,10 @@ export class Foe {
   readonly mass: number;
   readonly maxHp: number;
   hp: number;
+  /** Debug mode: blows land and it reacts, but its health never goes down. */
+  immortal = false;
+  /** Debug mode: it stands where it landed, never walking or attacking, but still takes the hits and their reactions. */
+  still = false;
   state: State = "enter";
   gone = false;
   yaw = 0;
@@ -186,7 +190,7 @@ export class Foe {
     if (!this.alive) return "armor";
     const w = this.weight,
       l = Math.hypot(dx, dz) || 1;
-    this.hp -= dmg;
+    if (!this.immortal) this.hp -= dmg;
     this.hpShown = 3;
     if (this.hp <= 0) {
       // only small foes are thrown by the killing blow; a big one is lifted by a crushing one; a boss just falls
@@ -315,6 +319,7 @@ export class Foe {
         }
         break;
       case "move": {
+        if (this.still) break;
         turn(7);
         this.rest -= dt;
         const near = this.kind === "thrower" ? dist < 6 : dist < S.range * 0.8;

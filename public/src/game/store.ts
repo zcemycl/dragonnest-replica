@@ -46,6 +46,8 @@ export interface Hud {
   /** Skill preview: no foes and a free camera; pace is its slow motion (0 stops the animation). */
   practice: boolean;
   pace: number;
+  /** Debug mode: nobody's health changes, no cooldowns, and the debug panel (\`) tunes the hero's animation. */
+  debug: boolean;
   /** The costume picked on the ready stage (a Costume id); kept between visits. */
   costume: string;
   /** A touch screen (or ?touch in the address): on-screen controls instead of keyboard and mouse. */
@@ -107,6 +109,7 @@ let state: Hud = {
   mouseNote: 0,
   practice: false,
   pace: 1,
+  debug: false,
   costume: "",
   touch: isTouch(),
 };
