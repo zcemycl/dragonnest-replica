@@ -371,7 +371,7 @@ function Controls() {
     [["Mouse"], "Aim and turn"],
     [["[", "]"], "Turn speed"],
     [["Click"], "Attack"],
-    [["Shift"], "Dodge"],
+    [["Shift"], "Dodge (or tap a direction twice)"],
     [["Space"], "Jump"],
     [["Tab"], "Put away / draw weapon"],
     [["1", "="], "Skills"],

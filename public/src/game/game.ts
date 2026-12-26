@@ -284,6 +284,19 @@ const PACE = { ahead: 6.4, side: 5.6, back: 4.4 };
 const GUARD_PACE = 2.4;
 /** The dodge of a class that has none of its own: one fencing step (ClassDef.dodge). */
 const STEP_ASIDE = { dur: 0.36, busy: 0.3, len: 2 };
+/** A direction key pressed again within this many ms of its last press dodges that way. */
+const DOUBLE_TAP = 250;
+/** The keys a double tap dodges on. */
+const WALK_KEYS = [
+  "KeyW",
+  "KeyA",
+  "KeyS",
+  "KeyD",
+  "ArrowUp",
+  "ArrowLeft",
+  "ArrowDown",
+  "ArrowRight",
+];
 /** The renderer's exposure as tuned; the debug panel's brightness scales it. */
 const EXPOSURE = 1.12;
 /** Tab: putting the weapon away (mace on the hip, bow on the back) and taking it back (s; clips IdleSheathe and IdleDraw). */
@@ -453,6 +466,8 @@ export class Game {
   private readonly keys = new Set<string>();
   private mouse = false;
   private drag = false;
+  /** The last press of a direction key that a second one can still turn into a dodge. */
+  private tap: { code: string; at: number } | null = null;
   /** The touch move stick, x to his left and z ahead; null while it isn't pushed. */
   private stick: { x: number; z: number } | null = null;
   // skill preview: no foes, no cooldowns, and a free camera that orbits the hero
@@ -2673,6 +2688,13 @@ export class Game {
         : null;
   }
 
+  /** Two quick presses of the same direction key dodge; the dodge goes where the keys held point. */
+  private tapWalk(code: string, at: number) {
+    const twice = this.tap?.code === code && at - this.tap.at <= DOUBLE_TAP;
+    this.tap = twice ? null : { code, at };
+    if (twice && this.may("Dodge")) this.dodge();
+  }
+
   private jump() {
     if (
       this.frozen ||
@@ -4592,6 +4614,7 @@ export class Game {
       this.keys.add(e.code);
       if (e.repeat) return;
       if (this.held() !== null) this.debugTools.resume();
+      if (WALK_KEYS.includes(e.code)) this.tapWalk(e.code, e.timeStamp);
       if (e.code === "KeyJ") this.debugTools.stop();
       const slot = BAR_KEYS.indexOf(e.code);
       if (slot >= 0) this.cast(hud.get().page * BAR + slot);
