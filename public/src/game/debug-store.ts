@@ -1,4 +1,4 @@
-import { DEBUG_STORAGE_KEY, FIRST_TAB } from "@/constants";
+import { DEBUG_STORAGE_KEY, FIRST_TAB, SAVE_REV } from "@/constants";
 import type { DebugState, PersistedDebug, WindowId } from "@/types";
 import { loadDebug } from "./debug-saves";
 
@@ -37,7 +37,10 @@ const subs = new Set<() => void>();
 function save() {
   try {
     const kept = Object.fromEntries(PERSISTED.map((k) => [k, state[k]]));
-    localStorage.setItem(DEBUG_STORAGE_KEY, JSON.stringify(kept));
+    localStorage.setItem(
+      DEBUG_STORAGE_KEY,
+      JSON.stringify({ ...kept, rev: SAVE_REV }),
+    );
   } catch {
     // storage blocked or full: settings last this visit
   }
@@ -58,8 +61,6 @@ export const debug = {
   },
 };
 
-export const same = (a: unknown, b: unknown) =>
-  a === b || JSON.stringify(a) === JSON.stringify(b);
 export function put<T>(rec: Record<string, T>, key: string, v: T | undefined) {
   const next = { ...rec };
   if (v === undefined) delete next[key];

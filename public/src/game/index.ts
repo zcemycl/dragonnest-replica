@@ -21,19 +21,25 @@ export {
 export {
   areHitsDirty,
   clipFrames,
+  draftCurve,
+  draftSpeed,
   flattenDraft,
+  hasMadeRhythm,
   isBodyDirty,
   isSet,
   isTimingDirty,
   playedSeconds,
   resetDebug,
+  resetTiming,
   secondsOf,
   setBodyLive,
   setDraftCurve,
   setDraftSpeed,
   setHitsLive,
   setTiming,
+  timingChanged,
 } from "./debug";
+export { notSet, settingsText } from "./debug-export";
 export { debug, foldWindow, moveWindow } from "./debug-store";
 export type { DebugTools } from "./debug-tools";
 export { Game } from "./game";

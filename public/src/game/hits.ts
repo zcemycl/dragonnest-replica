@@ -7,8 +7,9 @@ import type {
   ShapeDef,
 } from "@/types";
 import { clipFrames } from "./debug";
-import { debug, put, same } from "./debug-store";
+import { debug, put } from "./debug-store";
 import { asType, projectile, startAs } from "./hit-kinds";
+import { same } from "./same";
 
 const NONE: readonly Hit[] = [];
 /** The blows a move is made with. */
@@ -49,7 +50,7 @@ export const hitsChanged = (key: string) =>
 
 /** Comes off what the move hits with: not a spell, nor out of the sky. */
 const rides = (h: Hit) => h.type !== "magic" && h.on !== "spot";
-const madeRide = (key: string): HitAnchor =>
+export const madeRide = (key: string): HitAnchor =>
   madeHits(key).find(rides)?.on ?? MADE_RIDES[key] ?? "right";
 /** What the move hits with: its new physical hits and projectiles come from it. */
 export const rideOf = (key: string) => debug.get().rides[key] ?? madeRide(key);

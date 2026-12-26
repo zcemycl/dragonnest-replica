@@ -1,28 +1,41 @@
-import { CLIP_FPS } from "@/constants";
+import { CLIP_FPS, MADE_RHYTHM } from "@/constants";
 import type { BodyKind, Rhythm, Span, Tempo, Warp } from "@/types";
 import { emptyTuning, firstWindows } from "./debug-saves";
-import { debug, put, same } from "./debug-store";
+import { debug, put } from "./debug-store";
 import { baseClip, steps, stepsAfter, stepsLength, stepsSpeed } from "./rhythm";
+import { same } from "./same";
 
 const state = () => debug.get();
 
 export const clipFrames = (key: string) =>
   Math.max(1, Math.round((state().lengths[baseClip(key)] ?? 1) * CLIP_FPS));
 
-const speedOn = (v: number | undefined) => v !== undefined && v !== 1;
-const curveOn = (w: Warp | undefined) => !!w?.points.some(([, v]) => v !== 1);
+/** A move's speed and curve in a rhythm that holds only changes: its own, or as made. */
+const speedIn = (r: Rhythm, key: string) =>
+  r.speed[key] ?? MADE_RHYTHM.speed[key] ?? 1;
+const curveIn = (r: Rhythm, key: string): Warp | undefined =>
+  r.warp[key] ?? MADE_RHYTHM.warp[key];
+const bends = (w: Warp | undefined) => !!w?.points.some(([, v]) => v !== 1);
+
+/** A move's whole timing in a rhythm that holds only changes. */
+export const timingIn = (r: Rhythm, key: string) => {
+  const w = curveIn(r, key);
+  return { speed: speedIn(r, key), curve: w && bends(w) ? w.points : [] };
+};
 
 interface MoveSettings {
   speed?: number;
   warp?: Warp;
 }
-/** One move's timing with unchanged parts left out. */
+/** One move's timing with the parts that are as made left out. */
 function moveOf(r: Rhythm, key: string): MoveSettings {
-  const speed = r.speed[key],
-    warp = r.warp[key];
+  const speed = speedIn(r, key),
+    warp = curveIn(r, key),
+    made = MADE_RHYTHM.warp[key],
+    asMade = bends(warp) || bends(made) ? same(warp, made) : true;
   return {
-    speed: speedOn(speed) ? speed : undefined,
-    warp: curveOn(warp) ? warp : undefined,
+    speed: speed === speedIn(MADE_RHYTHM, key) ? undefined : speed,
+    warp: asMade ? undefined : warp,
   };
 }
 const withMove = (r: Rhythm, key: string, m: MoveSettings): Rhythm => ({
@@ -37,7 +50,8 @@ export function isSet(key: string) {
     m.speed ||
     m.warp ||
     state().live.hits[key] ||
-    state().live.iframes[key]
+    state().live.iframes[key] ||
+    state().live.rides[key]
   );
 }
 /** The draft timing, hits (with i-frames) or body differs from what the fight plays. */
@@ -53,15 +67,37 @@ export function isTimingDirty(key: string) {
   return d.speed !== l.speed || !same(d.warp, l.warp);
 }
 
+export const draftSpeed = (key: string) => speedIn(state(), key);
+export const draftCurve = (key: string) => curveIn(state(), key);
+/** The move was made with a rhythm of its own, not ×1 throughout. */
+export const hasMadeRhythm = (key: string) =>
+  key in MADE_RHYTHM.speed || key in MADE_RHYTHM.warp;
 export const setDraftSpeed = (key: string, v: number) =>
-  debug.set({ speed: put(state().speed, key, speedOn(v) ? v : undefined) });
+  debug.set({
+    speed: put(
+      state().speed,
+      key,
+      v === speedIn(MADE_RHYTHM, key) ? undefined : v,
+    ),
+  });
 export const setDraftCurve = (key: string, points: Warp["points"]) =>
   debug.set({ warp: put(state().warp, key, { points }) });
+/** ×1 throughout, whatever the move was made with. */
 export const flattenDraft = (key: string) =>
-  debug.set({
-    speed: put(state().speed, key, undefined),
-    warp: put(state().warp, key, undefined),
-  });
+  debug.set(
+    withMove(
+      state(),
+      key,
+      moveOf({ speed: { [key]: 1 }, warp: { [key]: { points: [] } } }, key),
+    ),
+  );
+/** The draft timing differs from how the move was made. */
+export function timingChanged(key: string) {
+  const { speed, warp } = moveOf(state(), key);
+  return speed !== undefined || !!warp;
+}
+export const resetTiming = (key: string) =>
+  debug.set(withMove(state(), key, {}));
 /** A set move opens on what is set; one never set keeps its draft. */
 export function openDraft(key: string) {
   const s = state();
@@ -102,10 +138,10 @@ export const resetDebug = () =>
 const rhythmOf = (key: string): Rhythm =>
   state().pick?.[1] === key ? state() : state().live;
 const stepsOf = (key: string) =>
-  steps(rhythmOf(key).warp[key], clipFrames(key));
+  steps(curveIn(rhythmOf(key), key), clipFrames(key));
 const madeSeconds = (key: string) =>
   state().made[key] ?? state().lengths[baseClip(key)] ?? 0;
-const speedOf = (key: string) => rhythmOf(key).speed[key] || 1;
+const speedOf = (key: string) => speedIn(rhythmOf(key), key);
 
 export const tempo: Tempo = {
   rate: (key, frac) => speedOf(key) * stepsSpeed(stepsOf(key), frac),

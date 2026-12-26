@@ -2,6 +2,9 @@ import {
   DEBUG_STORAGE_KEY,
   HIT_EFFECTS,
   MADE_HITS,
+  MADE_IFRAMES,
+  MADE_RHYTHM,
+  MADE_RIDES,
   WINDOWS,
 } from "@/constants";
 import type {
@@ -13,12 +16,14 @@ import type {
   Rhythm,
   Tuning,
 } from "@/types";
-import { readHits, type OldHits } from "./old-hits";
+import { aimCross, readHits, type OldHits } from "./old-hits";
+import { same } from "./same";
 
 type Hits = Tuning["hits"];
 /** Older saves: hits and bodies worked at once, a move's own damage could take an effect, attacks 1-3 had one radius. */
 type Saved = Partial<Omit<PersistedDebug, "live">> & {
   live?: Partial<Tuning>;
+  rev?: number;
   effects?: Record<string, HitEffect>;
   bodies?: { hero?: BodyDef & { weapon?: number } };
 };
@@ -67,28 +72,54 @@ function oldHits({ effects = {}, bodies }: Saved): Hits {
   return out;
 }
 
+const byFrame = (hits: readonly Hit[] | undefined) =>
+  hits && [...hits].sort((a, b) => a.f - b.f);
+const without = <T>(
+  set: Record<string, T>,
+  made: (key: string) => T | undefined,
+  as: (v: T | undefined) => unknown = (v) => v,
+) =>
+  Object.fromEntries(
+    Object.entries(set).filter(([k, v]) => !same(as(v), as(made(k)))),
+  );
+/** Without what has since become how the move is made, so a later change to that reaches this browser too. */
+const changesOf = (t: Tuning): Tuning => ({
+  ...t,
+  speed: without(t.speed, (k) => MADE_RHYTHM.speed[k] ?? 1),
+  warp: without(t.warp, (k) => MADE_RHYTHM.warp[k]),
+  rides: without(t.rides, (k) => MADE_RIDES[k]),
+  hits: without(t.hits, (k) => MADE_HITS[k], byFrame),
+  iframes: without(t.iframes, (k) => MADE_IFRAMES[k]),
+});
+
 function read(v: Saved): PersistedDebug {
   const before = oldHits(v),
     draft = (v.hits ?? {}) as OldHits,
     set = (v.live?.hits ?? draft) as OldHits,
+    hitsIn = (saved: OldHits) => {
+      const hits = { ...before, ...readHits(saved, !v.rides) };
+      return v.rev ? hits : aimCross(hits);
+    },
     bodies: Tuning["bodies"] = { ...v.bodies };
   if (v.bodies?.hero) {
     const { weapon: _, ...hero } = v.bodies.hero;
     bodies.hero = hero;
   }
   return {
-    ...readRhythm(v),
-    rides: v.rides ?? {},
-    hits: { ...before, ...readHits(draft, !v.rides) },
-    iframes: v.iframes ?? {},
-    bodies,
-    live: {
+    ...changesOf({
+      ...readRhythm(v),
+      rides: v.rides ?? {},
+      hits: hitsIn(draft),
+      iframes: v.iframes ?? {},
+      bodies,
+    }),
+    live: changesOf({
       ...readRhythm(v.live),
       rides: v.live?.rides ?? {},
-      hits: { ...before, ...readHits(set, !v.rides) },
+      hits: hitsIn(set),
       iframes: v.live?.iframes ?? {},
       bodies: v.live?.bodies ?? bodies,
-    },
+    }),
     windows: { ...firstWindows(), ...v.windows },
     brightness: v.brightness ?? 1,
   };

@@ -16,6 +16,8 @@ export const CLIP_FPS = 30;
 /** Pause between two goes of the looping move (s). */
 export const LOOP_GAP = 0.5;
 export const DEBUG_STORAGE_KEY = "awakening-arena.debug";
+/** Written into every save; one without it is from before Saint Cross fell where he aims. */
+export const SAVE_REV = 1;
 
 /** Moves by category; names are short because the category tab says the rest. The class's skills go in after Attacks. */
 export const MOVE_GROUPS: readonly MoveGroup[] = [

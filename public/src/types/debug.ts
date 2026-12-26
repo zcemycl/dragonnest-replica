@@ -28,6 +28,16 @@ export interface Tuning extends Rhythm {
   bodies: Partial<Record<BodyKind, BodyDef>>;
 }
 
+/** All a move's settings, nothing left out. curve: none for ×1 throughout. */
+export interface MoveSetup {
+  speed: number;
+  curve: Warp["points"];
+  hitsWith: HitAnchor;
+  hits: readonly Hit[];
+  iFrames: readonly Span[];
+}
+export type CopyState = "idle" | "copied" | "failed";
+
 export type WindowId = "moves" | "rhythm" | "collide";
 /**
  * Where a window sits (px from the top left; x below 0 counts from the right; y null: just under the window it stacks on)

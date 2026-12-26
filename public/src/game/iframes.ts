@@ -1,6 +1,7 @@
 import { MADE_IFRAMES } from "@/constants";
 import type { Span } from "@/types";
-import { debug, put, same } from "./debug-store";
+import { debug, put } from "./debug-store";
+import { same } from "./same";
 
 const NONE: readonly Span[] = [];
 /** Clip places are stepped, not exact (frames). */

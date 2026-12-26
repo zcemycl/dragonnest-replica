@@ -1,4 +1,4 @@
-export { useCopySetMoves } from "./useCopySetMoves";
+export { useCopySettings } from "./useCopySettings";
 export { useDebug } from "./useDebug";
 export { useDebugPanel } from "./useDebugPanel";
 export { useHeightOf } from "./useHeightOf";

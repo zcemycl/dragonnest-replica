@@ -29,6 +29,7 @@ export {
   MOVE_GROUPS,
   NEW_HIT,
   PHASES,
+  SAVE_REV,
   SKILL_GROUP_AT,
   SPEED_RANGE,
   THROW_FIELDS,
@@ -70,6 +71,7 @@ export {
 export { IFRAME, MADE_IFRAMES } from "./iframes";
 export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
+export { MADE_RHYTHM } from "./rhythms";
 export {
   CHRISTMAS_MODELS_PREFIX,
   CHRISTMAS_S3_ORIGIN,

@@ -9,6 +9,7 @@ import {
 import type { Flight, Hit, Tuning } from "@/types";
 import { effectOf } from "./effects";
 import { asType } from "./hit-kinds";
+import { same } from "./same";
 
 type OldHit = Partial<Omit<Hit, "fly">> & {
   r?: number;
@@ -131,3 +132,17 @@ export const readHits = (v: OldHits, old: boolean): Tuning["hits"] =>
       }),
     ]),
   );
+
+const CROSS = "S03_GroundFist@Saint Cross";
+/** Saint Cross was first set to fall 9 m away whatever he aimed at; it now falls where he aims, up to there. */
+export const aimCross = (hits: Tuning["hits"]): Tuning["hits"] =>
+  hits[CROSS]
+    ? {
+        ...hits,
+        [CROSS]: hits[CROSS].map((h) =>
+          h.fly && same(h.fly.reach, [9, 9])
+            ? { ...h, fly: { ...h.fly, reach: [0, 9] as const } }
+            : h,
+        ),
+      }
+    : hits;

@@ -20,10 +20,12 @@ export type {
   Solid,
 } from "./collision";
 export type {
+  CopyState,
   DebugState,
   Monster,
   Move,
   MoveGroup,
+  MoveSetup,
   PersistedDebug,
   Phases,
   Range,
