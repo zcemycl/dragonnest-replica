@@ -1,4 +1,5 @@
 export type {
+  BlowDef,
   BodyDef,
   BodyKind,
   Box,
@@ -27,6 +28,7 @@ export type {
   Phases,
   Range,
   Rhythm,
+  Span,
   Steps,
   Tempo,
   Tuning,
@@ -69,6 +71,8 @@ export type {
   PadView,
   GraphBackdropProps,
   HitRowProps,
+  IFrameLaneProps,
+  RowToolsProps,
   MoveChipProps,
   MoveKeyProps,
   MoveTabProps,

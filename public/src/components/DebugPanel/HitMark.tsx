@@ -22,7 +22,16 @@ export function HitMark({ hit, i, n, on, y, x, grab, remove }: HitMarkProps) {
         else grab(i, e);
       }}
     >
-      {on && <line x1={x(f)} x2={x(f)} y1={y} y2={floor} stroke="white" />}
+      {on && (
+        <line
+          className="pointer-events-none"
+          x1={x(f)}
+          x2={x(f)}
+          y1={y}
+          y2={floor}
+          stroke="white"
+        />
+      )}
       {stays && since < n && (
         <rect
           className="pointer-events-none"

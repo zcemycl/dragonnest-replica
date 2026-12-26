@@ -30,12 +30,22 @@ export const setHits = (key: string, hits: readonly Hit[]) =>
       same(hits, madeHits(key)) ? undefined : hits,
     ),
   });
+/** Its hits, what it hits with and its i-frames, as made. */
 export const resetHits = (key: string) => {
   setHits(key, madeHits(key));
-  debug.set({ focus: null, rides: put(debug.get().rides, key, undefined) });
+  const { rides, iframes } = debug.get();
+  debug.set({
+    focus: null,
+    rides: put(rides, key, undefined),
+    iframes: put(iframes, key, undefined),
+  });
 };
 export const hitsChanged = (key: string) =>
-  !!(debug.get().hits[key] || debug.get().rides[key]);
+  !!(
+    debug.get().hits[key] ||
+    debug.get().rides[key] ||
+    debug.get().iframes[key]
+  );
 
 /** Comes off what the move hits with: not a spell, nor out of the sky. */
 const rides = (h: Hit) => h.type !== "magic" && h.on !== "spot";

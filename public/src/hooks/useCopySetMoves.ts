@@ -22,6 +22,7 @@ export function useCopySetMoves(groups: readonly MoveGroup[]) {
         ...live.warp,
         ...live.rides,
         ...live.hits,
+        ...live.iframes,
       });
     const moves = keys
       .filter((k) => isSet(k) || live.rides[k])
@@ -33,6 +34,7 @@ export function useCopySetMoves(groups: readonly MoveGroup[]) {
         curve: live.warp[k]?.points ?? [],
         hitsWith: live.rides[k] ?? "as made",
         hits: live.hits[k] ?? "as made",
+        iFrames: live.iframes[k] ?? "as made",
       }));
     void navigator.clipboard
       ?.writeText(

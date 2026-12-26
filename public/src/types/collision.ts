@@ -59,11 +59,16 @@ export interface Contact {
 export type BodyKind = "hero" | FoeKind;
 export type FoeMove = "slash" | "slam" | "charge";
 
+/** A monster's blow. stops: strong enough to break off the move it lands on; any other only hurts. */
+export interface BlowDef extends ShapeDef {
+  stops?: boolean;
+}
+
 /** solid: what bumps into other bodies; hurt: where blows land; attacks: a monster's blows, placed at it. */
 export interface BodyDef {
   solid: ShapeDef;
   hurt: ShapeDef[];
-  attacks?: Partial<Record<FoeMove, ShapeDef>>;
+  attacks?: Partial<Record<FoeMove, BlowDef>>;
 }
 
 /** A shape in the world and how X-ray draws it. */

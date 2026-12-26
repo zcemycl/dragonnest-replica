@@ -8,4 +8,5 @@ export { useSpeedGraph } from "./useSpeedGraph";
 export { useWindowDrag } from "./useWindowDrag";
 export { useFloorPad } from "./useFloorPad";
 export { useHitTimeline } from "./useHitTimeline";
+export { useIFrameLane } from "./useIFrameLane";
 export { useOnlyMove } from "./useOnlyMove";

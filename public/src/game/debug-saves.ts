@@ -29,6 +29,7 @@ export const emptyTuning = (): Tuning => ({
   warp: {},
   rides: {},
   hits: {},
+  iframes: {},
   bodies: {},
 });
 export const firstWindows = () =>
@@ -79,11 +80,13 @@ function read(v: Saved): PersistedDebug {
     ...readRhythm(v),
     rides: v.rides ?? {},
     hits: { ...before, ...readHits(draft, !v.rides) },
+    iframes: v.iframes ?? {},
     bodies,
     live: {
       ...readRhythm(v.live),
       rides: v.live?.rides ?? {},
       hits: { ...before, ...readHits(set, !v.rides) },
+      iframes: v.live?.iframes ?? {},
       bodies: v.live?.bodies ?? bodies,
     },
     windows: { ...firstWindows(), ...v.windows },

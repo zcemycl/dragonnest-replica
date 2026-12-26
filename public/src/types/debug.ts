@@ -13,11 +13,18 @@ export interface Rhythm {
   warp: Record<string, Warp>;
 }
 
+/** Part of a move's clip, in frames. */
+export interface Span {
+  f: number;
+  to: number;
+}
+
 /** What the windows change: moves' timing and hits, and bodies, each only where it differs from how it was made. */
 export interface Tuning extends Rhythm {
   /** What a move hits with, for its new hits. */
   rides: Record<string, HitAnchor>;
   hits: Record<string, readonly Hit[]>;
+  iframes: Record<string, readonly Span[]>;
   bodies: Partial<Record<BodyKind, BodyDef>>;
 }
 

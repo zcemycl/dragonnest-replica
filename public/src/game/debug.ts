@@ -1,5 +1,5 @@
 import { CLIP_FPS } from "@/constants";
-import type { BodyKind, Rhythm, Tempo, Warp } from "@/types";
+import type { BodyKind, Rhythm, Span, Tempo, Warp } from "@/types";
 import { emptyTuning, firstWindows } from "./debug-saves";
 import { debug, put, same } from "./debug-store";
 import { baseClip, steps, stepsAfter, stepsLength, stepsSpeed } from "./rhythm";
@@ -33,11 +33,17 @@ const withMove = (r: Rhythm, key: string, m: MoveSettings): Rhythm => ({
 /** The fight plays the move differently from how it was made. */
 export function isSet(key: string) {
   const m = moveOf(state().live, key);
-  return !!(m.speed || m.warp || state().live.hits[key]);
+  return !!(
+    m.speed ||
+    m.warp ||
+    state().live.hits[key] ||
+    state().live.iframes[key]
+  );
 }
-/** The draft timing, hits or body differs from what the fight plays. */
+/** The draft timing, hits (with i-frames) or body differs from what the fight plays. */
 export const areHitsDirty = (key: string) =>
   !same(state().hits[key], state().live.hits[key]) ||
+  !same(state().iframes[key], state().live.iframes[key]) ||
   state().rides[key] !== state().live.rides[key];
 export const isBodyDirty = (kind: BodyKind) =>
   !same(state().bodies[kind], state().live.bodies[kind]);
@@ -68,11 +74,12 @@ export function setTiming(key: string) {
   debug.set({ live: { ...s.live, ...withMove(s.live, key, moveOf(s, key)) } });
 }
 export function setHitsLive(key: string) {
-  const { live, hits, rides } = state();
+  const { live, hits, iframes, rides } = state();
   debug.set({
     live: {
       ...live,
       hits: put(live.hits, key, hits[key]),
+      iframes: put(live.iframes, key, iframes[key]),
       rides: put(live.rides, key, rides[key]),
     },
   });
@@ -96,6 +103,8 @@ const rhythmOf = (key: string): Rhythm =>
   state().pick?.[1] === key ? state() : state().live;
 const stepsOf = (key: string) =>
   steps(rhythmOf(key).warp[key], clipFrames(key));
+const madeSeconds = (key: string) =>
+  state().made[key] ?? state().lengths[baseClip(key)] ?? 0;
 const speedOf = (key: string) => rhythmOf(key).speed[key] || 1;
 
 export const tempo: Tempo = {
@@ -106,8 +115,14 @@ export const tempo: Tempo = {
     return to <= 1 ? to : 1 + (to - 1) / speed;
   },
 };
+/** How long part of the move lasts (s), its frames f to `to`. */
+export function secondsOf(key: string, { f, to }: Span) {
+  const n = clipFrames(key),
+    part = stepsOf(key)
+      .map(([a, b, v]) => [Math.max(a, f / n), Math.min(b, to / n), v] as const)
+      .filter(([a, b]) => b > a);
+  return (madeSeconds(key) * stepsLength(part)) / speedOf(key);
+}
 /** How long the move plays (s): the time the game gives it, through its timing. */
 export const playedSeconds = (key: string) =>
-  ((state().made[key] ?? state().lengths[baseClip(key)] ?? 0) *
-    stepsLength(stepsOf(key))) /
-  speedOf(key);
+  (madeSeconds(key) * stepsLength(stepsOf(key))) / speedOf(key);

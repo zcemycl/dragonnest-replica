@@ -81,6 +81,16 @@ export interface HitMarkProps {
   remove(i: number): void;
 }
 
+/** The i-frame lane: the move, its frames and the lane's top. */
+export interface IFrameLaneProps extends MoveKeyProps {
+  n: number;
+  top: number;
+}
+/** A row's own buttons: show its frame, and remove it. */
+export interface RowToolsProps {
+  show(): void;
+  remove(): void;
+}
 /** A projectile's time in the air on the timeline. */
 export interface FlightBarProps {
   /** Across the timeline: where it leaves and lands. */

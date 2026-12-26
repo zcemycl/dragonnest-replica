@@ -162,9 +162,8 @@ export const GRAPH = {
   maxSpeed: 4,
 } as const;
 
-/** The hit timeline: its height in the speed graph's units (it shares the graph's width and side padding). */
-/** The hit timeline: its height, where its lanes start, and how tall each is, one per type. */
-export const TIMELINE = { h: 98, top: 14, lane: 21 } as const;
+/** The hit timeline, in the speed graph's units: its height, where its lanes start, and how tall each is: one per type, then i-frames. */
+export const TIMELINE = { h: 119, top: 14, lane: 21 } as const;
 
 export const XRAY_COLORS = {
   /** A body a blow landed on. */

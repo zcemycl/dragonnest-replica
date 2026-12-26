@@ -1,4 +1,9 @@
-import { BODY_NAMES, FOE_MOVE_NAMES, NEW_HURT_SHAPE } from "@/constants";
+import {
+  BLOW_STRENGTHS,
+  BODY_NAMES,
+  FOE_MOVE_NAMES,
+  NEW_HURT_SHAPE,
+} from "@/constants";
 import {
   bodyChanged,
   bodyDef,
@@ -7,9 +12,11 @@ import {
   resetBody,
   setBody,
   setBodyLive,
+  stopsHim,
 } from "@/game";
 import { useDebug } from "@/hooks";
-import type { BodyDef, FoeMove } from "@/types";
+import type { BlowDef, BodyDef, FoeMove } from "@/types";
+import { Choice } from "./Choice";
 import { PanelButton, Section } from "./controls";
 import { SetButton } from "./SetButton";
 import { ShapeRow } from "./ShapeRow";
@@ -22,6 +29,8 @@ export function BodiesTab() {
     dirty = useDebug(() => isBodyDirty(kind)),
     [name] = BODY_NAMES.find(([, k]) => k === kind)!;
   const edit = (next: BodyDef) => setBody(kind, next);
+  const blow = (move: string, d: BlowDef) =>
+    edit({ ...def, attacks: { ...def.attacks, [move]: d } });
   const hurt = (i: number, d: BodyDef["hurt"][number] | null) =>
     edit({
       ...def,
@@ -78,15 +87,20 @@ export function BodiesTab() {
           {Object.entries(def.attacks).map(
             ([move, s]) =>
               s && (
-                <ShapeRow
-                  key={move}
-                  id={move}
-                  label={FOE_MOVE_NAMES[move as FoeMove]}
-                  def={s}
-                  onChange={(d) =>
-                    edit({ ...def, attacks: { ...def.attacks, [move]: d } })
-                  }
-                />
+                <div key={move} className="flex flex-col gap-1">
+                  <ShapeRow
+                    id={move}
+                    label={FOE_MOVE_NAMES[move as FoeMove]}
+                    def={s}
+                    onChange={(d) => blow(move, { ...d, stops: s.stops })}
+                  />
+                  <Choice
+                    label="Strength"
+                    value={stopsHim(kind, move as FoeMove)}
+                    options={BLOW_STRENGTHS}
+                    onChange={(stops) => blow(move, { ...s, stops })}
+                  />
+                </div>
               ),
           )}
         </Section>

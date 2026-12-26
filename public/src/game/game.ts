@@ -60,6 +60,7 @@ import { clipFrames, tempo } from "./debug";
 import { debug } from "./debug-store";
 import { throwOf } from "./effects";
 import { hitsInPlay, madeHits, onWeapon } from "./hits";
+import { iframesInPlay, madeIFrames, within } from "./iframes";
 import { ball, beam, front, lay, middle, pillar, placeOn } from "./shapes";
 import { DebugTools } from "./debug-tools";
 import { MoveClock } from "./move-clock";
@@ -129,6 +130,8 @@ interface Shot {
   hostile?: boolean;
   trail?: number;
   floor?: boolean;
+  /** A hostile one: strong enough to break off his move. */
+  stops?: boolean;
 }
 /** Fill and outline of the reaction words over big foes and bosses. */
 const POP = {
@@ -317,6 +320,8 @@ export class Game {
   private hitsTaken: number[] = [];
   /** The cast in progress (0: none), and what to undo if a parry cuts it short. */
   private castId = 0;
+  /** The plain attack under way, 0 for none: like a cast, a strong blow breaks it off. */
+  private swingId = 0;
   private onInterrupt: (() => void)[] = [];
   private readonly carried = new Carried();
   private wardSign: { pulse(): void; end(): void } | null = null;
@@ -366,7 +371,7 @@ export class Game {
     perform: (key) => this.perform(key),
     settled: () => this.settled(),
     clearMove: () => this.clearMove(),
-    seek: (key, frac) => this.seek(key, frac),
+    seek: (key, frac, afresh) => this.seek(key, frac, afresh),
     showLab: (on) => (on ? this.enterLab() : this.lockPointer()),
     dropFoe: (kind, still) => this.dropDebugFoe(kind, still),
     clearFoes: () => this.clearFoes(),
@@ -412,7 +417,8 @@ export class Game {
     pan: new THREE.Vector3(),
     moved: 0,
     view: 0,
-    panDrag: false,
+    /** What the drag under way does. */
+    drag: "look" as "look" | "turn" | "pan",
   };
   private pace = 1;
   private paceWas = 1;
@@ -580,7 +586,7 @@ export class Game {
       this.orb.pitch = 0.22;
       this.orb.dist = 4.5;
       this.orb.view = 3;
-      this.orb.panDrag = false;
+      this.orb.drag = "look";
       this.paceWas = 1;
       hud.set({
         phase: "play",
@@ -609,7 +615,9 @@ export class Game {
         ? {
             id: ++this.ids,
             text: "Debug mode",
-            sub: "No health lost · drop monsters from the panel",
+            sub: hud.get().touch
+              ? "Drag to turn him · no health lost"
+              : "Drag to turn him · Right-drag to look around him · Shift-drag to pan · V views",
           }
         : { id: ++this.ids, text: a.name, sub: a.sub },
     });
@@ -775,7 +783,7 @@ export class Game {
   }
   /**
    * Timers and tasks remember what they belong to and pass it on to what they start, so a parry can stop the skill in
-   * progress at once (interruptCast) and a re-timed move keeps its parts together. detach() runs code whose work outlives
+   * progress at once (interrupt) and a re-timed move keeps its parts together. detach() runs code whose work outlives
    * the cast.
    */
   private owner = 0;
@@ -1136,9 +1144,10 @@ export class Game {
       LOOK.down,
     );
   }
-  /** Where the camera belongs and which way it looks: behind the hero and over the right shoulder. */
+  /** Where the camera belongs and which way it looks: behind the hero and over the right shoulder (straight behind him with debug mode's windows open). */
   private view() {
     const w = this.wide,
+      side = this.debugTools.lab ? 0 : SHOULDER * (1 - w),
       p = lerp(this.camPitch, Math.max(this.camPitch, 0.22), w),
       d = this.camDist,
       c = Math.cos(p);
@@ -1147,7 +1156,7 @@ export class Game {
         -Math.sin(p),
         Math.cos(this.camYaw) * c,
       ),
-      eye = forward(this.camYaw - Math.PI / 2, d * SHOULDER * (1 - w))
+      eye = forward(this.camYaw - Math.PI / 2, d * side)
         .add(this.camAt)
         .addScaledVector(dir, -d);
     eye.y = Math.max(eye.y, this.world!.height(eye.x, eye.z) + 0.35);
@@ -1221,6 +1230,10 @@ export class Game {
   }
   /** Swings the view sideways. Mid-skill the hero can't turn, so the view stops at the limit; otherwise the hero turns to keep up. */
   private turnView(by: number) {
+    if (this.debugTools.lab) {
+      this.orb.yaw += by;
+      return this.faceView();
+    }
     if (this.rooted) {
       const now = wrapAngle(this.camYaw - this.anchor),
         max = Math.max(LOOK.side, Math.abs(now));
@@ -1499,21 +1512,38 @@ export class Game {
         this.inside(this.heroPos);
       });
   }
+  /** His body is there to be hit: not in an i-frame of the move he is in. */
+  private get exposed() {
+    const hero = this.hero;
+    if (!hero || !this.heroAlive || this.safe > 0) return false;
+    const key = hero.moveKey ?? hero.currentClip,
+      spans = this.debugMode ? iframesInPlay(key) : madeIFrames(key);
+    return !within(spans, hero.currentAt * clipFrames(key));
+  }
+  private reachesHero(shape: Shape) {
+    return this.exposed && touches(shape, "hero", this.heroPos, this.yaw);
+  }
   /** A monster's blow: whether it reaches the hero's body. Shown in X-ray for life seconds. */
   foeBlow(shape: Shape, life = 0.4) {
+    if (this.quiet) return false;
     this.debugTools.xray.flash(shape, XRAY_COLORS.foeBlow, life);
-    return this.heroAlive && touches(shape, "hero", this.heroPos, this.yaw);
+    return this.reachesHero(shape);
   }
 
-  /** Stop the skill in progress at once: its pending steps and running tasks are dropped, he is free to move. */
-  private interruptCast() {
-    const id = this.castId;
+  /** In a skill or a plain attack. */
+  private get acting() {
+    return !!(this.castId || this.swingId);
+  }
+  /** Stop the skill or attack in progress at once: its pending steps and running tasks are dropped, he is free to move. */
+  private interrupt() {
+    const id = this.castId || this.swingId;
     if (!id || this.cut > 0) return; // the awakening's cut-in plays out
     this.timers = this.timers.filter((t) => t.owner !== id);
     this.tasks = this.tasks.filter((t) => t.owner !== id);
     for (const f of this.onInterrupt) f();
     this.onInterrupt = [];
-    this.castId = 0;
+    this.castId = this.swingId = 0;
+    this.hero?.stop(); // a skill's clip gives way to nothing else
     this.rooted = false;
     this.busy = 0;
     this.attackLock = 0;
@@ -1634,7 +1664,8 @@ export class Game {
     return { x: x * d, z: z * d };
   }
 
-  hurtHero(dmg: number, from: THREE.Vector3, push: number) {
+  /** A blow that reached him. stops: strong enough to break off the move he is in; any other only hurts, until too many land. */
+  hurtHero(dmg: number, from: THREE.Vector3, push: number, stops: boolean) {
     if (!this.heroAlive || this.ended) return;
     // shield guard: every hit, from anywhere, lands on the raised shield; no damage, no stagger, he only slides back a little
     if (this.guardT > 0) {
@@ -1656,11 +1687,8 @@ export class Game {
       });
       return;
     }
-    // a skill in progress can't be disturbed: its own safety takes every hit, so it plays to the end and no parry is spent
-    if (this.safe > 0 && this.castId) return;
-    // a ward parries every other hit that lands, even in the moment after a skill
+    // a ward parries every other hit that lands
     if (this.parries > 0 && this.parryCd > 0) return;
-    if (this.parries <= 0 && this.safe > 0) return;
     if (this.parries > 0) {
       this.parryCd = 0.35; // the ward takes it: a clang off the shield sign, no damage, no stagger
       this.parries--;
@@ -1678,15 +1706,18 @@ export class Game {
         this.wardSign?.end();
         this.wardSign = null;
       }
-      if (this.hero!.hasClip("Parry")) this.hero!.skill("Parry", 0.43); // the shield comes up to take it
+      if (!this.acting && this.hero!.hasClip("Parry"))
+        this.hero!.skill("Parry", 0.43); // the shield comes up to take it
       return;
     }
     const d = Math.round(dmg * rand(0.9, 1.1));
     if (!this.debugMode) this.hp -= d;
-    this.safe = 0.75;
+    const goesOn = this.acting && !stops;
     this.combo = 0;
     sfx.hurt();
-    this.shake(0.45);
+    this.shake(goesOn ? 0.2 : 0.45);
+    for (const s of hurtOf("hero", this.heroPos, this.yaw))
+      this.debugTools.xray.flash(s, XRAY_COLORS.struck, 0.25);
     this.post.kick(0.1, 0.22, 0xff1020);
     this.hero!.glow.uFlash.value = 0.8;
     this.pops.push({
@@ -1705,10 +1736,9 @@ export class Game {
       this.hitsTaken.length >= STAGGER_HITS &&
       this.hero!.hasClip("Stagger")
     ) {
-      // one hit too many: knocked off balance, whatever he was doing stops, and he can't act until he finds his feet;
-      // a moment's safety afterwards so he isn't held in it
+      // one hit too many: knocked off balance, whatever he was doing stops, and he can't act until he finds his feet
       this.hitsTaken = [];
-      this.interruptCast();
+      this.interrupt();
       this.hero!.skill("Stagger", STAGGER_TIME);
       this.knock
         .copy(this.heroPos)
@@ -1718,7 +1748,6 @@ export class Game {
         .multiplyScalar(push * 1.6);
       this.busy = Math.max(this.busy, STAGGER_TIME);
       this.attackLock = STAGGER_TIME;
-      this.safe = STAGGER_TIME + 0.3;
       this.shake(0.6);
       this.pops.push({
         p: this.chest().setY(this.heroPos.y + 2.3),
@@ -1729,13 +1758,26 @@ export class Game {
         dx: 0,
         color: "amber",
       });
-    } else {
+    } else if (!goesOn) {
+      if (this.acting) {
+        this.interrupt();
+        this.pops.push({
+          p: this.chest().setY(this.heroPos.y + 2.3),
+          t: 0,
+          text: "Interrupted",
+          crit: false,
+          hostile: true,
+          dx: 0,
+          color: "amber",
+        });
+      }
       this.knock
         .copy(this.heroPos)
         .sub(from)
         .setY(0)
         .normalize()
         .multiplyScalar(push);
+      this.hero!.stop();
       this.hero!.play("hurt", 0.45);
       this.busy = Math.max(this.busy, 0.3);
       this.attackLock = 0.3;
@@ -1860,6 +1902,7 @@ export class Game {
         spin: 6,
         floor: true,
         trail: 1,
+        stops: true,
       }),
     );
   }
@@ -1950,7 +1993,8 @@ export class Game {
       len = mace ? M.len : dur + 0.16,
       key = this.hero!.clipOf(act);
     this.hero!.play(act, len);
-    this.as({ owner: 0, clock: this.startClock(key, len) }, () => {
+    this.swingId = ++this.ids;
+    this.as({ owner: this.swingId, clock: this.startClock(key, len) }, () => {
       this.landing = null;
       this.scheduleHits(key || `Combo${i + 1}`, len, !last);
       this.swingAttack(i, r, mace ? M : null);
@@ -2008,6 +2052,7 @@ export class Game {
     const out: Drawn[] = [],
       body = (kind: Foe["kind"] | "hero", pos: THREE.Vector3, yaw: number) => {
         out.push({ shape: solidOf(kind, pos, yaw), color: XRAY_COLORS.solid });
+        if (kind === "hero" && !this.exposed) return; // an i-frame
         for (const shape of hurtOf(kind, pos, yaw))
           out.push({
             shape,
@@ -2142,7 +2187,7 @@ export class Game {
     });
     this.wardSign?.end();
     this.wardSign = null;
-    this.parries = this.castId = 0;
+    this.parries = this.castId = this.swingId = 0;
     this.endGuard();
     this.rooted = this.airCast = this.queued = false;
     this.busy = this.safe = this.attackLock = this.chainT = 0;
@@ -2152,15 +2197,15 @@ export class Game {
     this.fx.clear();
     this.debugTools.xray.clear();
   }
-  /** Debug mode: brings the move to a point of its clip (0-1), replaying it from its start when it is already past. */
-  private seek(key: string, frac: number) {
+  /** Debug mode: brings the move to a point of its clip (0-1), replaying it from its start when it is already past, or afresh. */
+  private seek(key: string, frac: number, afresh = false) {
     const hero = this.hero!,
       muted = sfx.muted,
       to = Math.min(frac, 0.999), // at 1 the clip has ended
       on = () => (hero.moveKey ?? hero.currentClip) === key;
     this.quiet = sfx.muted = true;
     try {
-      if (!on() || hero.currentAt > to + 1e-4) {
+      if (afresh || !on() || hero.currentAt > to + 1e-4) {
         this.perform(key);
         this.simulate(1e-4);
       }
@@ -2214,17 +2259,20 @@ export class Game {
     )
       return;
     this.dodgeCd = 0.75;
-    this.safe = Math.max(this.safe, 0.42);
+    this.swingId = 0;
     this.busy = 0.3;
     this.attackLock = 0;
     const held = this.held();
+    this.followView();
     if (held !== null) this.yaw = this.camYaw;
+    this.hero!.stop(); // out of a parry or a jump too
     this.hero!.play(
       this.hero!.hasClip("Dodge") ? "dodge" : "roll",
       0.36,
       false,
       held ?? 0,
     ); // a fencing step when the model has one sfx.dodge(); this.fx.puff(this.heroPos, 4, 1);
+    if (!this.hero!.moveKey) this.safe = Math.max(this.safe, 0.42); // no clip to set i-frames on
     const yaw = this.yaw + (held ?? 0);
     const clock = this.startClock(this.hero!.moveKey ?? "", 0.36);
     /* about 2 m: one fencing step */ this.as({ owner: 0, clock }, () =>
@@ -2269,8 +2317,9 @@ export class Game {
   /** A drag on the right of the screen, in CSS pixels: turns and tilts the view like the mouse (the turn speed setting applies). */
   touchLook(dx: number, dy: number, now: number) {
     if (!this.playing) return;
-    if (this.practice) {
+    if (this.orbiting) {
       this.orbitBy(dx, dy);
+      if (!this.practice) this.faceView();
       return;
     }
     this.turnView(-dx * hud.get().mouse * TOUCH_STEP);
@@ -2345,7 +2394,9 @@ export class Game {
       lock = Math.max(...skill.steps.map((s) => (s.at ?? 0) + LOCK[s.kind](s)));
     this.busy = lead + lock;
     this.rooted = true;
-    this.safe = Math.max(this.safe, lead + lock + 0.25);
+    if (ult || !skillMove(skill))
+      this.safe = Math.max(this.safe, lead + lock + 0.25); // no clip to set i-frames on
+    this.swingId = 0;
     this.attackLock = this.busy;
     const channel = skill.steps.find((s) => s.kind === "channel");
     const key = skill.anim && !ult ? skillKey(skill.anim, skill.name) : "",
@@ -3486,6 +3537,7 @@ export class Game {
       }
     }
     this.busy -= move;
+    if (this.busy <= 0) this.swingId = 0;
     this.safe -= move;
     this.parryCd -= dt;
     if (this.guardT > 0) {
@@ -3531,6 +3583,7 @@ export class Game {
       this.sheathed = hero.sheathed = false;
     let speed = 0;
     if (held !== null) {
+      this.followView();
       this.strayed = true;
       const z = Math.cos(held);
       speed =
@@ -3651,9 +3704,7 @@ export class Game {
         });
       let end = s.life <= 0 || (s.pos.y < 0.1 && (s.floor || s.vel.y < 0));
       if (!end && s.hostile)
-        end =
-          this.heroAlive &&
-          touches(ball(s.pos, SHOT_RADIUS.foe), "hero", this.heroPos, this.yaw);
+        end = this.reachesHero(ball(s.pos, SHOT_RADIUS.foe));
       else if (!end && s.vel.y > -20) {
         const shot = ball(s.pos, SHOT_RADIUS.hero);
         end = this.foes.some((f) => f.alive && this.reaches(shot, f));
@@ -3669,7 +3720,7 @@ export class Game {
         this.shake(0.12);
       } else this.fx.flash(p, s.tint, 1.2);
       if (s.hostile) {
-        if (this.foeBlow(ball(p, r))) this.hurtHero(s.dmg, p, 7);
+        if (this.foeBlow(ball(p, r))) this.hurtHero(s.dmg, p, 7, !!s.stops);
       } else
         this.area(p, r, s.dmg, { launch: s.launch, push: 3, tint: s.tint });
       return false;
@@ -3903,6 +3954,16 @@ export class Game {
     o.dist = this.camDist;
     o.view = 2;
   }
+  /** Debug mode's windows open: ahead is into the picture, however the view was turned. */
+  private followView() {
+    if (this.debugTools.lab) this.camYaw = wrapAngle(this.orb.yaw + Math.PI);
+  }
+  /** And he turns to it at once, even in a move. */
+  private faceView() {
+    this.followView();
+    this.yaw = this.anchor = this.camYaw;
+    this.debugTools.turned();
+  }
   private orbitBy(dx: number, dy: number) {
     const o = this.orb;
     o.moved += Math.abs(dx) + Math.abs(dy);
@@ -4058,7 +4119,13 @@ export class Game {
       if (!playing()) return;
       if (this.orbiting) {
         this.drag = true;
-        this.orb.panDrag = e.button === 2 || e.shiftKey;
+        const right = e.button === 2;
+        this.orb.drag =
+          e.shiftKey || (right && this.practice)
+            ? "pan"
+            : right || this.practice
+              ? "look"
+              : "turn";
         this.orb.moved = 0;
         return;
       } // attacks on release, if it wasn't a drag
@@ -4076,7 +4143,7 @@ export class Game {
         if (
           this.drag &&
           e.button === 0 &&
-          !this.orb.panDrag &&
+          this.orb.drag !== "pan" &&
           this.orb.moved < 5 &&
           playing() &&
           !this.frozen
@@ -4085,7 +4152,6 @@ export class Game {
           this.queued = true;
         }
         this.drag = false;
-        this.orb.panDrag = false;
         return;
       }
       if (e.button === 0) this.mouse = false;
@@ -4101,8 +4167,9 @@ export class Game {
       const dx = clamp(e.movementX, -160, 160),
         dy = clamp(e.movementY, -160, 160);
       if (this.orbiting) {
-        if (this.orb.panDrag) this.panBy(dx, dy);
+        if (this.orb.drag === "pan") this.panBy(dx, dy);
         else this.orbitBy(dx, dy);
+        if (this.orb.drag === "turn" && dx) this.faceView();
         return;
       }
       this.turnView(-dx * hud.get().mouse * MOUSE_STEP);

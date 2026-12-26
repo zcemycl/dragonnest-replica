@@ -61,16 +61,16 @@ export const BODIES: Record<BodyKind, BodyDef> = {
     solid: capsule(0.72, 2.2, 1.1),
     hurt: [box(1.6, 1.8, 1.2, 0.9), sphere(0.5, 2.1, 0.15)],
     attacks: {
-      slam: capsule(2.8, 6.8, 0.6, 2),
-      charge: box(2.6, 2, 2.6, 1, 0.8),
+      slam: { ...capsule(2.8, 6.8, 0.6, 2), stops: true },
+      charge: { ...box(2.6, 2, 2.6, 1, 0.8), stops: true },
     },
   },
   boss: {
     solid: capsule(1.2, 4, 2),
     hurt: [box(3, 3.4, 2.2, 1.7), sphere(0.9, 3.9, 0.3)],
     attacks: {
-      slam: capsule(4.8, 10.8, 0.6, 3.4),
-      charge: box(3.6, 3, 3.4, 1.5, 1),
+      slam: { ...capsule(4.8, 10.8, 0.6, 3.4), stops: true },
+      charge: { ...box(3.6, 3, 3.4, 1.5, 1), stops: true },
     },
   },
 };
@@ -87,6 +87,11 @@ export const FOE_MOVE_NAMES: Record<FoeMove, string> = {
   slam: "Slam",
   charge: "Charge",
 };
+/** What a monster's blow does to the move it lands on (BlowDef.stops). */
+export const BLOW_STRENGTHS: readonly (readonly [string, boolean])[] = [
+  ["Only hurts", false],
+  ["Stops your move", true],
+];
 
 /** A ground blow reaches this far below and above where it lands (m). */
 export const AREA_SPAN = { below: 1, above: 3 };

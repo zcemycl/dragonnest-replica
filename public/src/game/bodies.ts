@@ -33,6 +33,12 @@ export function blowOf(
   return d ? place(d, pos, yaw) : null;
 }
 
+/** Whether a monster's blow breaks off the move it lands on; a body saved before blows said so goes by how it was made. */
+export const stopsHim = (kind: BodyKind, move: FoeMove) =>
+  bodyDef(kind).attacks?.[move]?.stops ??
+  BODIES[kind].attacks?.[move]?.stops ??
+  false;
+
 export function setBody(kind: BodyKind, def: BodyDef) {
   debug.set({ bodies: { ...debug.get().bodies, [kind]: def } });
 }

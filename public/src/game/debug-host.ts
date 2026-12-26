@@ -20,8 +20,8 @@ export interface DebugHost {
   /** Ready for another go. */
   settled(): boolean;
   clearMove(): void;
-  /** Bring the move to a point of its clip (0-1). */
-  seek(key: string, frac: number): void;
+  /** Bring the move to a point of its clip (0-1); afresh: from its start, even when it is there. */
+  seek(key: string, frac: number, afresh?: boolean): void;
   /** The windows opened (the mouse is theirs) or closed (it aims again). */
   showLab(on: boolean): void;
   dropFoe(kind: FoeKind, still: boolean): void;

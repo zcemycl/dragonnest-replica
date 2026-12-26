@@ -6,6 +6,7 @@ import { Choice } from "./Choice";
 import { HitDoes } from "./HitDoes";
 import { HitWhen } from "./HitWhen";
 import { HitWhere } from "./HitWhere";
+import { RowTools } from "./RowTools";
 
 const ON: Record<Hit["on"], string> = {
   right: "mace",
@@ -64,22 +65,7 @@ export function HitRow({ moveKey, index, hit }: HitRowProps) {
           {hit.carry !== undefined && "carry, "}
           {HIT_EFFECTS[hit.effect].name.toLowerCase()} · {source(hit)}
         </button>
-        <button
-          type="button"
-          className="text-bone/60 hover:text-gold"
-          title="Show this frame"
-          onClick={() => game.debugTools.scrub(f / n)}
-        >
-          ◎
-        </button>
-        <button
-          type="button"
-          className="text-bone/60 hover:text-red-400"
-          title="Remove"
-          onClick={remove}
-        >
-          ✕
-        </button>
+        <RowTools show={() => game.debugTools.scrub(f / n)} remove={remove} />
       </div>
       {open && (
         <div className="flex flex-col gap-1.5 px-2 pb-2">

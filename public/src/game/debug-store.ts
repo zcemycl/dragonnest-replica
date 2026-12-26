@@ -7,6 +7,7 @@ const PERSISTED = [
   "warp",
   "rides",
   "hits",
+  "iframes",
   "live",
   "bodies",
   "windows",

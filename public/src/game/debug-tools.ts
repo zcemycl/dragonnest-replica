@@ -19,6 +19,8 @@ export class DebugTools {
   private held = false;
   /** Where in the clip to bring the held move next frame (0-1). */
   private target: number | null = null;
+  /** He was turned while held: the move is done again his new way. */
+  private afresh = false;
   private gap = 0;
 
   constructor(private readonly host: DebugHost) {}
@@ -83,6 +85,12 @@ export class DebugTools {
     this.target = frac;
     this.hold(true);
   }
+  /** He faces another way: a held move is laid that way too. */
+  turned() {
+    if (!this.held || !this.only) return;
+    this.target ??= debug.get().at;
+    this.afresh = true;
+  }
   togglePause() {
     this.hold(!this.held);
   }
@@ -91,7 +99,10 @@ export class DebugTools {
   }
   private hold(on: boolean) {
     this.held = on;
-    if (!on) this.target = null;
+    if (!on) {
+      this.target = null;
+      this.afresh = false;
+    }
     this.gap = LOOP_GAP;
     debug.set({ paused: on });
   }
@@ -173,8 +184,9 @@ export class DebugTools {
   /** Before the scene moves on: does a pending scrub; true while the scene is held. */
   waiting() {
     if (this.target !== null && this.only) {
-      this.host.seek(this.only, this.target);
+      this.host.seek(this.only, this.target, this.afresh);
       this.target = null;
+      this.afresh = false;
     }
     return this.held;
   }

@@ -4,7 +4,7 @@ import type { Throw, ZoneEffect } from "@/types";
 import type { FoeKind } from "./models";
 import type { RigSpec } from "./models";
 import type { Game } from "./game";
-import { blowOf } from "./bodies";
+import { blowOf, stopsHim } from "./bodies";
 import { Rig } from "./rig";
 import { sfx } from "./audio";
 import { ARENA_RADIUS } from "./world";
@@ -467,7 +467,12 @@ export class Foe {
         const blow = blowOf(this.kind, "charge", this.pos, this.yaw);
         if (!this.swung && blow && g.foeBlow(blow, 0.06)) {
           this.swung = true;
-          g.hurtHero(S.dmg * this.power, this.pos, 13);
+          g.hurtHero(
+            S.dmg * this.power,
+            this.pos,
+            13,
+            stopsHim(this.kind, "charge"),
+          );
         }
         if (this.t > 0.8) {
           g.shake(0.4);
@@ -672,7 +677,8 @@ export class Foe {
       g.fx.debris(p, boss ? 14 : 7, boss ? 11 : 8);
       g.shake(boss ? 0.7 : 0.35);
       sfx.boom(boss ? 1.5 : 0.7);
-      if (blow && g.foeBlow(blow)) g.hurtHero(dmg, this.pos, boss ? 12 : 8);
+      if (blow && g.foeBlow(blow))
+        g.hurtHero(dmg, this.pos, boss ? 12 : 8, stopsHim(this.kind, "slam"));
       return;
     }
     g.fx.slash(this.pos, this.yaw, [0xfff0e0, 0xd8a070, 0x603020], {
@@ -682,7 +688,8 @@ export class Foe {
       y: 0.8,
     });
     const blow = blowOf(this.kind, "slash", this.pos, this.yaw);
-    if (blow && g.foeBlow(blow)) g.hurtHero(dmg, this.pos, 5);
+    if (blow && g.foeBlow(blow))
+      g.hurtHero(dmg, this.pos, 5, stopsHim(this.kind, "slash"));
   }
 
   private sync() {

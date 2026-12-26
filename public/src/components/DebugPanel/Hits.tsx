@@ -1,14 +1,16 @@
-import { HIT_ANCHORS, HIT_TYPES, HIT_TYPE_LIST } from "@/constants";
+import { HIT_ANCHORS, HIT_TYPES, HIT_TYPE_LIST, IFRAME } from "@/constants";
 import {
   areHitsDirty,
   debug,
   hitsChanged,
   hitsOf,
+  iframesOf,
   newHit,
   resetHits,
   rideOf,
   setHits,
   setHitsLive,
+  setIFrames,
   setRide,
 } from "@/game";
 import { useDebug, usePlayhead } from "@/hooks";
@@ -17,19 +19,20 @@ import { Choice } from "./Choice";
 import { PanelButton, Section } from "./controls";
 import { HitRow } from "./HitRow";
 import { HitTimeline } from "./HitTimeline";
+import { IFrameRows } from "./IFrameRows";
 import { SetButton } from "./SetButton";
 import { Transport } from "./Transport";
 
 const RIDES = HIT_ANCHORS.filter(([, on]) => on !== "spot");
 
-/** The move's hits on its frame timeline, each a shape on what deals it: all the damage it does. Set hands them to the fight. */
+/** The move's hits on its frame timeline, each a shape on what deals it: all the damage it does; and when nothing can hit him. Set hands them to the fight. */
 export function Hits({ moveKey }: MoveKeyProps) {
   const hits = useDebug(() => hitsOf(moveKey)),
     ride = useDebug(() => rideOf(moveKey)),
     changed = useDebug(() => hitsChanged(moveKey)),
     dirty = useDebug(() => areHitsDirty(moveKey)),
     name = useDebug((s) => s.pick?.[0] ?? moveKey),
-    { frame } = usePlayhead(moveKey);
+    { n, frame } = usePlayhead(moveKey);
   const add = (type: HitType) => {
     const at = hits.findIndex((h) => h.f > frame),
       i = at < 0 ? hits.length : at;
@@ -40,9 +43,15 @@ export function Hits({ moveKey }: MoveKeyProps) {
     ]);
     debug.set({ focus: `hit:${i}` });
   };
+  const addIFrames = () => {
+    const spans = iframesOf(moveKey),
+      f = Math.min(frame, n - 1);
+    setIFrames(moveKey, [...spans, { f, to: Math.min(n, f + IFRAME.frames) }]);
+    debug.set({ focus: `iframe:${spans.length}` });
+  };
   return (
     <Section
-      label="Hits"
+      label="Hits and i-frames"
       action={
         <PanelButton disabled={!changed} onClick={() => resetHits(moveKey)}>
           ↺ As made
@@ -70,15 +79,23 @@ export function Hits({ moveKey }: MoveKeyProps) {
             + {HIT_TYPES[t].name}
           </PanelButton>
         ))}
+        <PanelButton
+          style={{ color: IFRAME.css }}
+          title={IFRAME.hint}
+          onClick={addIFrames}
+        >
+          + {IFRAME.name}
+        </PanelButton>
       </div>
       <div className="text-[10px] text-bone/45">
         {hits.length
-          ? "Click a lane to add a hit there · drag a mark · double-click removes."
+          ? "Click a lane to add there · drag a mark · double-click removes."
           : "This move does no damage yet. Click a lane to add a hit."}
       </div>
       {hits.map((hit, i) => (
         <HitRow key={i} moveKey={moveKey} index={i} hit={hit} />
       ))}
+      <IFrameRows moveKey={moveKey} />
       <SetButton
         name={name}
         dirty={dirty}

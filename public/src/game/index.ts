@@ -1,7 +1,8 @@
 export { ARENAS } from "./arenas";
 export { sfx } from "./audio";
 export { CLASSES, classById, costumeOf } from "./classes";
-export { bodyChanged, bodyDef, resetBody, setBody } from "./bodies";
+export { bodyChanged, bodyDef, resetBody, setBody, stopsHim } from "./bodies";
+export { iframesOf, setIFrames } from "./iframes";
 export { outlineBox, smoothOutline, stretch } from "./outline";
 export {
   asKind,
@@ -26,6 +27,7 @@ export {
   isTimingDirty,
   playedSeconds,
   resetDebug,
+  secondsOf,
   setBodyLive,
   setDraftCurve,
   setDraftSpeed,

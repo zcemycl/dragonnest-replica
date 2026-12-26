@@ -5,7 +5,7 @@ import { useDebug } from "@/hooks";
 const LEGEND: [string, string][] = [
   ["text-pink-400", "■ monster blow"],
   ["text-red-400", "■ struck"],
-  ["text-green-400", "□ you"],
+  ["text-green-400", "□ you (none: i-frame)"],
   ["text-orange-400", "□ monsters"],
   ["text-indigo-300", "□ solid"],
 ];

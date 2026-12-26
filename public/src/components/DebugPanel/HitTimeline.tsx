@@ -4,6 +4,7 @@ import { useDebug, useHitTimeline, usePlayhead } from "@/hooks";
 import type { MoveKeyProps } from "@/types";
 import { PhaseStrip } from "./GraphBackdrop";
 import { HitMark } from "./HitMark";
+import { IFrameLane } from "./IFrameLane";
 
 const BONE = (a: number) => `rgb(239 230 212 / ${a})`;
 const { w, pad } = GRAPH,
@@ -11,7 +12,7 @@ const { w, pad } = GRAPH,
   floor = h - pad.b,
   middle = (i: number) => top + lane * (i + 0.5);
 
-/** The move's frames, like the Rhythm graph's, with a lane for each type of hit: a move can mix them. */
+/** The move's frames, like the Rhythm graph's, with a lane for each type of hit (a move can mix them) and one for its i-frames. */
 export function HitTimeline({ moveKey }: MoveKeyProps) {
   const { n, here, frame } = usePlayhead(moveKey),
     hits = useDebug(() => hitsOf(moveKey)),
@@ -47,9 +48,15 @@ export function HitTimeline({ moveKey }: MoveKeyProps) {
           </text>
         </g>
       ))}
+      <IFrameLane
+        moveKey={moveKey}
+        n={n}
+        top={top + lane * HIT_TYPE_LIST.length}
+      />
       {Array.from({ length: n + 1 }, (_, f) => (
         <g key={f}>
           <line
+            className="pointer-events-none"
             x1={t.x(f)}
             x2={t.x(f)}
             y1={floor - (f % 5 ? 4 : 8)}
@@ -93,6 +100,7 @@ export function HitTimeline({ moveKey }: MoveKeyProps) {
       ))}
       {here && (
         <line
+          className="pointer-events-none"
           x1={t.x(frame)}
           x2={t.x(frame)}
           y1={0}

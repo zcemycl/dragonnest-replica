@@ -1,6 +1,7 @@
 export {
   ANCHOR_HINTS,
   AREA_SPAN,
+  BLOW_STRENGTHS,
   BODIES,
   BODY_NAMES,
   FOE_MOVE_NAMES,
@@ -66,6 +67,7 @@ export {
   SKY,
   SPOT_MARK,
 } from "./hit-types";
+export { IFRAME, MADE_IFRAMES } from "./iframes";
 export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
 export {
