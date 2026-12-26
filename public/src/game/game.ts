@@ -32,16 +32,11 @@ import { Post } from "./post";
 import { Stage } from "./stage";
 import { ARENA_RADIUS, World } from "./world";
 import { hud, setMouse } from "./store";
-import {
-  baseClip,
-  clipFrames,
-  debug,
-  frameTime,
-  rhythmTime,
-  warpInv,
-  type Hit,
-} from "./debug";
-import { XRAY, Xray } from "./xray";
+import { HEAVY_HIT_DMG, XRAY_COLORS } from "@/constants";
+import type { Hit, RunMode } from "@/types";
+import { frameTime, liveClock, liveHits } from "./debug";
+import { DebugTools } from "./debug-tools";
+import { skillKey } from "./rhythm";
 import { sfx } from "./audio";
 import {
   TAU,
@@ -173,9 +168,11 @@ const HERO_BODY = 0.32;
 const GUARD_PACE = 2.4;
 /** The renderer's exposure as tuned; the debug panel's brightness scales it. */
 const EXPOSURE = 1.12;
-/** Tab: putting the mace on the hip and taking it back (seconds; skin clips IdleSheathe and IdleDraw). */
+/** Tab: putting the mace on the hip and taking it back (s; clips IdleSheathe and IdleDraw). */
 const SHEATHE_TIME = 1,
   DRAW_TIME = 0.8;
+/** Debug mode: the game's own damage stays off this long after a move with set hits. */
+const MUTE_TAIL = 0.15;
 /** Too many hits: this many landing within STAGGER_WINDOW seconds knock him off balance into the Stagger clip. */
 const STAGGER_HITS = 3,
   STAGGER_WINDOW = 2.5,
@@ -233,9 +230,6 @@ export class Game {
   private guardT = 0;
   /** The mace is on the hip (Tab, standing idle): he runs facing the way he goes; any move of the fight takes it back. */
   private sheathed = false;
-  /** Debug mode (see begin), and the clip the debug timeline is playing on the hero. */
-  private debugMode = false;
-  private debugClip: string | null = null;
   /** When the hits that have landed on him recently struck (game time), for the stagger. */
   private hitsTaken: number[] = [];
   /** The cast in progress (0: none), and what to undo if a parry cuts it short. */
@@ -261,14 +255,21 @@ export class Game {
   private dim = 0;
   private dimT = 0;
   private ids = 0;
-  /** Debug mode: hit areas and bodies drawn over the scene. */
-  private xray = new Xray();
-  /** Debug mode: a move with the panel's hits is playing; the game's own damage is held off until this runs out. */
+  /** Debug mode: while > 0 a move with set hits plays and the game's own damage is off; setHitsLanding: those hits are landing. */
   private muteT = 0;
-  /** The panel's hits are landing (they go through while the game's own are held off). */
-  private mine = false;
-  /** Debug timeline: how far the previewed move had got last frame, to land its draft hits as it passes them. */
-  private previewAt = -1;
+  private setHitsLanding = false;
+  readonly debugTools = new DebugTools({
+    hero: () => this.hero ?? null,
+    foes: () => this.foes,
+    bodies: () => this.xrayBodies(),
+    landHit: (h) => this.landHit(h),
+    dropFoe: (kind, still) => this.dropDebugFoe(kind, still),
+    clearFoes: () => this.clearFoes(),
+    notice: (text, sub) => hud.set({ notice: { id: ++this.ids, text, sub } }),
+  });
+  private get debugMode() {
+    return this.debugTools.on;
+  }
   private runId = 0;
   /** Foe groups held back while their models load, and a count that cancels them when a run is cleared. */
   private waiting = 0;
@@ -347,20 +348,13 @@ export class Game {
     this.stage.setHero(d, modelOf(d, hud.get().costume));
   }
 
-  /** practice: the skill preview, with no foes, no cooldowns and an orbit camera. debugMode: the fight with the foes,
-   *  but nobody's health changes and nothing cools down; the debug panel tunes the hero's animation. */
-  begin(
-    id: ClassId,
-    arena: number,
-    level: number,
-    practice = false,
-    debugMode = false,
-  ) {
+  begin(id: ClassId, arena: number, level: number, mode: RunMode = "fight") {
+    const practice = mode === "practice";
     sfx.unlock();
     this.def = classById(id);
     this.clearRun();
     this.practice = practice;
-    this.debugMode = debugMode && !practice;
+    this.debugTools.on = mode === "debug";
     this.pace = 1;
     hud.set({
       phase: "splash",
@@ -411,18 +405,13 @@ export class Game {
       });
     this.hero = new Rig(spec);
     this.sheathed = false;
-    this.hero.debug = this.debugMode;
-    this.debugClip = null;
-    debug.set({
-      clips: this.hero.clipNames.sort(),
-      lengths: this.hero.clipLengths,
-      current: "",
-      at: 0,
-      open: this.debugMode,
-      paused: false,
-    });
-    this.world.scene.add(this.hero.root, this.fx.root, this.xray.root);
     this.muteT = 0;
+    this.debugTools.attach(this.hero);
+    this.world.scene.add(
+      this.hero.root,
+      this.fx.root,
+      this.debugTools.xray.root,
+    );
     this.fx.earth.set(def.ground[2]).lerp(new THREE.Color(def.rock[1]), 0.45);
     // Only the small foes hold up the start (the first waves are all goblins); the pig and the ox load once the fight is on (enter).
     // The skill preview has no foes, so it waits for none.
@@ -517,17 +506,15 @@ export class Game {
           }
         : { id: ++this.ids, text: a.name, sub: a.sub },
     });
-    if (!this.debugMode) this.lockPointer(); // debug mode opens on the panel: a cursor first, a click on the arena locks
+    if (!this.debugMode) this.lockPointer(); // debug mode opens on the panel
     void this.loadFoes(["brute", "boss"]); // the big ones, in the background while the goblins are fought; ready long before wave 3
   }
 
   toSelect() {
     this.clearRun();
     this.practice = false;
-    this.debugMode = false;
-    this.debugClip = null;
+    this.debugTools.end();
     hud.set({ practice: false, debug: false });
-    debug.set({ open: false, paused: false });
     this.stage.splash = false;
     document.exitPointerLock?.();
     hud.set({
@@ -695,22 +682,37 @@ export class Game {
     return this.as(0, fn);
   }
   private after(t: number, fn: () => void) {
-    if (this.tmap) t = this.tmap(t);
-    if (t <= 0) {
-      const m = this.tmap; // what runs now schedules on its own clock
-      this.tmap = null;
-      try {
-        fn();
-      } finally {
-        this.tmap = m;
-      }
-    } else this.timers.push({ t, fn, owner: this.owner });
+    const clock = this.clock;
+    if (clock) t = clock(t);
+    if (t > 0) {
+      this.timers.push({ t, fn, owner: this.owner });
+      return;
+    }
+    this.clock = null; // what runs now schedules from now
+    try {
+      fn();
+    } finally {
+      this.clock = clock;
+    }
+  }
+  /** Debug mode: while a move schedules its events, maps their times through its set timing. */
+  private clock: ((t: number) => number) | null = null;
+  /** Run a move whose clock lasts only while it schedules. */
+  private timed(move: () => void) {
+    try {
+      move();
+    } finally {
+      this.clock = null;
+    }
+  }
+  private debugClock(key: string, len: number) {
+    return this.debugMode ? liveClock(key, len) : null;
   }
   /** One of the panel's hits, from where the hero stands and faces now. */
   private landHit(h: Hit) {
     if (!this.heroAlive || !this.world) return;
     const p = forward(this.yaw, h.ahead).add(this.heroPos);
-    this.mine = true;
+    this.setHitsLanding = true;
     try {
       this.area(p, h.r, h.dmg, {
         launch: h.launch,
@@ -718,36 +720,24 @@ export class Game {
         tint: this.def.tint,
         cone:
           h.arc >= 360 ? undefined : [this.yaw, ((h.arc / 2) * Math.PI) / 180],
-        heavy: h.dmg >= 120,
+        heavy: h.dmg >= HEAVY_HIT_DMG,
         from: this.heroPos.clone(),
       });
     } finally {
-      this.mine = false;
+      this.setHitsLanding = false;
     }
   }
-  /**
-   * Debug mode: a move with set hits lands those, each when the re-timed clip reaches its frame, and holds off its own
-   * damage while it plays. key: the move's rhythm; len: seconds the game plays its clip over; busy: how long it holds him.
-   */
-  private setHits(key: string, len: number, busy: number) {
-    const hits = this.debugMode ? debug.get().live.hits[key] : undefined;
-    if (!hits?.length) return;
-    this.muteT = Math.max(this.muteT, busy + 0.15);
+  /** Debug mode: a move with set hits lands them on their frames in place of its own damage. len: its clip's seconds. */
+  private scheduleSetHits(key: string, len: number) {
+    const hits = this.debugMode ? liveHits(key) : undefined;
+    if (!hits) return;
+    this.muteT = Math.max(this.muteT, this.busy + MUTE_TAIL);
     for (const h of hits)
       this.timers.push({
         t: frameTime(key, len, h.f),
         fn: () => this.landHit(h),
         owner: this.owner,
       });
-  }
-  /** Debug mode, while an attack or skill schedules its events: their times follow the clip's set rhythm. */
-  private tmap: ((t: number) => number) | null = null;
-  /** Debug mode: game time through a clip's set rhythm (null when it has none), the clip played over len seconds. */
-  private rhythmOf(clip: string, len: number) {
-    const live = debug.get().live;
-    if (!this.debugMode || !clip || (!live.speed[clip] && !live.warp[clip]))
-      return null;
-    return (t: number) => rhythmTime(clip, len, t);
   }
   private run(dur: number, fn: Task["fn"], end?: () => void) {
     this.tasks.push({ t: 0, dur, fn, end, owner: this.owner });
@@ -909,11 +899,15 @@ export class Game {
     tint: Tint,
     power = this.powerOf(launch, push),
   ): Reaction {
-    if (this.muteT > 0 && !this.mine) {
-      this.xray.area(f.pos, f.radius, XRAY.muted, undefined, 0.3);
-      return "armor"; // the panel's hits stand in for this move's own
-    }
-    this.xray.area(f.pos, f.radius, XRAY.struck, undefined, 0.3);
+    const muted = this.muteT > 0 && !this.setHitsLanding;
+    this.debugTools.xray.area(
+      f.pos,
+      f.radius,
+      muted ? XRAY_COLORS.muted : XRAY_COLORS.struck,
+      undefined,
+      0.3,
+    );
+    if (muted) return "armor";
     const crit = Math.random() < 0.24,
       d = Math.round(dmg * rand(0.9, 1.12) * (crit ? 1.8 : 1)),
       wasAlive = f.alive;
@@ -1055,10 +1049,14 @@ export class Game {
       from?: THREE.Vector3;
     },
   ) {
-    this.xray.area(
+    this.debugTools.xray.area(
       p,
       r,
-      this.mine ? XRAY.mine : this.muteT > 0 ? XRAY.muted : XRAY.game,
+      this.setHitsLanding
+        ? XRAY_COLORS.mine
+        : this.muteT > 0
+          ? XRAY_COLORS.muted
+          : XRAY_COLORS.game,
       o.cone,
     );
     let n = 0;
@@ -1437,11 +1435,7 @@ export class Game {
   // ---- hero actions --------------------------------------------------------
 
   private attack() {
-    try {
-      this.attackNow();
-    } finally {
-      this.tmap = null;
-    }
+    this.timed(() => this.attackNow());
   }
   private attackNow() {
     if (
@@ -1520,14 +1514,13 @@ export class Game {
       )[i] as Action,
       len = mace ? M.len : dur + 0.16;
     this.hero!.play(act, len);
-    // debug mode: a set rhythm moves the blow, the lunge and the lock with the re-timed clip
     const key = this.hero!.clipOf(act),
-      tm = this.rhythmOf(key, len);
-    if (tm) {
-      this.busy = this.attackLock = tm(dur);
-      this.tmap = tm;
+      clock = this.debugClock(key, len);
+    if (clock) {
+      this.busy = this.attackLock = clock(dur);
+      this.clock = clock;
     }
-    this.setHits(key, len, this.busy);
+    this.scheduleSetHits(key, len);
     sfx.swing(last);
     const ahead = this.reach(mace && last ? 7 : 5.5),
       step =
@@ -1586,48 +1579,22 @@ export class Game {
     });
   }
 
-  /** Debug timeline: play a clip of the hero's model on him once, at its own length (with the panel's speeds). */
-  /** Debug timeline: the previewed move lands its draft hits as it plays past their frames (it loops; foes don't die). */
-  private previewHits() {
-    const hero = this.hero,
-      clip = this.debugClip;
-    if (!hero || !clip || hero.rhythmKey !== clip || hero.pin !== null) {
-      this.previewAt = -1;
-      return;
-    }
-    const at = hero.currentAt,
-      was = this.previewAt,
-      n = clipFrames(clip);
-    this.previewAt = at;
-    if (was < 0 || at < was) return; // it just began again
-    for (const h of debug.get().hits[clip] ?? [])
-      if (h.f / n > was && h.f / n <= at) this.landHit(h);
-  }
-  /** X-ray: everyone's body as a ring at their feet, and the missiles in flight. */
-  private drawBodies() {
-    if (!this.xray.on) return this.xray.bodies([]);
-    this.xray.bodies([
-      { pos: this.heroPos, r: HERO_BODY, color: XRAY.hero },
+  private xrayBodies() {
+    return [
+      { pos: this.heroPos, r: HERO_BODY, color: XRAY_COLORS.hero },
       ...this.foes
         .filter((f) => f.alive)
-        .map((f) => ({ pos: f.pos, r: f.radius, color: XRAY.foe })),
-      ...this.shots.map((sh) => ({ pos: sh.pos, r: sh.r, color: XRAY.shot })),
-    ]);
+        .map((f) => ({ pos: f.pos, r: f.radius, color: XRAY_COLORS.foe })),
+      ...this.shots.map((sh) => ({
+        pos: sh.pos,
+        r: sh.r,
+        color: XRAY_COLORS.shot,
+      })),
+    ];
   }
-  debugPlay(clip: string) {
-    const hero = this.hero;
-    if (!this.debugMode || !hero) return;
-    hero.pin = null;
-    hero.stop();
-    const base = baseClip(clip);
-    hero.skill(base, debug.get().lengths[base] ?? 1, true, clip); // the panel's draft rhythm
-    this.debugClip = clip;
-    this.previewAt = -1;
-    debug.set({ paused: false, sel: clip });
-  }
-  /** Debug mode: drop a monster a few steps in front of the hero, facing him; it moves or stands as the panel says. */
-  debugDrop(kind: FoeKind) {
-    if (!this.debugMode || !this.world) return;
+  /** Debug mode: a monster a few steps in front of the hero, facing him; it never loses health. */
+  private dropDebugFoe(kind: FoeKind, still: boolean) {
+    if (!this.world) return;
     const world = this.world,
       put = () => {
         if (this.world !== world || !this.debugMode) return;
@@ -1643,7 +1610,7 @@ export class Game {
         this.inside(p);
         const f = new Foe(kind, this.specs.get(kind)!, p, this.power);
         f.immortal = true;
-        f.still = !debug.get().monstersMove;
+        f.still = still;
         f.yaw = Math.atan2(this.heroPos.x - p.x, this.heroPos.z - p.z);
         this.foes.push(f);
         world.scene.add(f.rig.root);
@@ -1651,75 +1618,13 @@ export class Game {
     if (this.specs.has(kind)) put();
     else void this.loadFoes([kind]).then(put, put);
   }
-  /** Debug mode: every monster, and those dropped from now on, walks and attacks or stands still. */
-  debugMonstersMove(move: boolean) {
-    debug.set({ monstersMove: move });
-    for (const f of this.foes) f.still = !move;
-  }
-  /** Debug mode: take every monster off the field. */
-  debugClearMonsters() {
+  private clearFoes() {
     for (const f of this.foes) {
       f.rig.root.removeFromParent();
       f.rig.dispose();
     }
     this.foes = [];
     hud.set({ boss: null });
-  }
-  /** Debug panel's Set: the fight now plays this clip with its draft rhythm; the preview stops and the hero is free. */
-  debugSet(clip: string, name: string) {
-    const d = debug.get(),
-      speed = { ...d.live.speed },
-      warp = { ...d.live.warp },
-      hits = { ...d.live.hits };
-    if (d.speed[clip] && d.speed[clip] !== 1) speed[clip] = d.speed[clip];
-    else delete speed[clip];
-    if (d.warp[clip]?.points.some(([, v]) => v !== 1))
-      warp[clip] = d.warp[clip];
-    else delete warp[clip];
-    if (d.hits[clip]?.length) hits[clip] = d.hits[clip];
-    else delete hits[clip];
-    debug.set({ live: { speed, warp, hits }, loop: false });
-    this.debugStop();
-    hud.set({
-      notice: {
-        id: ++this.ids,
-        text: `${name}: set`,
-        sub: hits[clip]
-          ? `Try it in the fight · ${hits[clip].length} hit${hits[clip].length > 1 ? "s" : ""} of yours replace its own`
-          : "Try it in the fight · hits follow the new timing",
-      },
-    });
-  }
-  /** Debug timeline: hold the clip at a point of it (0-1), starting it first if another is playing. */
-  debugScrub(clip: string, frac: number) {
-    const hero = this.hero;
-    if (!this.debugMode || !hero) return;
-    if (hero.rhythmKey !== clip) this.debugPlay(clip);
-    hero.pin = frac;
-    debug.set({ paused: true });
-  }
-  /** Debug timeline: hold the playing clip where it is, or let it play on from there. */
-  debugPause() {
-    const hero = this.hero,
-      clip = this.debugClip;
-    if (!this.debugMode || !hero || !clip || hero.rhythmKey !== clip) return;
-    if (hero.pin === null) {
-      hero.pin = hero.currentAt;
-      debug.set({ paused: true });
-    } else {
-      hero.resumeAt(warpInv(clip, hero.pin));
-      hero.pin = null;
-      debug.set({ paused: false });
-    }
-  }
-  /** Debug timeline: stop the clip and hand the hero back to the game. */
-  debugStop() {
-    const hero = this.hero;
-    if (!hero) return;
-    hero.pin = null;
-    if (this.debugClip && hero.rhythmKey === this.debugClip) hero.stop();
-    this.debugClip = null;
-    debug.set({ paused: false });
   }
 
   /** Tab, standing idle only (no skill, no move, on the ground): the mace goes onto the left hip, or comes back to hand. */
@@ -1855,11 +1760,7 @@ export class Game {
 
   /** slot is an index into the class's skills, or 'ult' for the awakening. */
   cast(slot: number | "ult") {
-    try {
-      this.castNow(slot);
-    } finally {
-      this.tmap = null;
-    }
+    this.timed(() => this.castNow(slot));
   }
   private castNow(slot: number | "ult") {
     if (
@@ -1886,13 +1787,14 @@ export class Game {
     this.safe = Math.max(this.safe, lead + lock + 0.25);
     this.attackLock = this.busy;
     const channel = skill.steps.find((s) => s.kind === "channel");
-    // debug mode: a set rhythm moves every step, the lock and the release with the re-timed clip (not channels: they pace themselves)
-    const key = skill.anim ? `${skill.anim}@${skill.name}` : "",
-      tm = !ult && key && !channel ? this.rhythmOf(key, lead + lock) : null;
-    if (tm) {
-      this.busy = this.attackLock = tm(lead + lock);
+    // a channel paces itself, so only other skills follow a set timing
+    const key = skill.anim ? skillKey(skill.anim, skill.name) : "",
+      clock =
+        !ult && key && !channel ? this.debugClock(key, lead + lock) : null;
+    if (clock) {
+      this.busy = this.attackLock = clock(lead + lock);
       this.safe = Math.max(this.safe, this.busy + 0.25);
-      this.tmap = tm;
+      this.clock = clock;
     }
     const id = ++this.ids;
     this.castId = id;
@@ -1963,8 +1865,7 @@ export class Game {
       this.hero!.skill(
         skill.anim,
         channel ? (lead + (channel.at ?? 0)) / (7 / 27) : lead + lock,
-        false,
-        key,
+        { key },
       );
     this.as(id, () => {
       for (const s of skill.steps)
@@ -1973,10 +1874,9 @@ export class Game {
           () => this.heroAlive && this.step(s, s.tint ?? skill.tint),
         );
       if (key && !ult)
-        this.setHits(
+        this.scheduleSetHits(
           key,
           channel ? (lead + (channel.at ?? 0)) / (7 / 27) : lead + lock,
-          this.busy,
         );
     });
   }
@@ -3005,22 +2905,9 @@ export class Game {
 
   /** Advances and draws one frame. Public so tests can drive it directly. */
   tick(real: number) {
-    const s = hud.get(),
-      dbg = debug.get();
-    this.xray.on = this.debugMode && dbg.xray;
-    this.xray.update(real);
-    this.renderer.toneMappingExposure =
-      EXPOSURE * (this.debugMode ? dbg.brightness : 1);
-    if (this.debugMode && dbg.open && this.hero) {
-      const current = this.hero.rhythmKey ?? this.hero.currentClip,
-        at = this.hero.currentAt;
-      if (current !== dbg.current || Math.abs(at - dbg.at) > 1e-3)
-        debug.set({
-          current,
-          at,
-          ...(dbg.follow && current && !this.debugClip ? { sel: current } : {}),
-        });
-    }
+    const s = hud.get();
+    this.debugTools.frame(real);
+    this.renderer.toneMappingExposure = EXPOSURE * this.debugTools.brightness;
     if (
       s.phase === "select" ||
       s.phase === "splash" ||
@@ -3119,14 +3006,7 @@ export class Game {
       if (this.cut <= 0 && !this.rooted) this.gauge = 100;
     } // try anything, again and again
     this.muteT = Math.max(0, this.muteT - dt);
-    if (this.debugMode && this.debugClip) {
-      // the timeline's clip: again when it ends if looping, else back to the game
-      if (hero.rhythmKey !== this.debugClip && !debug.get().paused) {
-        if (debug.get().loop) this.debugPlay(this.debugClip);
-        else this.debugClip = null;
-      }
-    }
-    this.previewHits();
+    this.debugTools.step();
 
     if (
       (this.mouse || this.keys.has("KeyJ") || this.queued) &&
@@ -3202,7 +3082,6 @@ export class Game {
     });
     this.moveShots(dt);
     this.fx.update(dt);
-    this.drawBodies();
 
     const was = hero.root.rotation.y,
       now = dampAngle(was, this.yaw, 24, dt);
@@ -3632,11 +3511,7 @@ export class Game {
       if (this.practice && e.code === "KeyF") this.toggleFreeze();
       if (e.code === "Space") this.jump();
       if (e.code === "Tab") this.toggleSheathe();
-      if (e.code === "Backquote" && this.debugMode) {
-        const open = !debug.get().open;
-        debug.set({ open });
-        if (open) document.exitPointerLock?.(); // a cursor for the sliders
-      }
+      if (e.code === "Backquote") this.debugTools.togglePanel();
     });
     on(window, "keyup", (e) => {
       this.keys.delete(e.code);

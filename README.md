@@ -43,6 +43,7 @@ npm run lint && npm run prettier:lint && npm run build
 | `VITE_S3_USER_PRIVATE_BUCKET` | Optional Amplify Storage |
 | `VITE_API_BASE_URL` | Local `http://localhost:8000` or Lambda Function URL |
 | `VITE_APP_BASENAME` | Empty locally; `/dragonnest-replica` on production Pages; `/dragonnest-replica/pr-<N>` for PR previews |
+| `LOCAL_MODELS_DIR` | Dev server only: serves `models/*.glb` from this folder before S3 (a fresh export) |
 
 **Production:** CI builds with repo secrets and deploys `public/dist` → `gh-pages` root on push to `main` / `workflow_dispatch` (`clean-exclude: pr-*`). Repo Settings → Pages → branch `gh-pages` / `/ (root)`.
 

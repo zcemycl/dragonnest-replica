@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import { DebugPanel } from "@/components";
 import { MOUSE_MAX, classById, useHud, type Game } from "@/game";
 import { Key, SkillIcon, css, tintVars } from "./bits";
-import { DebugPanel } from "./Debug";
 import { TouchControls } from "./Touch";
 
 /** Name, ribbon and a line of light running to the skill's emblem. */

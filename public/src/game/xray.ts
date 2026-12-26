@@ -1,19 +1,5 @@
 import * as THREE from "three";
-
-/**
- * Debug mode's X-ray: every damage area flashes on the ground as it lands (the game's own amber, the panel's hits
- * cyan, a game hit the panel's hits replaced grey), struck foes blink red, and bodies show as rings: the hero green,
- * foes orange, missiles yellow. Drawn over everything.
- */
-export const XRAY = {
-  game: 0xffb040,
-  mine: 0x40e0ff,
-  muted: 0x8a8a8a,
-  struck: 0xff3b3b,
-  hero: 0x5cff7a,
-  foe: 0xff8a30,
-  shot: 0xfff060,
-} as const;
+import type { XrayBody } from "@/types";
 
 interface Flash {
   mesh: THREE.Object3D;
@@ -38,6 +24,7 @@ const flat = (g: THREE.BufferGeometry) => g.rotateX(-Math.PI / 2);
 /** theta for a world yaw (atan2(dx, dz), 0 = +Z) once the XY plane is laid flat (θ = 0 is +X, going to -Z). */
 const theta = (yaw: number) => yaw - Math.PI / 2;
 
+/** Debug mode: damage areas flash on the ground as they land; bodies show as rings. Drawn over everything. */
 export class Xray {
   readonly root = new THREE.Group();
   on = false;
@@ -88,8 +75,7 @@ export class Xray {
     this.flashes.push({ mesh: g, mats: [fill, edge], t: 0, life });
   }
 
-  /** Bodies this frame: rings at their feet. */
-  bodies(list: { pos: THREE.Vector3; r: number; color: number }[]) {
+  bodies(list: readonly XrayBody[]) {
     while (this.rings.length < list.length) {
       const m = new THREE.Mesh(this.ringGeo, mat(0xffffff, 0.85));
       m.renderOrder = 999;

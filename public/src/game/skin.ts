@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { modelUrl } from "@/constants";
-import { clipSpeed, partSpeed, warpK } from "./debug";
+import type { Tempo } from "@/types";
 import { clamp, damp } from "./util";
 
 /** A skinned character exported from Blender (art/characters/<name>/export.py), with its keyframed clips. */
@@ -121,13 +121,11 @@ export interface SkinState {
   guard?: boolean;
   /** The mace is on the hip: it stays there (outside the clips that move it), and the unarmed idle and run play. */
   sheathed?: boolean;
-  /** Take the debug panel's clip speeds and part timings (the hero only). */
-  debug?: boolean;
-  /** Debug: read the fight's set rhythm (true) or the panel's draft (the timeline preview). */
-  live?: boolean;
-  /** Debug: the rhythm a skill clip plays by, when not its clip's own ("clip@Skill name"). */
-  rhythm?: string | null;
-  /** Debug timeline: hold the move's clip at this point of it (0-1) instead of where k puts it. */
+  /** The playing move's timing; null: as made. */
+  move?: { tempo: Tempo; key: string } | null;
+  /** The loops' timing; null: as made. */
+  tempo?: Tempo | null;
+  /** Hold the move's clip at this point of it (0-1) instead of where k puts it. */
   pin?: number | null;
 }
 
@@ -300,7 +298,6 @@ export class SkinDriver {
   has(name: string) {
     return this.clips.has(name);
   }
-  /** Every clip of the model, by name. */
   get clipNames() {
     return [...this.clips.keys()];
   }
@@ -312,15 +309,13 @@ export class SkinDriver {
     const a = this.playing;
     return a ? (a.time / a.getClip().duration) % 1 : 0;
   }
-  /** Every clip's length in seconds. */
   get clipLengths() {
     return Object.fromEntries(
       [...this.clips].map(([n, a]) => [n, a.getClip().duration]),
     );
   }
-  /** Where the move's clip is (0-1): the game's k, or its debug timing; the holster and regrip windows go by it. */
+  /** Where the move's clip is (0-1), after its timing: the holster and regrip windows go by it. */
   private frac = 0;
-  /** The clip a rig action plays (debug speeds). */
   clipOf(action: string) {
     const ref = this.clipFor(action) ?? "Cast";
     return typeof ref === "string" ? ref : ref[0];
@@ -333,7 +328,7 @@ export class SkinDriver {
     return n.getWorldPosition(out);
   }
 
-  /** While a holster clip has the hand away, or the mace is sheathed, keep the weapon where the hand left it on the hip; give it back after. */
+  /** While a holster clip has the hand away, or the mace is sheathed, keep the weapon on the hip; give it back after. */
   private hang(s: SkinState) {
     const w = this.weapon,
       h = this.hips,
@@ -412,12 +407,10 @@ export class SkinDriver {
 
   update(dt: number, s: SkinState) {
     let yaw = 0;
-    // debug: a loop plays at its clip speed times the speed of the part it is in
-    const sp = (n: string) => {
+    const rate = (n: string) => {
       const a = this.clips.get(n);
-      return s.debug && a
-        ? clipSpeed(n, s.live) *
-            partSpeed(n, (a.time / a.getClip().duration) % 1, s.live)
+      return s.tempo && a
+        ? s.tempo.rate(n, (a.time / a.getClip().duration) % 1)
         : 1;
     };
     if (s.action) {
@@ -429,7 +422,7 @@ export class SkinDriver {
       a.timeScale = 0;
       this.frac =
         s.pin ??
-        (s.debug ? warpK(s.rhythm ?? name, clamp(s.k), s.live) : clamp(s.k));
+        (s.move ? s.move.tempo.frac(s.move.key, clamp(s.k)) : clamp(s.k));
       a.time = (from + this.frac * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
       if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
       if (s.action === "roll" || s.action === "dodge") yaw = s.heading; // step toward where the dodge goes
@@ -465,7 +458,7 @@ export class SkinDriver {
               : -Math.PI / 2;
       yaw = Math.atan2(Math.sin(ang - toward), Math.cos(ang - toward)); // diagonals lean the body part of the way
       this.go(q, 0.15).timeScale =
-        clamp(s.speed / (this.stride[q] ?? 1), 0.6, 2.2) * sp(q);
+        clamp(s.speed / (this.stride[q] ?? 1), 0.6, 2.2) * rate(q);
     } else {
       const idle =
         s.guard && this.clips.has(GUARD.idle)
@@ -473,7 +466,7 @@ export class SkinDriver {
           : s.sheathed && this.clips.has(SHEATHED.idle)
             ? SHEATHED.idle
             : this.idle;
-      this.go(idle, 0.25).timeScale = sp(idle);
+      this.go(idle, 0.25).timeScale = rate(idle);
     }
     if (!s.action) {
       this.was = "";

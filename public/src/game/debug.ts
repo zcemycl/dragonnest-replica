@@ -1,237 +1,200 @@
-import { useSyncExternalStore } from "react";
+import { CLIP_FPS, DEBUG_STORAGE_KEY } from "@/constants";
+import type {
+  DebugState,
+  Hit,
+  PersistedDebug,
+  Rhythm,
+  Tempo,
+  Warp,
+} from "@/types";
+import {
+  baseClip,
+  steps,
+  stepsInv,
+  stepsK,
+  stepsLength,
+  stepsSpeed,
+} from "./rhythm";
 
-/**
- * Debug mode (class select → Debug mode): nobody's health changes, and the debug panel (` key) tunes the hero's moves:
- * a speed for each, a speed curve along it, its hits (when, where, how hard), and the scene's brightness. X-ray shows
- * every hit area as it lands and everyone's body. All but X-ray is kept between visits.
- */
+const PERSISTED = [
+  "speed",
+  "warp",
+  "hits",
+  "live",
+  "brightness",
+] as const satisfies readonly (keyof PersistedDebug)[];
 
-/** A move's speed along its length: points (clip frame at 30 fps, speed), joined by straight lines, from frame 0 to the last. */
-export interface Warp {
-  points: [frame: number, speed: number][];
-}
+const emptyRhythm = (): Rhythm => ({ speed: {}, warp: {}, hits: {} });
 
-/** One blow of a move: when it lands and the area it covers in front of the hero. */
-export interface Hit {
-  /** Clip frame (30 fps) it lands on. */
-  f: number;
-  /** Radius of the area (m), and how far ahead of the hero its middle is. */
-  r: number;
-  ahead: number;
-  /** How wide it reaches round the hero's facing (degrees; 360 all round). */
-  arc: number;
-  dmg: number;
-  /** Throw up (0 none, ~6 a float, ~10 high) and shove away. */
-  launch: number;
-  push: number;
-}
-
-/** A rhythm for some moves: a speed for the whole move, its speed curve and its hits (none: the game's own). */
-export interface Rhythm {
-  speed: Record<string, number>;
-  warp: Record<string, Warp>;
-  hits: Record<string, Hit[]>;
-}
-
-export interface DebugState extends Rhythm {
-  open: boolean;
-  /** What the fight plays (Set in the panel copies a move's draft, the fields above, into it). */
-  live: Rhythm;
-  /** Scales the renderer's exposure (1: as tuned). */
-  brightness: number;
-  /** Hit areas and bodies drawn over the scene. */
-  xray: boolean;
-  /** The hero model's clips with their lengths (seconds), the move playing now and how far through it is (0-1). */
-  clips: string[];
-  lengths: Record<string, number>;
-  current: string;
-  at: number;
-  /** The move the timeline shows; follow: it shows whatever is playing. */
-  sel: string;
-  follow: boolean;
-  /** Timeline playback: replay the move when it ends; paused holds it at `at`. */
-  loop: boolean;
-  paused: boolean;
-  /** Monsters dropped in debug mode walk and attack (true) or stand still (false). */
-  monstersMove: boolean;
-}
-
-export const FPS = 30;
-const KEY = "awakening-arena.debug";
-const empty = (): Rhythm => ({ speed: {}, warp: {}, hits: {} });
-/** Only curves (an older save kept cuts instead). */
-const curves = (w: Record<string, Warp> | undefined) =>
-  Object.fromEntries(
-    Object.entries(w ?? {}).filter(([, v]) => Array.isArray(v?.points)),
+function readRhythm(v: Partial<Rhythm> | undefined): Rhythm {
+  const warp = Object.fromEntries(
+    Object.entries(v?.warp ?? {}).filter(([, w]) => Array.isArray(w?.points)), // older saves kept cuts
   );
-function rhythm(v: Partial<Rhythm> | undefined): Rhythm {
-  return {
-    speed: v?.speed ?? {},
-    warp: curves(v?.warp),
-    hits: v?.hits ?? {},
-  };
+  return { speed: v?.speed ?? {}, warp, hits: v?.hits ?? {} };
 }
-type Saved = Rhythm & { live: Rhythm; brightness: number };
-function saved(): Saved {
+
+function load(): PersistedDebug {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Saved>;
+    const v = JSON.parse(
+      localStorage.getItem(DEBUG_STORAGE_KEY) ?? "{}",
+    ) as Partial<PersistedDebug>;
     return {
-      ...rhythm(v),
-      live: rhythm(v.live),
+      ...readRhythm(v),
+      live: readRhythm(v.live),
       brightness: v.brightness ?? 1,
     };
   } catch {
-    return { ...empty(), live: empty(), brightness: 1 };
+    return { ...emptyRhythm(), live: emptyRhythm(), brightness: 1 };
   }
 }
 
 let state: DebugState = {
   open: false,
   xray: false,
+  monstersMove: false,
   clips: [],
   lengths: {},
   current: "",
   at: 0,
-  sel: "",
-  follow: true,
-  loop: false,
   paused: false,
-  monstersMove: false,
-  ...saved(),
+  ...load(),
 };
 const subs = new Set<() => void>();
+
+function save() {
+  try {
+    const kept = Object.fromEntries(PERSISTED.map((k) => [k, state[k]]));
+    localStorage.setItem(DEBUG_STORAGE_KEY, JSON.stringify(kept));
+  } catch {
+    // storage blocked or full: settings last this visit
+  }
+}
 
 export const debug = {
   get: () => state,
   set(patch: Partial<DebugState>) {
     state = { ...state, ...patch };
     subs.forEach((f) => f());
-    if (["speed", "warp", "hits", "live", "brightness"].some((k) => k in patch))
-      try {
-        const { speed, warp, hits, live, brightness } = state;
-        localStorage.setItem(
-          KEY,
-          JSON.stringify({ speed, warp, hits, live, brightness }),
-        );
-      } catch {
-        /* not saved */
-      }
+    if (PERSISTED.some((k) => k in patch)) save();
+  },
+  subscribe(f: () => void) {
+    subs.add(f);
+    return () => {
+      subs.delete(f);
+    };
   },
 };
 
-/** The rhythm to read: what the fight plays (live), or the panel's draft (the preview on the timeline). */
-const src = (live: boolean): Rhythm => (live ? state.live : state);
-
-/** The whole-move debug speed (1 unless changed in the panel). */
-export const clipSpeed = (name: string | null | undefined, live = false) =>
-  (name && src(live).speed[name]) || 1;
-
-/**
- * Rhythms are kept by move: a clip's own name, or for a skill "clip@Skill name", so two skills that share a clip
- * (Ward and Beacon) are timed apart. baseClip gives the clip a key plays.
- */
-export const baseClip = (key: string) => key.split("@")[0];
-
 export const clipFrames = (key: string) =>
-  Math.max(1, Math.round((state.lengths[baseClip(key)] ?? 1) * FPS));
+  Math.max(1, Math.round((state.lengths[baseClip(key)] ?? 1) * CLIP_FPS));
 
-/** The speed curve's value at a frame (1 without a curve). */
-export function curveAt(points: Warp["points"] | undefined, f: number) {
-  if (!points?.length) return 1;
-  if (f <= points[0][0]) return points[0][1];
-  for (let i = 1; i < points.length; i++) {
-    const [f1, s1] = points[i];
-    if (f <= f1) {
-      const [f0, s0] = points[i - 1];
-      return f1 === f0 ? s1 : s0 + ((s1 - s0) * (f - f0)) / (f1 - f0);
-    }
-  }
-  return points[points.length - 1][1];
+const speedOn = (v: number | undefined) => v !== undefined && v !== 1;
+const curveOn = (w: Warp | undefined) => !!w?.points.some(([, v]) => v !== 1);
+
+interface MoveSettings {
+  speed?: number;
+  warp?: Warp;
+  hits?: Hit[];
 }
-
-/** The move's curve as frame-long steps, in fractions of it: [from, to, speed]. One step at 1 without a curve. */
-export function parts(name: string, live = false): [number, number, number][] {
-  const w = src(live).warp[name];
-  if (!w || w.points.length < 2) return [[0, 1, 1]];
-  const n = clipFrames(name),
-    out: [number, number, number][] = [];
-  for (let i = 0; i < n; i++)
-    out.push([
-      i / n,
-      (i + 1) / n,
-      Math.max(0.05, (curveAt(w.points, i) + curveAt(w.points, i + 1)) / 2),
-    ]);
-  return out;
-}
-
-/** Whether a move has anything changed: speed, curve or hits. */
-export function isTuned(name: string, live = false) {
-  const r = src(live);
-  return (
-    (r.speed[name] ?? 1) !== 1 ||
-    (r.warp[name]?.points.some(([, s]) => s !== 1) ?? false) ||
-    (r.hits[name]?.length ?? 0) > 0
-  );
-}
-
-/** How long the move plays with its curve, as a share of its own length (0.5: twice as fast overall). */
-export function warpLength(name: string, live = false) {
-  return parts(name, live).reduce((t, [a, b, s]) => t + (b - a) / s, 0);
-}
-
-/** Playing progress k (0-1 of the warped length) to the point in the clip (0-1). */
-export function warpK(name: string, k: number, live = false) {
-  const ps = parts(name, live),
-    total = ps.reduce((t, [a, b, s]) => t + (b - a) / s, 0);
-  let left = Math.min(1, Math.max(0, k)) * total;
-  for (const [a, b, s] of ps) {
-    const d = (b - a) / s;
-    if (left <= d) return a + left * s;
-    left -= d;
-  }
-  return 1;
-}
-
-/** The point in the clip (0-1) to playing progress (0-1 of the warped length): warpK backwards. */
-export function warpInv(name: string, frac: number, live = false) {
-  const ps = parts(name, live),
-    total = ps.reduce((t, [a, b, s]) => t + (b - a) / s, 0);
-  let t = 0;
-  for (const [a, b, s] of ps) {
-    if (frac <= b) return (t + (Math.max(a, frac) - a) / s) / total;
-    t += (b - a) / s;
-  }
-  return 1;
-}
-
-/** The curve's speed where the clip is at frac (0-1). */
-export function partSpeed(name: string, frac: number, live = false) {
-  const w = src(live).warp[name];
-  return w ? Math.max(0.05, curveAt(w.points, frac * clipFrames(name))) : 1;
-}
-
-/**
- * Game time through a move's set rhythm: an event t seconds into a move whose clip the game plays over len seconds
- * happens when the re-timed clip reaches the same point of it; after the clip, everything moves by its new length.
- */
-export function rhythmTime(name: string, len: number, t: number) {
-  const k = warpLength(name, true) / clipSpeed(name, true),
-    now = len * k;
-  if (len <= 0) return t;
-  if (t >= len) return t - len + now;
-  return warpInv(name, Math.max(0, t) / len, true) * now;
-}
-
-/** Game time (s) at which a frame of the move is reached, the clip played over len seconds with the set rhythm. */
-export function frameTime(name: string, len: number, f: number) {
-  return rhythmTime(name, len, (f / clipFrames(name)) * len);
-}
-
-const subscribe = (f: () => void) => {
-  subs.add(f);
-  return () => {
-    subs.delete(f);
+/** One move's settings with unchanged parts left out. */
+function moveOf(r: Rhythm, key: string): MoveSettings {
+  const speed = r.speed[key],
+    warp = r.warp[key],
+    hits = r.hits[key];
+  return {
+    speed: speedOn(speed) ? speed : undefined,
+    warp: curveOn(warp) ? warp : undefined,
+    hits: hits?.length ? hits : undefined,
   };
-};
-export const useDebug = <T>(pick: (s: DebugState) => T): T =>
-  useSyncExternalStore(subscribe, () => pick(state));
+}
+
+function put<T>(rec: Record<string, T>, key: string, v: T | undefined) {
+  const next = { ...rec };
+  if (v === undefined) delete next[key];
+  else next[key] = v;
+  return next;
+}
+const withMove = (r: Rhythm, key: string, m: MoveSettings): Rhythm => ({
+  speed: put(r.speed, key, m.speed),
+  warp: put(r.warp, key, m.warp),
+  hits: put(r.hits, key, m.hits),
+});
+
+export function isSet(key: string) {
+  const m = moveOf(state.live, key);
+  return !!(m.speed || m.warp || m.hits);
+}
+const same = (a: unknown, b: unknown) =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+/** The draft differs from what the fight plays. */
+export function isDirty(key: string) {
+  const d = moveOf(state, key),
+    l = moveOf(state.live, key);
+  return d.speed !== l.speed || !same(d.warp, l.warp) || !same(d.hits, l.hits);
+}
+
+export const setDraftSpeed = (key: string, v: number) =>
+  debug.set({ speed: put(state.speed, key, speedOn(v) ? v : undefined) });
+export const setDraftCurve = (key: string, points: Warp["points"]) =>
+  debug.set({ warp: put(state.warp, key, { points }) });
+export const setDraftHits = (key: string, hits: Hit[]) =>
+  debug.set({
+    hits: put(
+      state.hits,
+      key,
+      hits.length ? [...hits].sort((a, b) => a.f - b.f) : undefined,
+    ),
+  });
+export const flattenDraft = (key: string) =>
+  debug.set({
+    speed: put(state.speed, key, undefined),
+    warp: put(state.warp, key, undefined),
+  });
+/** A set move opens on what is set; one never set keeps its draft. */
+export function openDraft(key: string) {
+  if (isSet(key)) debug.set(withMove(state, key, moveOf(state.live, key)));
+}
+/** Hand the move's draft to the fight. */
+export function commitDraft(key: string) {
+  const m = moveOf(state, key);
+  debug.set({ live: withMove(state.live, key, m) });
+  return m;
+}
+export const resetDebug = () =>
+  debug.set({ ...emptyRhythm(), live: emptyRhythm(), brightness: 1 });
+
+function tempoOf(rhythm: () => Rhythm): Tempo {
+  const stepsOf = (key: string) => steps(rhythm().warp[key], clipFrames(key)),
+    speed = (key: string) => rhythm().speed[key] || 1;
+  return {
+    stretch: (key) => stepsLength(stepsOf(key)) / speed(key),
+    frac: (key, k) => stepsK(stepsOf(key), k),
+    inv: (key, frac) => stepsInv(stepsOf(key), frac),
+    rate: (key, frac) => speed(key) * stepsSpeed(stepsOf(key), frac),
+  };
+}
+/** What the fight plays. */
+export const liveTempo = tempoOf(() => state.live);
+/** What the panel previews. */
+export const draftTempo = tempoOf(() => state);
+/** How long the move's draft plays (s). */
+export const draftSeconds = (key: string) =>
+  (state.lengths[baseClip(key)] ?? 0) * draftTempo.stretch(key);
+
+/** Game time through a move's set timing, its clip played over len seconds; null when timed as made. */
+export function liveClock(key: string, len: number) {
+  const m = moveOf(state.live, key);
+  if ((!m.speed && !m.warp) || len <= 0) return null;
+  return (t: number) => {
+    const now = len * liveTempo.stretch(key);
+    return t >= len
+      ? t - len + now
+      : liveTempo.inv(key, Math.max(0, t) / len) * now;
+  };
+}
+export const liveHits = (key: string) => moveOf(state.live, key).hits;
+/** Game time at which the move reaches a clip frame. */
+export function frameTime(key: string, len: number, f: number) {
+  const t = (f / clipFrames(key)) * len;
+  return liveClock(key, len)?.(t) ?? t;
+}

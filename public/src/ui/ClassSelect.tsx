@@ -246,13 +246,13 @@ export function ClassSelect({ game }: { game: Game }) {
             ))}
           </div>
           <div className="flex flex-wrap justify-center gap-3">
-            <GoldButton quiet onClick={() => game.begin(id, arena, 0, true)}>
-              Skill preview
-            </GoldButton>
             <GoldButton
               quiet
-              onClick={() => game.begin(id, arena, 0, false, true)}
+              onClick={() => game.begin(id, arena, 0, "practice")}
             >
+              Skill preview
+            </GoldButton>
+            <GoldButton quiet onClick={() => game.begin(id, arena, 0, "debug")}>
               Debug mode
             </GoldButton>
             <GoldButton onClick={() => game.begin(id, arena, 0)}>

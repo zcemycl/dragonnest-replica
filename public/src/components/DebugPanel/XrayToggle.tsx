@@ -1,0 +1,43 @@
+import { debug } from "@/game";
+import { useDebug } from "@/hooks";
+
+const LEGEND: [string, string][] = [
+  ["text-amber-300", "■ game's"],
+  ["text-cyan-300", "■ yours"],
+  ["text-neutral-400", "■ replaced"],
+  ["text-red-400", "■ struck"],
+  ["text-green-400", "○ you"],
+  ["text-orange-400", "○ foes"],
+];
+
+export function XrayToggle() {
+  const on = useDebug((s) => s.xray);
+  return (
+    <label
+      className={`flex cursor-pointer items-center gap-1.5 px-2 py-0.5 ${on ? "bg-cyan-300/15 text-cyan-200" : "bg-bone/10"}`}
+      title="Show hit areas and bodies"
+    >
+      <input
+        type="checkbox"
+        className="accent-cyan-300"
+        checked={on}
+        onChange={(e) => debug.set({ xray: e.target.checked })}
+      />
+      X-ray
+    </label>
+  );
+}
+
+export function XrayLegend() {
+  const on = useDebug((s) => s.xray);
+  if (!on) return null;
+  return (
+    <div className="flex flex-wrap gap-x-2 text-[10px]">
+      {LEGEND.map(([color, label]) => (
+        <span key={label} className={color}>
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}

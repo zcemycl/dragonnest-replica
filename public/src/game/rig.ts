@@ -1,6 +1,6 @@
 import * as THREE from "three";
+import type { Tempo } from "@/types";
 import type { RigSpec } from "./models";
-import { clipSpeed, warpLength } from "./debug";
 import { SkinDriver } from "./skin";
 import { clamp, damp, lerp, smooth } from "./util";
 
@@ -596,24 +596,31 @@ export class Rig {
   play(a: Action, dur: number, hold = false, heading = 0) {
     if (this.action === "skill" && this.t < this.dur) return; // a skill's own clip runs to the end
     this.action = a;
-    if (a !== "skill") {
-      this.preview = false;
-      this.rkey = null;
-    }
-    this.dur =
-      a === "skill" || !this.debug || !this.skin
-        ? dur
-        : this.debugDur(this.skin.clipOf(a), dur);
+    if (a !== "skill")
+      this.move =
+        this.tempo && this.skin
+          ? { tempo: this.tempo, key: this.skin.clipOf(a) }
+          : null;
+    this.dur = this.move ? dur * this.move.tempo.stretch(this.move.key) : dur;
     this.t = 0;
     this.hold = hold;
     this.heading = heading;
   }
-  /** Play a named clip of the skinned model for `dur` seconds; other poses wait until it ends. */
-  skill(clip: string, dur: number, preview = false, key = clip) {
+  /**
+   * Play a named clip of the skinned model for `dur` seconds; other poses wait until it ends.
+   * key names its timing when the clip is shared; tempo overrides the rig's (a preview's draft).
+   */
+  skill(
+    clip: string,
+    dur: number,
+    {
+      key = clip,
+      tempo = this.tempo,
+    }: { key?: string; tempo?: Tempo | null } = {},
+  ) {
     this.action = null;
-    this.preview = preview;
-    this.rkey = key;
-    this.play("skill", this.debug ? this.debugDur(key, dur) : dur);
+    this.move = tempo ? { tempo, key } : null;
+    this.play("skill", dur);
     this.clip = clip;
   }
   private clip: string | null = null;
@@ -633,35 +640,27 @@ export class Rig {
   get clipName() {
     return this.action === "skill" ? this.clip : null;
   }
+  /** The skill playing, by its timing key, or null. */
+  get moveKey() {
+    return this.action === "skill" ? (this.move?.key ?? this.clip) : null;
+  }
   /** The shield guard skill is up: the skin swaps the idle and walks for the guard stance and guarded steps. */
   guard = false;
   /** The mace is on the hip (Tab): the skin keeps it there and plays the unarmed idle and run. */
   sheathed = false;
-  /** Take the debug panel's clip speeds (the hero): only the look changes, the game keeps its own timing. */
-  debug = false;
-  /** Debug timeline: hold the playing move at this point of its clip (0-1); null plays on. */
+  /** Re-times every move (debug mode); null plays them as made. */
+  tempo: Tempo | null = null;
+  private move: { tempo: Tempo; key: string } | null = null;
+  /** Hold the playing move at this point of its clip (0-1); null plays on. */
   pin: number | null = null;
-  /** Debug timeline: the playing clip is the panel's preview (its draft rhythm), not the fight's set one. */
-  private preview = false;
-  /** The rhythm a skill clip plays by (its clip's name, or "clip@Skill name"; see debug.ts baseClip). */
-  private rkey: string | null = null;
-  get rhythmKey() {
-    return this.action === "skill" ? (this.rkey ?? this.clip) : null;
-  }
-  /** A move's length with its rhythm's clip speed and part speeds. */
-  private debugDur(clip: string, dur: number) {
-    const live = !this.preview;
-    return (dur * warpLength(clip, live)) / clipSpeed(clip, live);
-  }
-  /** The clip a rig action plays. */
   clipOf(a: Action) {
     return this.skin?.clipOf(a) ?? "";
   }
-  /** Debug timeline: carry on from k (0-1) of the playing move. */
-  resumeAt(k: number) {
-    this.t = clamp(k) * this.dur;
+  /** Carry on from this point of the playing move's clip (0-1). */
+  resumeFrom(frac: number) {
+    const m = this.move;
+    this.t = clamp(m ? m.tempo.inv(m.key, frac) : frac) * this.dur;
   }
-  /** The skinned model's clips with their lengths, the one playing now and how far through it is (debug panel). */
   get clipNames() {
     return this.skin?.clipNames ?? [];
   }
@@ -782,9 +781,8 @@ export class Rig {
       heading: this.heading,
       guard: this.guard,
       sheathed: this.sheathed,
-      debug: this.debug,
-      live: !(this.action && this.preview),
-      rhythm: this.action === "skill" ? this.rkey : null,
+      move: this.action ? this.move : null,
+      tempo: this.tempo,
       pin: this.action ? this.pin : null,
     });
     this.glow.uFlash.value = damp(this.glow.uFlash.value, 0, 14, dt);

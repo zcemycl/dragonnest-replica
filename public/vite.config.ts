@@ -1,8 +1,9 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { CHRISTMAS_S3_ORIGIN } from "./src/constants/models";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -19,13 +20,33 @@ const christmasProxy = {
   },
 };
 
+/** Dev server: models/<name>.glb from dir when it is there, else on to the S3 proxy. */
+function localModels(dir: string): Plugin {
+  return {
+    name: "local-models",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const name = req.url?.match(/\/models\/([\w.-]+\.glb)(?:[?#]|$)/)?.[1],
+          file = name && path.join(dir, name);
+        if (!file || !fs.existsSync(file)) return next();
+        res.setHeader("Content-Type", "model/gltf-binary");
+        fs.createReadStream(file).pipe(res);
+      });
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, "");
   const appBasename = (env.VITE_APP_BASENAME ?? "").replace(/\/$/, "");
 
   return {
     base: appBasename ? `${appBasename}/` : "/",
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      ...(env.LOCAL_MODELS_DIR ? [localModels(env.LOCAL_MODELS_DIR)] : []),
+    ],
     server: {
       host: true,
       port: 3000,
