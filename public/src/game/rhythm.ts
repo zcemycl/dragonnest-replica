@@ -1,4 +1,6 @@
+import { GUARD_CLIP } from "@/constants";
 import type { Steps, Warp } from "@/types";
+import type { Skill } from "./types";
 
 const FLAT: Steps = [[0, 1, 1]];
 const MIN_SPEED = 0.05;
@@ -6,6 +8,13 @@ const MIN_SPEED = 0.05;
 /** The clip a move key plays: "clip@Skill name" lets two skills sharing a clip be timed apart. */
 export const baseClip = (key: string) => key.split("@")[0];
 export const skillKey = (clip: string, skill: string) => `${clip}@${skill}`;
+/** The move key of a class's skill, or null when it has no clip. */
+export const skillMove = (s: Skill) =>
+  s.anim
+    ? skillKey(s.anim, s.name)
+    : s.steps.some((x) => x.kind === "guard")
+      ? GUARD_CLIP
+      : null;
 
 export function curveAt(points: Warp["points"] | undefined, f: number) {
   if (!points?.length) return 1;
@@ -43,26 +52,16 @@ export function steps(w: Warp | undefined, frames: number): Steps {
 export const stepsLength = (s: Steps) =>
   s.reduce((t, [a, b, v]) => t + (b - a) / v, 0);
 
-/** Playing progress (0-1) to the point in the clip (0-1). */
-export function stepsK(s: Steps, k: number) {
-  let left = Math.min(1, Math.max(0, k)) * stepsLength(s);
-  for (const [a, b, v] of s) {
-    const d = (b - a) / v;
-    if (left <= d) return a + left * v;
-    left -= d;
+/** Where the clip gets to (0-1) from frac after playing for d, a share of its made length; past its end it runs as made. */
+export function stepsAfter(s: Steps, frac: number, d: number) {
+  for (const [, b, v] of s) {
+    if (frac >= b) continue;
+    const need = (b - frac) / v;
+    if (d <= need) return frac + d * v;
+    d -= need;
+    frac = b;
   }
-  return 1;
-}
-
-/** The point in the clip (0-1) to playing progress (0-1). */
-export function stepsInv(s: Steps, frac: number) {
-  const total = stepsLength(s);
-  let t = 0;
-  for (const [a, b, v] of s) {
-    if (frac <= b) return (t + (Math.max(a, frac) - a) / v) / total;
-    t += (b - a) / v;
-  }
-  return 1;
+  return frac + d;
 }
 
 export function stepsSpeed(s: Steps, frac: number) {

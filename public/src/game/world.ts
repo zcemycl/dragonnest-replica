@@ -17,7 +17,9 @@ import {
 /** Fighters stay inside this radius; scenery starts outside it. */
 export const ARENA_RADIUS = 25;
 
-const skyMaterial = (a: ArenaDef) =>
+export const skyMaterial = (
+  a: Pick<ArenaDef, "sky" | "sun" | "sunDir" | "floor">,
+) =>
   new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,

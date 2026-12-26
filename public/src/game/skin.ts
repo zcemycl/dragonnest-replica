@@ -24,6 +24,24 @@ export function loadSkin(path: string): Promise<SkinModel> {
   return cache.get(url)!;
 }
 
+/** A costume's model; clips it lacks come from the class's own model, which has the same skeleton. */
+export async function loadCostume(path: string, own = path) {
+  const m = await loadSkin(path);
+  if (path === own) return m;
+  const base = await loadSkin(own).catch(() => null),
+    has = new Set(m.clips.map((c) => c.name)),
+    more = base?.clips.filter((c) => !has.has(c.name)) ?? [];
+  // the class's own model may have bones this one does not (coat tails)
+  const fit = more.map((c) => {
+    const f = c.clone();
+    f.tracks = c.tracks.filter((t) =>
+      m.scene.getObjectByName(t.name.split(".")[0]),
+    );
+    return f;
+  });
+  return { ...m, clips: [...m.clips, ...fit] };
+}
+
 /** Which clip plays each rig action (names as made by art/characters/anime_male/animate.py). */
 const CLIP: Record<string, string> = {
   bashA: "Combo1",
@@ -121,12 +139,8 @@ export interface SkinState {
   guard?: boolean;
   /** The mace is on the hip: it stays there (outside the clips that move it), and the unarmed idle and run play. */
   sheathed?: boolean;
-  /** The playing move's timing; null: as made. */
-  move?: { tempo: Tempo; key: string } | null;
   /** The loops' timing; null: as made. */
   tempo?: Tempo | null;
-  /** Hold the move's clip at this point of it (0-1) instead of where k puts it. */
-  pin?: number | null;
 }
 
 /** Plays the model's own clips for whatever the rig is doing, crossfading so nothing pops. */
@@ -191,6 +205,8 @@ export class SkinDriver {
   private readonly qa = new THREE.Quaternion();
   private readonly va = new THREE.Vector3();
   private holster: THREE.Matrix4 | null = null;
+  /** The weapon on the hip as IdleSheathe leaves it, for a hero who starts with it put away. */
+  private mount?: THREE.Matrix4;
   private readonly m4 = new THREE.Matrix4();
 
   private readonly stride: Record<string, number>;
@@ -242,6 +258,7 @@ export class SkinDriver {
       this.clips.set(c.name, a);
     }
     this.measureSoles(box.min.y);
+    this.measureMount();
     this.idle = IDLES.find((n) => this.clips.has(n)) ?? "Idle";
     this.ahead = this.clips.has("WalkForward") ? "WalkForward" : "Run"; // your hand-made walk when the model has it
     this.go(this.idle, 0);
@@ -295,6 +312,18 @@ export class SkinDriver {
     }
   }
 
+  private measureMount() {
+    const a = this.clips.get("IdleSheathe"),
+      { weapon: w, hips: h } = this;
+    if (!a || !w || !h) return;
+    a.reset().setEffectiveWeight(1).play();
+    a.time = SkinDriver.HOLSTER.IdleSheathe[0] * a.getClip().duration;
+    this.mixer.update(0);
+    this.object.updateMatrixWorld(true);
+    this.mount = h.matrixWorld.clone().invert().multiply(w.matrixWorld);
+    a.stop();
+  }
+
   has(name: string) {
     return this.clips.has(name);
   }
@@ -341,7 +370,10 @@ export class SkinDriver {
     if (on) {
       this.object.updateMatrixWorld(true);
       if (!this.holster)
-        this.holster = h.matrixWorld.clone().invert().multiply(w.matrixWorld); // the weapon, as seen from the hips
+        this.holster =
+          !win && this.mount
+            ? this.mount
+            : h.matrixWorld.clone().invert().multiply(w.matrixWorld); // the weapon, as seen from the hips
       this.m4
         .multiplyMatrices(h.matrixWorld, this.holster)
         .premultiply(this.m4.clone().copy(w.parent.matrixWorld).invert());
@@ -394,6 +426,16 @@ export class SkinDriver {
     const m = this.object.getObjectByName("Mace");
     return m ? m.localToWorld(out.set(0, 0.67, 0)) : null;
   }
+  /** A hand's weapon in the world: the mace head or the middle of the shield's face, and its turn; false without one. */
+  weaponFrame(hand: "right" | "left", pos: THREE.Vector3, q: THREE.Quaternion) {
+    const right = hand === "right",
+      n = this.object.getObjectByName(right ? "Mace" : "Shield");
+    if (!n) return false;
+    n.updateWorldMatrix(true, false);
+    n.localToWorld(right ? pos.set(0, 0.67, 0) : pos.set(0, 0.1, 0.02));
+    n.getWorldQuaternion(q);
+    return true;
+  }
 
   private go(name: string, fade: number) {
     const next = this.clips.get(name) ?? this.clips.get(this.idle)!;
@@ -420,9 +462,7 @@ export class SkinDriver {
         a = this.go(name, s.action + name !== this.was ? 0.07 : 0);
       this.was = s.action + name;
       a.timeScale = 0;
-      this.frac =
-        s.pin ??
-        (s.move ? s.move.tempo.frac(s.move.key, clamp(s.k)) : clamp(s.k));
+      this.frac = clamp(s.k);
       a.time = (from + this.frac * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
       if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
       if (s.action === "roll" || s.action === "dodge") yaw = s.heading; // step toward where the dodge goes

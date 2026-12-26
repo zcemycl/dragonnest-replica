@@ -76,7 +76,7 @@ export function ClassSelect({ game }: { game: Game }) {
 
   return (
     <div
-      className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,11rem)_1fr] grid-rows-[auto_1fr_auto] gap-x-6 gap-y-3 overflow-y-auto p-4 md:p-7 [@media(max-height:500px)]:gap-y-1 [@media(max-height:500px)]:p-3 lg:grid-cols-[12rem_1fr_20rem]"
+      className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,11rem)_1fr] grid-rows-[auto_1fr_auto] gap-x-6 gap-y-3 overflow-y-auto bg-(image:--lobby-shade) p-4 md:p-7 lg:bg-(image:--lobby-shade-wide) [@media(max-height:500px)]:gap-y-1 [@media(max-height:500px)]:p-3 lg:grid-cols-[12rem_1fr_20rem]"
       style={tintVars(c.tint)}
     >
       <header className="col-span-full flex items-baseline justify-between gap-4">

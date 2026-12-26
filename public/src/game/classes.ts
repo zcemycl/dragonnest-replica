@@ -54,7 +54,7 @@ export const CLASSES: ClassDef[] = [
       outfit: "coat",
     },
     skills: [
-      // The user's skills, keys 1-8.
+      // The user's skills, keys 1-8. Their blows are in MADE_HITS; the steps do the rest.
       {
         name: "Lightning Lunge",
         ribbon: "Bolt",
@@ -66,11 +66,9 @@ export const CLASSES: ClassDef[] = [
           {
             kind: "charge",
             at: 0.15,
-            dmg: 140,
+            dmg: 0,
             len: 8,
-            launch: 5,
             dur: 0.7,
-            power: 2,
           },
         ],
       }, // a 0.7 s shield-first run, then a spinning shield shove
@@ -85,11 +83,9 @@ export const CLASSES: ClassDef[] = [
           {
             kind: "cross",
             at: 1.0,
-            dmg: 200,
+            dmg: 0,
             r: 3.4,
             len: 8,
-            launch: 8,
-            power: 3,
           },
         ],
       },
@@ -113,11 +109,9 @@ export const CLASSES: ClassDef[] = [
           {
             kind: "leap",
             at: 0.1,
-            dmg: 220,
+            dmg: 0,
             r: 5.5,
             len: 6,
-            launch: 10,
-            power: 3,
           },
         ],
       },
@@ -132,11 +126,9 @@ export const CLASSES: ClassDef[] = [
           {
             kind: "sanctum",
             at: 0.75,
-            dmg: 32,
+            dmg: 0,
             r: 4.5,
             dur: 5,
-            launch: 1.5,
-            power: 1,
           },
         ],
       }, // the hand meets the floor at frame 24 of 39 (0.8 s)
@@ -151,12 +143,11 @@ export const CLASSES: ClassDef[] = [
           {
             kind: "channel",
             at: 0.25,
-            dmg: 26,
+            dmg: 0,
             r: 0.8,
             dur: 3,
             min: 0.4,
             len: 20,
-            power: 1,
           },
         ],
       },
@@ -171,11 +162,9 @@ export const CLASSES: ClassDef[] = [
           {
             kind: "beacon",
             at: 0.28,
-            dmg: 140,
+            dmg: 0,
             r: 5,
-            launch: 3,
             heal: 250,
-            power: 2,
           },
         ],
       },
