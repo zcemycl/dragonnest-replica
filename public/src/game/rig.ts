@@ -639,6 +639,8 @@ export class Rig {
   sheathed = false;
   /** Re-times every move, as set in debug mode; null plays them as made. */
   tempo: Tempo | null = null;
+  /** The bow arm's shot (clip ArmsShot), 0-1, laid over whatever the legs play; null: the arms go with the rest. */
+  arms: number | null = null;
   private key = "";
   clipOf(a: Action) {
     return this.skin?.clipOf(a) ?? "";
@@ -781,6 +783,7 @@ export class Rig {
       guard: this.guard,
       sheathed: this.sheathed,
       tempo: this.tempo,
+      arms: this.arms,
     });
     this.glow.uFlash.value = damp(this.glow.uFlash.value, 0, 14, dt);
     this.blob.position.y = 0.04 - y;

@@ -1,7 +1,7 @@
 /** [white-hot core, main hue, deep shade] */
 export type Tint = readonly [number, number, number];
 
-export type ClassId = "cleric";
+export type ClassId = "cleric" | "archer";
 
 export type StepKind =
   | "spin"
@@ -136,6 +136,10 @@ export interface ClassDef {
   look: Look;
   /** Skinned model under public/, used in place of the primitive body. */
   model?: string;
+  /** Seconds the clip that takes the weapon in hand lasts when a run starts (LOBBY_START.draw when left out). */
+  draw?: number;
+  /** Her dodge, when it is not the fencing step: seconds its clip lasts, seconds until she can act, and metres it carries her. */
+  dodge?: { dur: number; busy: number; len: number };
   /** Outfits to pick from on the ready stage, each its own model with the same rig and clips; the first is the default. */
   costumes?: Costume[];
   /** On the bar in order: keys 1-0, - and = on page one, Z flips to the next twelve. */

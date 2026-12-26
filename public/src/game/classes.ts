@@ -178,6 +178,34 @@ export const CLASSES: ClassDef[] = [
       },
     ],
   },
+  {
+    // Her model and clips: art/characters/archer01 (draw.py, export.py).
+    id: "archer",
+    name: "Archer",
+    epithet: "Arrow of the Greenwood",
+    ranged: true,
+    weapon: "bow",
+    tint: T.leaf,
+    model: "models/archer01.glb",
+    draw: 1.45, // she reaches behind her for the bow
+    dodge: { dur: 0.58, busy: 0.5, len: 3 }, // a cartwheel
+    blurb:
+      "Shoots on the move: her legs keep walking while the arrows fly. The faster you click, the faster she draws. No skills yet.",
+    look: {
+      skin: 0xffe2cc,
+      hair: 0xf0c83c,
+      eye: "#3aa0a0",
+      main: 0x3f9a18,
+      trim: 0xc8642a,
+      dark: 0x2c3020,
+      metal: 0xb8b098,
+      glow: 0x58c8ff,
+      hairStyle: "long",
+      hat: "circlet",
+      outfit: "light",
+    },
+    skills: [],
+  },
 ];
 
 export const classById = (id: string) =>

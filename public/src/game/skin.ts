@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { modelUrl } from "@/constants";
+import { ArmsLayer } from "./arms-layer";
 import type { Tempo } from "@/types";
 import { clamp, damp } from "./util";
 
@@ -14,13 +15,14 @@ export interface SkinModel {
 const cache = new Map<string, Promise<SkinModel>>();
 export function loadSkin(path: string): Promise<SkinModel> {
   const url = modelUrl(path);
-  if (!cache.has(url))
-    cache.set(
-      url,
-      new GLTFLoader()
-        .loadAsync(url)
-        .then((g) => ({ scene: g.scene, clips: g.animations })),
-    );
+  if (!cache.has(url)) {
+    const get = () => new GLTFLoader().loadAsync(url),
+      model = get()
+        .catch(get) // a dropped connection: once more
+        .then((g) => ({ scene: g.scene, clips: g.animations }));
+    model.catch(() => cache.delete(url)); // and afresh the next time it is asked for
+    cache.set(url, model);
+  }
   return cache.get(url)!;
 }
 
@@ -112,6 +114,7 @@ const LOOPS = new Set([
   "WalkBack",
   "WalkLeft",
   "WalkRight",
+  "LegsWalk",
   ...Object.values(GUARD),
 ]);
 /** Ground speed (m/s) at which each cycle's planted foot keeps still; the cycle plays faster or slower to match. */
@@ -125,6 +128,7 @@ const STRIDE: Record<string, number> = {
   GuardBack: 1.1,
   GuardLeft: 1.1,
   GuardRight: 1.1,
+  LegsWalk: 0.72,
   RunUnarmed: 3.5, // sheathe.py RUN_STRIDE: a longer, looser stride than Run
 };
 
@@ -141,6 +145,8 @@ export interface SkinState {
   sheathed?: boolean;
   /** The loops' timing; null: as made. */
   tempo?: Tempo | null;
+  /** How far through the bow's shot the arms are (0-1); null: they play the same clip as the legs. */
+  arms?: number | null;
 }
 
 /** Plays the model's own clips for whatever the rig is doing, crossfading so nothing pops. */
@@ -209,6 +215,7 @@ export class SkinDriver {
   private mount?: THREE.Matrix4;
   private readonly m4 = new THREE.Matrix4();
 
+  private readonly arms?: ArmsLayer;
   private readonly stride: Record<string, number>;
   private readonly clipFor: (action: string) => ClipRef | undefined;
 
@@ -249,7 +256,10 @@ export class SkinDriver {
       this.grip.s.copy(this.weapon.scale);
     }
     this.mixer = new THREE.AnimationMixer(o);
+    const shot = model.clips.find((c) => c.name === ArmsLayer.CLIP);
+    if (shot) this.arms = new ArmsLayer(o, shot);
     for (const c of model.clips) {
+      if (c === shot) continue;
       const a = this.mixer.clipAction(c);
       if (!LOOPS.has(c.name)) {
         a.setLoop(THREE.LoopOnce, 1);
@@ -274,7 +284,8 @@ export class SkinDriver {
     const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(),
       m = new THREE.Matrix4();
     o.traverse((n) => {
-      if (!(n instanceof THREE.SkinnedMesh) || !/^Body/.test(n.name)) return;
+      if (!(n instanceof THREE.SkinnedMesh) || !/^(Body|Boot_)/.test(n.name))
+        return;
       const pos = n.geometry.attributes.position,
         idx: number[] = [];
       for (let i = 0; i < pos.count; i++)
@@ -449,6 +460,8 @@ export class SkinDriver {
 
   update(dt: number, s: SkinState) {
     let yaw = 0;
+    this.arms?.lift(); // off, so the mixer goes on from its own pose
+    const aiming = !!this.arms && typeof s.arms === "number";
     const rate = (n: string) => {
       const a = this.clips.get(n);
       return s.tempo && a
@@ -458,7 +471,14 @@ export class SkinDriver {
     if (s.action) {
       const ref =
         (s.action === "skill" ? s.clip : this.clipFor(s.action)) ?? "Cast";
-      const [name, from, to] = typeof ref === "string" ? [ref, 0, 1] : ref,
+      const [made, from, to] = typeof ref === "string" ? [ref, 0, 1] : ref,
+        // a cartwheel has two sides: going right, her right leads, so she faces the fight over it
+        name =
+          s.action === "dodge" &&
+          Math.sin(s.heading) < -0.01 &&
+          this.clips.has("DodgeRight")
+            ? "DodgeRight"
+            : made,
         a = this.go(name, s.action + name !== this.was ? 0.07 : 0);
       this.was = s.action + name;
       a.timeScale = 0;
@@ -478,7 +498,8 @@ export class SkinDriver {
         back = sh ? ahead : gd ? GUARD.back : "WalkBack",
         left = sh ? ahead : gd ? GUARD.left : "WalkLeft",
         right = sh ? ahead : gd ? GUARD.right : "WalkRight";
-      const ang = Math.atan2(s.x, s.z);
+      const ang = Math.atan2(s.x, s.z),
+        drawn = aiming && this.clips.has("LegsWalk");
       let q =
         Math.abs(ang) < 0.9
           ? ahead
@@ -487,18 +508,22 @@ export class SkinDriver {
             : s.x > 0
               ? left
               : right;
+      const reverse = drawn && q === back; // side-on behind the bow, she backs off with the same steps
+      if (drawn && (q === ahead || reverse)) q = "LegsWalk";
       if (!this.clips.has(q)) q = ahead; // no step that way: turn and go
       const toward =
-        q === ahead
+        q === ahead || (q === "LegsWalk" && !reverse)
           ? 0
-          : q === back
+          : q === back || reverse
             ? Math.PI
             : q === left
               ? Math.PI / 2
               : -Math.PI / 2;
       yaw = Math.atan2(Math.sin(ang - toward), Math.cos(ang - toward)); // diagonals lean the body part of the way
       this.go(q, 0.15).timeScale =
-        clamp(s.speed / (this.stride[q] ?? 1), 0.6, 2.2) * rate(q);
+        clamp(s.speed / (this.stride[q] ?? 1), 0.6, drawn ? 3 : 2.2) *
+        rate(q) *
+        (reverse ? -1 : 1);
     } else {
       const idle =
         s.guard && this.clips.has(GUARD.idle)
@@ -512,15 +537,17 @@ export class SkinDriver {
       this.was = "";
       this.frac = 0;
     }
+    const wheel = s.action === "dodge" && this.clips.has("DodgeRight"); // it turns with the fade into the clip
     // spins and rolls snap, everything else turns smoothly
     this.yaw =
       s.action === "spin" || s.action === "roll"
         ? yaw
         : this.yaw +
           Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw)) *
-            (1 - Math.exp(-14 * dt));
+            (1 - Math.exp(-(wheel ? 45 : 14) * dt));
     this.object.rotation.y = this.yaw;
     this.mixer.update(dt);
+    this.arms?.lay(dt, s.arms ?? null, this.yaw, s.action ? 45 : 12);
     this.hang(s);
     // sit the soles of whatever is playing (blended through crossfades) on the ground
     let w = 0,

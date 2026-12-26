@@ -33,6 +33,7 @@ import { Stage } from "./stage";
 import { ARENA_RADIUS, World } from "./world";
 import { hud, setMouse } from "./store";
 import {
+  BOW,
   CLIP_FPS,
   HEAVY_HIT_DMG,
   LOBBY_START,
@@ -254,9 +255,11 @@ const TOUCH_STEP = 0.00026;
 const PACE = { ahead: 6.4, side: 5.6, back: 4.4 };
 /** Walking behind the raised shield (m/s), any direction. */
 const GUARD_PACE = 2.4;
+/** The dodge of a class that has none of its own: one fencing step (ClassDef.dodge). */
+const STEP_ASIDE = { dur: 0.36, busy: 0.3, len: 2 };
 /** The renderer's exposure as tuned; the debug panel's brightness scales it. */
 const EXPOSURE = 1.12;
-/** Tab: putting the mace on the hip and taking it back (s; clips IdleSheathe and IdleDraw). */
+/** Tab: putting the weapon away (mace on the hip, bow on the back) and taking it back (s; clips IdleSheathe and IdleDraw). */
 const SHEATHE_TIME = 1,
   DRAW_TIME = 0.8;
 /** Too many hits: this many landing within STAGGER_WINDOW seconds knock him off balance into the Stagger clip. */
@@ -323,6 +326,10 @@ export class Game {
   private castId = 0;
   /** The plain attack under way, 0 for none: like a cast, a strong blow breaks it off. */
   private swingId = 0;
+  /** The bow is up: how far the shot is (0-1, 1: drawn and waiting), whether its arrow is gone, and seconds until the bow sinks. It never roots her: the legs walk on. */
+  private bow: { t: number; loosed: boolean; hold: number } | null = null;
+  /** Fast clicking speeds the bow up: when the last click came, and the pace it asks for. */
+  private readonly click = { at: 0, pace: BOW.pace as number };
   private onInterrupt: (() => void)[] = [];
   private readonly carried = new Carried();
   private wardSign: ReturnType<Fx["shieldSign"]> | null = null;
@@ -689,6 +696,7 @@ export class Game {
     this.rooted = this.airCast = this.queued = false;
     // a move cut off by the end of the last run
     this.castId = this.swingId = 0;
+    this.bow = null;
     this.onInterrupt = [];
     this.clocks = [];
     this.due = [];
@@ -1537,11 +1545,12 @@ export class Game {
 
   /** In a skill or a plain attack. */
   private get acting() {
-    return !!(this.castId || this.swingId);
+    return !!(this.castId || this.swingId) || this.shooting;
   }
   /** Stop the skill or attack in progress at once: its pending steps and running tasks are dropped, he is free to move. */
   private interrupt() {
     const id = this.castId || this.swingId;
+    this.bow = null;
     if (!id || this.cut > 0) return; // the awakening's cut-in plays out
     this.timers = this.timers.filter((t) => t.owner !== id);
     this.tasks = this.tasks.filter((t) => t.owner !== id);
@@ -1945,6 +1954,79 @@ export class Game {
     if (only) this.doMove(only);
     else this.attackNow();
   }
+  /** A click of the attack: kept until the move under way is done. */
+  private press() {
+    const now = performance.now(),
+      gap = (now - this.click.at) / 1000;
+    this.click.at = now;
+    this.click.pace =
+      gap < BOW.shot
+        ? clamp((BOW.shot / gap) * 1.15, BOW.pace, BOW.fastest) // a little ahead of the clicks, so none is lost
+        : BOW.pace;
+    this.queued = true;
+  }
+  /** The bow is in the middle of a shot; the next one waits for it. */
+  private get shooting() {
+    return !!this.bow && this.bow.t < 1;
+  }
+  private drawBow() {
+    const hero = this.hero!;
+    if (this.shooting) return;
+    this.takeAim();
+    if (hero.playing && hero.clipName !== "Jump") hero.stop(); // the tail of a dodge gives way
+    this.bow = { t: 0, loosed: false, hold: BOW.hold };
+  }
+  /** Moves the shot on, and lets the arrow go when the clip does. */
+  private stepBow(dt: number) {
+    const hero = this.hero!,
+      b = this.bow;
+    if (!b) return;
+    // a hit, a dodge, a win: whatever else she plays takes the arms back
+    if (
+      !this.heroAlive ||
+      this.ended ||
+      (hero.playing && hero.clipName !== "Jump")
+    ) {
+      this.bow = null;
+      return;
+    }
+    if (b.t >= 1) {
+      b.hold -= dt;
+      if (b.hold <= 0) this.bow = null;
+      return;
+    }
+    const quick = performance.now() - this.click.at < BOW.shot * 1000;
+    b.t = Math.min(
+      1,
+      b.t + (dt * (quick ? this.click.pace : BOW.pace)) / BOW.shot,
+    );
+    if (b.t >= BOW.loose && !b.loosed) {
+      b.loosed = true;
+      this.looseArrow();
+    }
+  }
+  private looseArrow() {
+    const t = this.def.tint,
+      p =
+        this.hero!.nodeWorld("Bow_Rest", new THREE.Vector3()) ??
+        this.chest().add(forward(this.yaw, 0.7));
+    this.takeAim(); // she may have walked on since the click
+    const vel = this.aimed.clone().sub(p),
+      ahead = forward(this.yaw, 1);
+    if (vel.dot(ahead) < 1) vel.copy(ahead); // aimed at her own feet: straight on
+    sfx.shot();
+    this.fx.flash(p, t, 0.6);
+    this.shoot({
+      mesh: this.missile("arrow", t, 1),
+      pos: p,
+      vel: vel.setLength(BOW.speed),
+      dmg: BOW.dmg,
+      tint: t,
+      burst: 0.9,
+      life: BOW.life,
+      trail: 1,
+    });
+  }
   private attackActs(): Action[] {
     return this.def.weapon === "mace"
       ? ["bashA", "bashB", "bashC", "finish"]
@@ -1959,6 +2041,7 @@ export class Game {
       this.guardT > 0
     )
       return;
+    if (this.def.weapon === "bow") return this.drawBow();
     // the mace chain is three pitch-like throws and a spinning lunge (art/characters/anime_male/combo.py); other weapons swing four times
     const hits = 4;
     const i = this.chainT > 0 ? this.chain % hits : 0,
@@ -1978,8 +2061,7 @@ export class Game {
         dur + 0.12,
       );
       sfx.shot();
-      const kind: Missile = this.def.weapon === "bow" ? "arrow" : "orb",
-        n = last ? 3 : 1;
+      const n = last ? 3 : 1;
       this.after(0.06, () => {
         for (let j = 0; j < n; j++) {
           const p = this.chest().add(forward(this.yaw, 0.7)),
@@ -1990,11 +2072,7 @@ export class Game {
               .applyAxisAngle(UP, (j - (n - 1) / 2) * 0.16);
           this.fx.flash(p, t, 0.8);
           this.shoot({
-            mesh: this.missile(
-              kind,
-              t,
-              kind === "arrow" ? 1 : last ? 0.42 : 0.3,
-            ),
+            mesh: this.missile("orb", t, last ? 0.42 : 0.3),
             pos: p,
             vel,
             dmg: last ? 60 : 46,
@@ -2194,6 +2272,7 @@ export class Game {
   private settled() {
     return (
       this.busy <= 0 &&
+      !this.bow &&
       !this.rooted &&
       this.guardT <= 0 &&
       !this.hero!.playing &&
@@ -2220,6 +2299,7 @@ export class Game {
       return s.hostile;
     });
     this.castId = this.swingId = 0;
+    this.bow = null;
     this.endGuard();
     this.rooted = this.airCast = this.queued = false;
     this.busy = this.safe = this.attackLock = this.chainT = 0;
@@ -2292,7 +2372,8 @@ export class Game {
       return;
     this.dodgeCd = 0.75;
     this.swingId = 0;
-    this.busy = 0.3;
+    const { dur, busy, len } = this.def.dodge ?? STEP_ASIDE;
+    this.busy = busy;
     this.attackLock = 0;
     const held = this.held();
     this.followView();
@@ -2300,16 +2381,20 @@ export class Game {
     this.hero!.stop(); // out of a parry or a jump too
     this.hero!.play(
       this.hero!.hasClip("Dodge") ? "dodge" : "roll",
-      0.36,
+      dur,
       false,
       held ?? 0,
-    ); // a fencing step when the model has one sfx.dodge(); this.fx.puff(this.heroPos, 4, 1);
-    if (!this.hero!.moveKey) this.safe = Math.max(this.safe, 0.42); // no clip to set i-frames on
+    ); // the model's own dodge when it has one
+    sfx.dodge();
+    this.fx.puff(this.heroPos, 4, 1);
+    if (!this.hero!.moveKey) this.safe = Math.max(this.safe, dur + 0.06); // no clip to set i-frames on
     const yaw = this.yaw + (held ?? 0);
-    const clock = this.startClock(this.hero!.moveKey ?? "", 0.36);
-    /* about 2 m: one fencing step */ this.as({ owner: 0, clock }, () =>
-      this.run(0.34, (k, dt) => {
-        this.heroPos.add(forward(yaw, 8.4 * (1 - k * 0.6) * dt));
+    const clock = this.startClock(this.hero!.moveKey ?? "", dur);
+    this.as({ owner: 0, clock }, () =>
+      this.run(dur - 0.02, (k, dt) => {
+        // fast off the mark, slower at the end; the 0.7 is what that leaves of the distance
+        const v = len / 0.7 / (dur - 0.02);
+        this.heroPos.add(forward(yaw, v * (1 - k * 0.6) * dt));
       }),
     );
   }
@@ -2361,7 +2446,7 @@ export class Game {
   setAttack(on: boolean) {
     if (on && !this.playing) return;
     this.mouse = on;
-    if (on) this.queued = true;
+    if (on) this.press();
   }
   touchDodge() {
     if (this.playing && this.may("Dodge")) this.dodge();
@@ -3580,9 +3665,11 @@ export class Game {
     } // try anything, again and again
     if (!this.quiet) this.debugTools.step(dt);
 
+    this.stepBow(dt);
     if (
       (this.mouse || this.keys.has("KeyJ") || this.queued) &&
-      this.busy <= 0.02
+      this.busy <= 0 && // as attackNow asks, or the click would be spent on nothing
+      !this.shooting
     ) {
       this.queued = false;
       this.attack();
@@ -3592,10 +3679,11 @@ export class Game {
       this.busy <= 0 && this.heroAlive && !this.rooted && !this.ended
         ? this.held()
         : null;
-    // Mace away: the first move of the fight (a swing, a skill, a dodge, a jump, the guard, a hit) has it back in hand.
+    // Weapon away: the first move of the fight (a swing, a shot, a skill, a dodge, a jump, the guard, a hit) has it back in hand.
     if (
       this.sheathed &&
       (this.guardT > 0 ||
+        !!this.bow ||
         (hero.playing &&
           !(hero.playing === "skill" && hero.clipName === "IdleSheathe")))
     )
@@ -3608,9 +3696,11 @@ export class Game {
       speed =
         this.guardT > 0
           ? GUARD_PACE
-          : this.sheathed
-            ? PACE.ahead // he turns and runs the way he goes
-            : lerp(PACE.side, z > 0 ? PACE.ahead : PACE.back, Math.abs(z));
+          : this.bow
+            ? BOW.walk
+            : this.sheathed
+              ? PACE.ahead // he turns and runs the way he goes
+              : lerp(PACE.side, z > 0 ? PACE.ahead : PACE.back, Math.abs(z));
       this.yaw = dampAngle(this.yaw, this.camYaw, 16, dt);
       H.add(forward(this.yaw + held, speed * dt));
     } else if (!this.rooted) {
@@ -3675,6 +3765,7 @@ export class Game {
       turn: wrapAngle(now - was) / Math.max(dt, 1e-4),
       look: clamp(wrapAngle(this.camYaw - now), -LOOK.side, LOOK.side),
     };
+    hero.arms = this.bow?.t ?? null;
     // a move begun in this step starts with its clock, on the next
     hero.update(dt, speed, H.y, steps, this.move === began ? dt : 0);
     this.followHits();
@@ -4153,7 +4244,7 @@ export class Game {
       if (e.button === 0) {
         this.debugTools.stop();
         this.mouse = true;
-        this.queued = true;
+        this.press();
       }
       if (e.button === 2) this.drag = true;
     });
@@ -4168,7 +4259,7 @@ export class Game {
           !this.frozen
         ) {
           this.debugTools.stop();
-          this.queued = true;
+          this.press();
         }
         this.drag = false;
         return;

@@ -1,3 +1,4 @@
+export { BOW } from "./bow";
 export {
   ANCHOR_HINTS,
   AREA_SPAN,

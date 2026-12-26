@@ -75,7 +75,7 @@ export class Stage {
     const rig = this.rig;
     if (!rig?.sheathed || !rig.hasClip("IdleDraw")) return this.armed();
     rig.sheathed = false;
-    rig.skill("IdleDraw", LOBBY_START.draw);
+    rig.skill("IdleDraw", this.def?.draw ?? LOBBY_START.draw);
     this.lobby.blow();
   }
   private armed() {
