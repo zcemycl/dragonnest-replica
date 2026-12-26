@@ -190,7 +190,7 @@ export const CLASSES: ClassDef[] = [
     draw: 1.45, // she reaches behind her for the bow
     dodge: { dur: 0.58, busy: 0.5, len: 3 }, // a cartwheel
     blurb:
-      "Shoots on the move: her legs keep walking while the arrows fly. The faster you click, the faster she draws. Click during a dodge for a Dodge Shot.",
+      "Shoots on the move: her legs keep walking while the arrows fly. The faster you click, the faster she draws. Click during a dodge for a Dodge Shot, or dodge again to salto further.",
     look: {
       skin: 0xffe2cc,
       hair: 0xf0c83c,

@@ -14,6 +14,8 @@ export interface Throw {
   effect: HitEffect;
   launch: number;
   push: number;
+  /** It floats even a big foe, whatever its power. */
+  lift?: boolean;
 }
 
 /** A hit that strikes again every so often for a while (s). */

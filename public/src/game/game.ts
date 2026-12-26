@@ -35,6 +35,7 @@ import { hud, setMouse } from "./store";
 import {
   BOW,
   DODGE_SHOT,
+  SALTO,
   CLIP_FPS,
   HEAVY_HIT_DMG,
   LOBBY_START,
@@ -121,6 +122,8 @@ interface Blow {
 }
 
 interface Shot {
+  /** How it throws what it hits, when not by launch and push alone. */
+  throw?: Throw;
   mesh: THREE.Object3D;
   pos: THREE.Vector3;
   vel: THREE.Vector3;
@@ -284,8 +287,10 @@ const PACE = { ahead: 6.4, side: 5.6, back: 4.4 };
 const GUARD_PACE = 2.4;
 /** The dodge of a class that has none of its own: one fencing step (ClassDef.dodge). */
 const STEP_ASIDE = { dur: 0.36, busy: 0.3, len: 2 };
+/** What any arrow of hers does to a foe: up it goes, a big one too. */
+const ARROW_THROW: Throw = { ...throwOf(BOW.lift, 3), lift: true };
 /** A direction key pressed again within this many ms of its last press dodges that way. */
-const DOUBLE_TAP = 250;
+const DOUBLE_TAP = 180;
 /** The keys a double tap dodges on. */
 const WALK_KEYS = [
   "KeyW",
@@ -367,10 +372,22 @@ export class Game {
   /** The plain attack under way, 0 for none: like a cast, a strong blow breaks it off. */
   private swingId = 0;
   /** The bow is up: how far the shot is (0-1, 1: drawn and waiting), whether its arrow is gone, and seconds until the bow sinks. It never roots her: the legs walk on. */
-  private bow: { t: number; loosed: boolean; hold: number } | null = null;
+  private bow: {
+    t: number;
+    loosed: boolean;
+    hold: number;
+    since: number;
+  } | null = null;
   /** Fast clicking speeds the bow up: when the last click came, and the pace it asks for. */
   private readonly click = { at: 0, pace: BOW.pace as number };
   /** The archer's last dodge while a click can still turn it into a Dodge Shot: where the shot would take her, the run that moves her, seconds left, and whether the click came. */
+  /** The archer's dodge while a second press can still make it a salto: the way that dodge went, seconds left, and the way asked for. */
+  private leap: {
+    way: number;
+    run: Task;
+    left: number;
+    next: number | null;
+  } | null = null;
   private dodged: {
     to: THREE.Vector3;
     run?: Task;
@@ -761,7 +778,7 @@ export class Game {
     this.rooted = this.airCast = this.queued = false;
     // a move cut off by the end of the last run
     this.castId = this.swingId = 0;
-    this.bow = this.dodged = null;
+    this.bow = this.dodged = this.leap = null;
     this.onInterrupt = [];
     this.clocks = [];
     this.due = [];
@@ -1628,7 +1645,7 @@ export class Game {
   /** Stop the skill or attack in progress at once: its pending steps and running tasks are dropped, he is free to move. */
   private interrupt() {
     const id = this.castId || this.swingId;
-    this.bow = this.dodged = null;
+    this.bow = this.dodged = this.leap = null;
     this.endSniper();
     if (!id || this.cut > 0) return; // the awakening's cut-in plays out
     this.timers = this.timers.filter((t) => t.owner !== id);
@@ -2085,7 +2102,7 @@ export class Game {
     this.dodged = null;
     this.takeAim();
     if (hero.playing && hero.clipName !== "Jump") hero.stop(); // the tail of a dodge gives way
-    this.bow = { t: 0, loosed: false, hold: BOW.hold };
+    this.bow = { t: 0, loosed: false, hold: BOW.hold, since: 0 };
   }
   /** Moves the shot on, and lets the arrow go when the clip does. */
   private stepBow(dt: number) {
@@ -2101,6 +2118,7 @@ export class Game {
       this.bow = null;
       return;
     }
+    if (b.loosed) b.since += dt;
     if (b.t >= 1) {
       b.hold -= dt;
       if (this.sniper?.left === 0) this.endSniper(); // the last arrow has gone
@@ -2127,9 +2145,39 @@ export class Game {
           size,
           life,
           pierce: true,
+          tint: SNIPER.tint as Tint,
         });
+        this.fx.ring(this.heroPos, 2, SNIPER.tint as Tint, 0.35);
+        this.shake(0.08);
       } else this.looseArrow();
     }
+  }
+  /**
+   * How far through the bow's clip she is (0-1), or null with no shot under way. In the Sniper Stand the clip is re-timed:
+   * the draw speeds up into the release, and then she whips back to the start of the next draw.
+   */
+  private armsAt() {
+    const b = this.bow;
+    if (!b || !this.sniper) return b?.t ?? null;
+    const { snap, back } = SNIPER,
+      { loose } = BOW;
+    if (!b.loosed) return loose * Math.min(1, b.t / loose) ** snap;
+    const u = Math.min(1, b.since / back);
+    return loose + (1 - loose) * (1 - (1 - u) ** 2);
+  }
+  /** The Sniper Stand's look: the bow and arrow darken to green as she draws, and green light rises round her feet. */
+  private stepSniperLook(dt: number) {
+    const b = this.bow,
+      drawing = !!this.sniper && !!b && !b.loosed;
+    this.hero!.tintBow(
+      SNIPER.green,
+      drawing ? clamp((b.t / BOW.loose) * 2) : 0,
+    );
+    if (!this.sniper) return;
+    const t = SNIPER.tint as Tint;
+    if (Math.random() < dt * 14) this.fx.motes(this.heroPos, t, 1, 0.9, 1.6);
+    if (Math.floor(this.time / 0.9) !== Math.floor((this.time - dt) / 0.9))
+      this.fx.ring(this.heroPos, 1.4, t, 0.8);
   }
   /** Where a Dodge Shot begun here ends: straight back from the way the view looks. */
   private behind() {
@@ -2195,14 +2243,16 @@ export class Game {
     size = 1,
     life = BOW.life,
     pierce = false,
+    tint = this.def.tint,
   }: {
     dmg?: number;
     speed?: number;
     size?: number;
     life?: number;
     pierce?: boolean;
+    tint?: Tint;
   } = {}) {
-    const t = this.def.tint,
+    const t = tint,
       p =
         this.hero!.nodeWorld("Bow_Rest", new THREE.Vector3()) ??
         this.chest().add(forward(this.yaw, 0.7));
@@ -2221,13 +2271,15 @@ export class Game {
     this.fx.flash(p, t, 0.6 * size);
     this.shoot({
       mesh: this.missile("arrow", t, size),
+      launch: BOW.lift,
+      throw: ARROW_THROW,
       pos: p,
       vel: vel.setLength(speed),
       dmg,
       tint: t,
       burst: 0.9,
       life,
-      trail: pierce ? 2 : 1,
+      trail: pierce ? 6 : 1,
       pierce: pierce ? new Set() : undefined,
     });
   }
@@ -2250,6 +2302,8 @@ export class Game {
     sfx.shot();
     this.shoot({
       mesh: this.missile("arrow", this.def.tint, size),
+      launch: BOW.lift,
+      throw: ARROW_THROW,
       pos: p,
       vel: to.sub(p).setLength(speed),
       dmg,
@@ -2275,6 +2329,8 @@ export class Game {
     if (i % 3 === 0) sfx.shot(); // 20 a second would be one long noise
     this.shoot({
       mesh: this.missile("arrow", this.def.tint, size),
+      launch: BOW.lift,
+      throw: ARROW_THROW,
       pos: p,
       vel,
       gravity,
@@ -2573,7 +2629,7 @@ export class Game {
       return s.hostile;
     });
     this.castId = this.swingId = 0;
-    this.bow = this.dodged = null;
+    this.bow = this.dodged = this.leap = null;
     this.endGuard();
     this.endSniper();
     this.rooted = this.airCast = this.queued = false;
@@ -2636,6 +2692,13 @@ export class Game {
   }
 
   private dodge() {
+    const leap = this.leap;
+    if (leap && !this.frozen) {
+      // the second press waits for the cartwheel to land
+      const held = this.held();
+      leap.next = held === null ? leap.way : this.camYaw + held;
+      return;
+    }
     if (
       this.frozen ||
       this.dodgeCd > 0 ||
@@ -2686,6 +2749,69 @@ export class Game {
             shot: false,
           }
         : null;
+    this.leap = this.hero!.hasClip(SALTO.clip)
+      ? {
+          way: yaw,
+          run: this.tasks[this.tasks.length - 1],
+          left: dur + SALTO.late,
+          next: null,
+        }
+      : null;
+  }
+  /** A second dodge press waits here for the cartwheel to land. */
+  private stepLeap(dt: number) {
+    const l = this.leap;
+    if (!l) return;
+    l.left -= dt;
+    if (
+      !this.heroAlive ||
+      this.ended ||
+      this.guardT > 0 ||
+      this.rooted ||
+      !!this.sniper ||
+      this.airCast ||
+      this.heroPos.y > 0.01
+    )
+      this.leap = null;
+    else if (l.next !== null && this.busy <= 0) this.salto(l.run, l.next);
+    else if (l.next === null && l.left <= 0) this.leap = null;
+  }
+  /** A side salto the way `way` (in the world), further than the dodge. */
+  private salto(cartwheel: Task, way: number) {
+    const hero = this.hero!,
+      { clip, dur, busy, len, height, off, down } = SALTO,
+      H = this.heroPos;
+    this.leap = this.dodged = this.bow = null;
+    this.queued = false;
+    this.swingId = 0;
+    this.tasks = this.tasks.filter((t) => t !== cartwheel);
+    this.dodgeCd = 0.75;
+    this.busy = busy;
+    this.attackLock = 0;
+    this.followView();
+    this.yaw = this.camYaw;
+    hero.stop();
+    hero.play("salto", dur, false, wrapAngle(way - this.yaw));
+    sfx.dodge();
+    this.fx.puff(H, 6, 1.2);
+    this.airCast = true; // the height is the salto's own, not gravity's
+    this.vy = 0;
+    this.as(
+      { owner: 0, clock: this.startClock(hero.moveKey ?? clip, dur) },
+      () =>
+        this.run(
+          dur - 0.02,
+          (k, dt) => {
+            H.addScaledVector(forward(way, 1), (len / (dur - 0.02)) * dt);
+            H.y = height * Math.sin(Math.PI * clamp((k - off) / (down - off)));
+          },
+          () => {
+            H.y = 0;
+            this.airCast = false;
+            this.fx.puff(H, 4, 1);
+          },
+        ),
+    );
   }
 
   /** Two quick presses of the same direction key dodge; the dodge goes where the keys held point. */
@@ -3206,6 +3332,8 @@ export class Game {
         this.queued = false;
         hero.stance = SNIPER.clip;
         fx.puff(H, 3, 0.6);
+        fx.ring(H, 2.6, SNIPER.tint as Tint, 0.7);
+        fx.motes(H, SNIPER.tint as Tint, 30, 1, 3);
         break;
       }
       case "rain": {
@@ -4056,6 +4184,7 @@ export class Game {
     if (this.ended) this.endSniper();
     this.stepBow(dt);
     this.stepDodged(dt);
+    this.stepLeap(dt);
     if (
       (this.mouse || this.keys.has("KeyJ") || this.queued) &&
       this.busy <= 0 && // as attackNow asks, or the click would be spent on nothing
@@ -4161,7 +4290,8 @@ export class Game {
       turn: wrapAngle(now - was) / Math.max(dt, 1e-4),
       look: clamp(wrapAngle(this.camYaw - now), -LOOK.side, LOOK.side),
     };
-    hero.arms = this.bow?.t ?? null;
+    hero.arms = this.armsAt();
+    this.stepSniperLook(dt);
     // a move begun in this step starts with its clock, on the next
     hero.update(dt, speed, H.y, steps, this.move === began ? dt : 0);
     this.followHits();
@@ -4196,11 +4326,12 @@ export class Game {
         s.mesh.rotation.x += s.spin * dt;
         s.mesh.rotation.z += s.spin * 0.6 * dt;
       } else s.mesh.lookAt(aim.copy(s.pos).add(s.vel));
-      for (let i = 0; i < (s.trail ?? 0); i++)
+      for (let i = 0; i < (s.trail ?? 0); i++) {
+        const back = (dt * i) / s.trail!; // spread over the stretch just flown, so a fast one leaves no gaps
         this.fx.glow.emit({
-          x: s.pos.x + rand(-0.1, 0.1),
-          y: s.pos.y + rand(-0.1, 0.1),
-          z: s.pos.z + rand(-0.1, 0.1),
+          x: s.pos.x - s.vel.x * back + rand(-0.1, 0.1),
+          y: s.pos.y - s.vel.y * back + rand(-0.1, 0.1),
+          z: s.pos.z - s.vel.z * back + rand(-0.1, 0.1),
           life: 0.3,
           size: s.trail! > 1 ? 0.8 : 0.4,
           sizeEnd: 0.05,
@@ -4208,6 +4339,7 @@ export class Game {
           gain: 1.3,
           alpha: 0.7,
         });
+      }
       let end = s.life <= 0 || (s.pos.y < 0.1 && (s.floor || s.vel.y < 0));
       if (!end && s.hostile)
         end = this.reachesHero(ball(s.pos, SHOT_RADIUS.foe));
@@ -4229,7 +4361,12 @@ export class Game {
       if (s.hostile) {
         if (this.foeBlow(ball(p, r))) this.hurtHero(s.dmg, p, 7, !!s.stops);
       } else if (!s.pierce)
-        this.area(p, r, s.dmg, { launch: s.launch, push: 3, tint: s.tint });
+        this.area(p, r, s.dmg, {
+          launch: s.launch,
+          push: 3,
+          tint: s.tint,
+          throw: s.throw,
+        });
       return false;
     });
   }
@@ -4247,7 +4384,16 @@ export class Game {
       for (const f of this.foes)
         if (f.alive && !struck.has(f) && this.reaches(at, f)) {
           struck.add(f);
-          this.strikeFoe(f, s.dmg, from, s.launch, 3, s.tint);
+          this.strikeFoe(
+            f,
+            s.dmg,
+            from,
+            s.launch,
+            3,
+            s.tint,
+            undefined,
+            s.throw,
+          );
           sfx.hit();
         }
     }
@@ -4346,6 +4492,35 @@ export class Game {
       g.fillRect(s[0] - w / 2 - 1, s[1] - 1, w + 2, 6);
       g.fillStyle = "#f0503a";
       g.fillRect(s[0] - w / 2, s[1], w * k, 4);
+    }
+    const head =
+      this.sniper && at(this.heroPos.clone().setY(this.heroPos.y + 2));
+    if (head) {
+      // the sniper's aim sign over her head: a scope's ring and hairs
+      const [x, y] = head;
+      g.globalAlpha = 1;
+      g.lineCap = "round";
+      for (const [w, c] of [
+        [5, "rgba(8,6,14,.75)"],
+        [2, `#${SNIPER.tint[1].toString(16).padStart(6, "0")}`],
+      ] as const) {
+        g.lineWidth = w;
+        g.strokeStyle = c;
+        g.beginPath();
+        g.arc(x, y, 10, 0, Math.PI * 2);
+        for (const [i, j] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          g.moveTo(x + i * 5, y + j * 5);
+          g.lineTo(x + i * 15, y + j * 15);
+        }
+        g.moveTo(x, y);
+        g.lineTo(x, y);
+        g.stroke();
+      }
     }
     if (!this.shot && !this.ended && !this.orbiting) {
       // crosshair, red while it is on a foe

@@ -159,6 +159,7 @@ export type Action =
   | "shootB"
   | "roll"
   | "dodge"
+  | "salto"
   | "hurt"
   | "air"
   | "down"
@@ -201,6 +202,7 @@ const ACTIONS: Record<Action, (p: Pose, k: number) => void> = {
   dodge: (p, k) => {
     lunge(p, Math.sin(k * Math.PI));
   },
+  salto: (p, k) => ACTIONS.dodge(p, k),
   bashB: (p, k) => bash(p, k, -1),
   // Shield push: draw it in, then drive it forward with a step.
   blow: (p, k) => ACTIONS.bashC(p, k),
@@ -644,6 +646,9 @@ export class Rig {
   /** The bow arm's shot (clip ArmsShot), 0-1, laid over whatever the legs play; null: the arms go with the rest. */
   arms: number | null = null;
   private key = "";
+  tintBow(color: number, k: number) {
+    this.skin?.tintBow(color, k);
+  }
   clipOf(a: Action) {
     return this.skin?.clipOf(a) ?? "";
   }

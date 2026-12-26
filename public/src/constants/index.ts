@@ -1,4 +1,4 @@
-export { AIR_RAIN, ARROW_SHOWER, BOW, DODGE_SHOT, SNIPER } from "./bow";
+export { AIR_RAIN, ARROW_SHOWER, BOW, DODGE_SHOT, SALTO, SNIPER } from "./bow";
 export {
   ANCHOR_HINTS,
   AREA_SPAN,

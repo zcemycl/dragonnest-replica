@@ -15,6 +15,8 @@ export const BOW = {
   speed: 34,
   life: 0.8,
   dmg: 46,
+  /** Every arrow of hers sends what it hits into the air (m/s upward); bosses alone stand firm. */
+  lift: 6,
 } as const;
 
 /**
@@ -41,6 +43,24 @@ export const DODGE_SHOT = {
 } as const;
 
 /**
+ * The side salto: Shift again (or another double tap) during her dodge. She flips side-on, further, toward the keys held
+ * (art: archer01/draw.py, "Salto left" and "Salto right").
+ */
+export const SALTO = {
+  clip: "Salto",
+  /** Seconds the clip takes, seconds until she can act again, and metres it carries her. */
+  dur: 0.7,
+  busy: 0.65,
+  len: 5,
+  /** How high she goes (m), and the points of the clip (0-1) at which her feet leave the floor and come back. */
+  height: 1.1,
+  off: 0.15,
+  down: 0.85,
+  /** Seconds after the dodge in which the second press still counts. */
+  late: 0.25,
+} as const;
+
+/**
  * Sniper Stand: she holds one spot, feet planted in a long lunge, until her arrows are spent. Every shot goes back and forth:
  * her weight starts on the left leg and goes back onto the right one as she draws, stays for the release, then comes forward again (art: archer01/draw.py, "Sniper stand"
  * and "Sniper shot"; the arms are the plain shot's, laid over it). How many arrows and their damage: the skill's step.
@@ -51,14 +71,20 @@ export const SNIPER = {
   shot: "SniperShot",
   /** Her shots here against the plain ones: slower, so that the shift of her weight can be seen. */
   pace: 2 / 3,
+  /** How hard the draw speeds up into the release (1: even; higher: slow to start, then a whip), and seconds after it to be back at the start of the next draw. */
+  snap: 2.6,
+  back: 0.1,
   /** Seconds she takes to sink into the lunge. */
   plant: 0.2,
   /** Metres ahead at which the arrow's way meets the crosshair's, or at the aimed spot when that is farther. */
   meet: 30,
   /** The arrow: speed (m/s), size and seconds it flies, through everything in its way. */
-  speed: 60,
+  speed: 120,
   size: 1.35,
-  life: 0.8,
+  life: 0.4,
+  /** Its dark green: the bow and arrow as she draws, her aura, and the aim sign over her head (light, main, dark). */
+  tint: [0xd8ffc8, 0x2fae4a, 0x06401c],
+  green: 0x0b5a22,
 } as const;
 
 /**

@@ -71,6 +71,7 @@ const CLIP: Record<string, string> = {
   roar: "Burst",
   hurt: "Hurt",
   dodge: "Dodge",
+  salto: "Salto",
   air: "Air",
   down: "Down",
   rise: "Rise",
@@ -219,6 +220,8 @@ export class SkinDriver {
   private readonly m4 = new THREE.Matrix4();
 
   private readonly arms?: ArmsLayer;
+  /** Her bow and arrow: each material (her own, not shared) with the colour it was made. */
+  private readonly bowParts: [THREE.MeshToonMaterial, THREE.Color][] = [];
   private readonly stride: Record<string, number>;
   private readonly clipFor: (action: string) => ClipRef | undefined;
 
@@ -238,6 +241,10 @@ export class SkinDriver {
         : material(n.material);
       if (n.morphTargetDictionary?.Fcl_ALL_Angry !== undefined)
         this.faces.push(n);
+      // a part of several materials is a group named for it, with a mesh for each
+      if ([n.name, n.parent?.name].some((s) => s === "Bow" || s === "Arrow"))
+        for (const m of [n.material].flat() as THREE.MeshToonMaterial[])
+          this.bowParts.push([m, m.color.clone()]);
     });
     const box = new THREE.Box3().setFromObject(o);
     o.scale.setScalar((profile?.height ?? HEIGHT) / (box.max.y - box.min.y));
@@ -359,6 +366,13 @@ export class SkinDriver {
   }
   /** Where the move's clip is (0-1), after its timing: the holster and regrip windows go by it. */
   private frac = 0;
+  /** Turns the bow and arrow to `color`, k of the way (0: as made), with a little light of its own. */
+  tintBow(color: number, k: number) {
+    for (const [m, made] of this.bowParts) {
+      m.color.set(color).lerp(made, 1 - k);
+      m.emissive.set(color).multiplyScalar(0.8 * k);
+    }
+  }
   clipOf(action: string) {
     const ref = this.clipFor(action) ?? "Cast";
     return typeof ref === "string" ? ref : ref[0];
@@ -477,10 +491,10 @@ export class SkinDriver {
       const [made, from, to] = typeof ref === "string" ? [ref, 0, 1] : ref,
         // a cartwheel has two sides: going right, her right leads, so she faces the fight over it
         name =
-          s.action === "dodge" &&
+          (s.action === "dodge" || s.action === "salto") &&
           (Math.sin(s.heading) < -0.01 || Math.cos(s.heading) < -0.99) && // straight back too: her left side stays toward the fight, ready to shoot
-          this.clips.has("DodgeRight")
-            ? "DodgeRight"
+          this.clips.has(`${made}Right`)
+            ? `${made}Right`
             : made,
         fade = name === SNIPER.clip ? SNIPER.plant : 0.07,
         a = this.go(name, s.action + name !== this.was ? fade : 0);
@@ -489,8 +503,8 @@ export class SkinDriver {
       this.frac = clamp(s.k);
       a.time = (from + this.frac * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
       if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
-      if (s.action === "roll" || s.action === "dodge")
-        yaw = name === "DodgeRight" ? -Math.abs(s.heading) : s.heading; // step toward where the dodge goes; back over her right side
+      if (s.action === "roll" || s.action === "dodge" || s.action === "salto")
+        yaw = name.endsWith("Right") ? -Math.abs(s.heading) : s.heading; // step toward where the dodge goes; back over her right side
     } else if (s.speed > 0.3) {
       // Ahead: run, turning toward the way the feet go. Otherwise keep facing ahead and step in guard: back, left or right.
       const run =
@@ -550,6 +564,7 @@ export class SkinDriver {
     }
     const wheel =
       (s.action === "dodge" && this.clips.has("DodgeRight")) ||
+      s.action === "salto" ||
       (s.action === "skill" && s.clip === DODGE_SHOT.clip); // it turns with the fade into the clip
     // spins and rolls snap, everything else turns smoothly
     this.yaw =

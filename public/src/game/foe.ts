@@ -249,7 +249,7 @@ export class Foe {
     dmg: number,
     dx: number,
     dz: number,
-    { effect, launch, push }: Throw,
+    { effect, launch, push, lift }: Throw,
     power: 1 | 2 | 3 = 1,
   ): Reaction {
     if (!this.alive) return "armor";
@@ -310,7 +310,7 @@ export class Foe {
       glow.value = 0.35;
       return "juggle";
     }
-    const floats = effect === "float" && (!big || power >= 3);
+    const floats = effect === "float" && (!big || power >= 3 || !!lift);
     if (!floats && (this.state === "down" || this.state === "rise")) {
       glow.value = 0.28; // on the floor: only a lifting blow picks it up again
       return "flinch";
