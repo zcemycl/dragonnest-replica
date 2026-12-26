@@ -1,6 +1,10 @@
 export { useCopySetMoves } from "./useCopySetMoves";
 export { useDebug } from "./useDebug";
 export { useDebugPanel } from "./useDebugPanel";
+export { useHeightOf } from "./useHeightOf";
 export { useMoveGroups } from "./useMoveGroups";
 export { usePlayhead } from "./usePlayhead";
 export { useSpeedGraph } from "./useSpeedGraph";
+export { useWindowDrag } from "./useWindowDrag";
+export { useHitTimeline } from "./useHitTimeline";
+export { useOnlyMove } from "./useOnlyMove";

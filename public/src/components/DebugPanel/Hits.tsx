@@ -1,45 +1,52 @@
-import { useState } from "react";
 import { NEW_HIT } from "@/constants";
-import { setDraftHits } from "@/game";
+import { chooseEffect, debug, hitsOf, setHits } from "@/game";
 import { useDebug, usePlayhead } from "@/hooks";
-import type { Hit, MoveKeyProps } from "@/types";
-import { PanelButton } from "./controls";
+import type { MoveKeyProps } from "@/types";
+import { PanelButton, Section } from "./controls";
+import { EffectPicker } from "./EffectPicker";
 import { HitRow } from "./HitRow";
+import { HitTimeline } from "./HitTimeline";
+import { Transport } from "./Transport";
 
-const NO_HITS: Hit[] = [];
-
-/** The move's own hits: each lands on its frame and, once set, replaces the move's damage. */
+/** The move's own hits on its frame timeline, each a shape on a weapon; any at all replace the move's damage. */
 export function Hits({ moveKey }: MoveKeyProps) {
-  const hits = useDebug((s) => s.hits[moveKey] ?? NO_HITS),
-    { frame } = usePlayhead(moveKey),
-    [open, setOpen] = useState<number | null>(null);
+  const hits = useDebug(() => hitsOf(moveKey)),
+    effect = useDebug((s) => s.effects[moveKey] ?? null),
+    { frame } = usePlayhead(moveKey);
   const add = () => {
     const hit = { ...(hits.at(-1) ?? NEW_HIT), f: frame },
-      next = [...hits, hit].sort((a, b) => a.f - b.f);
-    setDraftHits(moveKey, next);
-    setOpen(next.indexOf(hit));
+      at = hits.findIndex((h) => h.f > frame),
+      i = at < 0 ? hits.length : at;
+    setHits(moveKey, [...hits.slice(0, i), hit, ...hits.slice(i)]);
+    debug.set({ focus: `hit:${i}` });
   };
   return (
-    <div className="flex flex-col gap-1.5 border-t border-bone/15 pt-2">
-      <div className="flex items-center justify-between">
-        <span className="text-bone/70">Hits</span>
+    <Section
+      label="Hits"
+      action={
         <PanelButton className="text-cyan-300" onClick={add}>
           + Hit at frame {frame}
         </PanelButton>
+      }
+    >
+      <HitTimeline moveKey={moveKey} />
+      <Transport moveKey={moveKey} />
+      <div className="text-[10px] text-bone/45">
+        Click a frame to mark a hit · drag a mark · double-click removes.{" "}
+        {hits.length
+          ? "These replace the move's own damage, here and in the fight."
+          : "None yet: the move deals its own damage, with this effect:"}
       </div>
-      {hits.length === 0 && (
-        <div className="text-bone/45">None: the move deals its own damage.</div>
+      {!hits.length && (
+        <EffectPicker
+          value={effect}
+          onChange={(e) => chooseEffect(moveKey, e)}
+          onReset={() => chooseEffect(moveKey, undefined)}
+        />
       )}
       {hits.map((hit, i) => (
-        <HitRow
-          key={i}
-          moveKey={moveKey}
-          index={i}
-          hit={hit}
-          open={open === i}
-          onToggle={() => setOpen(open === i ? null : i)}
-        />
+        <HitRow key={i} moveKey={moveKey} index={i} hit={hit} />
       ))}
-    </div>
+    </Section>
   );
 }

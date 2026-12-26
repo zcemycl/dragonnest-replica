@@ -1,23 +1,24 @@
 import * as THREE from "three";
+import type { Throw } from "@/types";
 import type { FoeKind } from "./models";
 import type { RigSpec } from "./models";
 import type { Game } from "./game";
+import { blowOf } from "./bodies";
 import { Rig } from "./rig";
 import { sfx } from "./audio";
 import { ARENA_RADIUS } from "./world";
-import { TAU, dampAngle, forward, rand, wrapAngle } from "./util";
+import { TAU, dampAngle, forward, rand } from "./util";
 
 /**
- * How much a foe gives under a blow. small: pushed, flinches, lifted by anything with lift. big: never pushed; shrugs off
- * light hits, staggers from hard ones and is thrown up or knocked down by crushing ones. boss: never pushed, lifted or staggered.
+ * How much a foe gives under a blow. small: every effect works on it. big: shrugs off light hits, reels from hard ones; only
+ * crushing ones lift it or knock it down. boss: nothing moves it.
  */
 export type Weight = "small" | "big" | "boss";
 export type Reaction =
   "flinch" | "launch" | "juggle" | "stagger" | "knockdown" | "armor" | "kill";
-/** Hits within this many seconds of each other build up; the third (a big foe: the second hard one) floats the foe. */
-const CHAIN = 1.2,
-  FLOAT_AT = { small: 3, big: 2, boss: Infinity } as const,
-  AIR_MAX = 2.4;
+/** A foe can be kept up for AIR_MAX s; a floating blow makes it reel for FLOAT_DELAY s before it goes up. */
+const AIR_MAX = 2.4,
+  FLOAT_DELAY = 0.14;
 const WEIGHT: Record<FoeKind, Weight> = {
   grunt: "small",
   thrower: "small",
@@ -25,15 +26,15 @@ const WEIGHT: Record<FoeKind, Weight> = {
   boss: "boss",
 };
 /**
- * Bodies are solid. body: the radius of the footprint (fits the model: goblin, pig, ox). When two bodies touch they part
- * by mass: the hero (HERO_MASS) walks small foes aside and they jostle him; a big foe or the boss doesn't give to him at all.
+ * Bodies are solid (their shapes: BODIES). When two touch they part by mass: the hero (HERO_MASS) walks small foes aside and
+ * they jostle him; a big foe or the boss doesn't give to him at all.
  */
 export const HERO_MASS = 1;
-const BODY: Record<FoeKind, { body: number; mass: number }> = {
-  grunt: { body: 0.4, mass: 0.35 },
-  thrower: { body: 0.38, mass: 0.3 },
-  brute: { body: 0.72, mass: Infinity },
-  boss: { body: 1.2, mass: Infinity },
+const MASS: Record<FoeKind, number> = {
+  grunt: 0.35,
+  thrower: 0.3,
+  brute: Infinity,
+  boss: Infinity,
 };
 
 type State =
@@ -98,7 +99,6 @@ export class Foe {
   readonly vel = new THREE.Vector3();
   readonly rig: Rig;
   readonly radius: number;
-  readonly body: number;
   readonly mass: number;
   readonly maxHp: number;
   hp: number;
@@ -106,6 +106,7 @@ export class Foe {
   immortal = false;
   /** Debug mode: it stands where it landed, never walking or attacking, but still takes the hits and their reactions. */
   still = false;
+  private readonly spot = new THREE.Vector3();
   state: State = "enter";
   gone = false;
   yaw = 0;
@@ -124,8 +125,8 @@ export class Foe {
   private readonly steps = { x: 0, z: 1, turn: 0, look: 0 };
   private move: "slam" | "charge" | "rocks" = "slam";
   private landed = true;
-  private stun = 0;
-  private stunT = 0;
+  /** The speeds a floating blow sends it up with once it has reeled. */
+  private readonly rise = new THREE.Vector3();
   private airT = 0;
   private swung = false;
   private adds = 0;
@@ -138,8 +139,7 @@ export class Foe {
   ) {
     this.rig = new Rig(spec);
     this.radius = STATS[kind].radius;
-    this.body = BODY[kind].body;
-    this.mass = BODY[kind].mass;
+    this.mass = MASS[kind];
     this.maxHp = this.hp = STATS[kind].hp * power;
     this.pos.copy(at);
     this.yaw = Math.atan2(-at.x, -at.z);
@@ -178,23 +178,47 @@ export class Foe {
     this.t = 0;
   }
 
-  /** power: 1 light, 2 hard, 3 crushing. Returns what the blow did, for the hit feedback. */
+  /** Debug mode: stand here as a target; stand() with no place puts it back on its feet where it last stood. */
+  stand(at = this.spot, yaw = this.yaw) {
+    this.spot.copy(at).setY(0);
+    this.pos.copy(this.spot);
+    this.vel.set(0, 0, 0);
+    this.yaw = yaw;
+    this.rise.set(0, 0, 0);
+    this.landed = true;
+    this.go("move");
+    this.rig.stop();
+    this.rig.update(1 / 60, 0);
+    this.sync();
+  }
+
+  /** Off the ground at this speed. */
+  private fly(v: THREE.Vector3) {
+    this.vel.copy(v);
+    this.rise.set(0, 0, 0);
+    this.go("air");
+    this.airT = 0;
+    this.landed = false;
+    this.rig.play("air", 1.1, true);
+  }
+
+  /** dx, dz: the way it is pushed; power: 1 light, 2 hard, 3 crushing. Returns what the blow did, for the hit feedback. */
   hit(
     dmg: number,
     dx: number,
     dz: number,
-    launch: number,
-    push: number,
+    { effect, launch, push }: Throw,
     power: 1 | 2 | 3 = 1,
   ): Reaction {
     if (!this.alive) return "armor";
     const w = this.weight,
-      l = Math.hypot(dx, dz) || 1;
+      l = Math.hypot(dx, dz) || 1,
+      glow = this.rig.glow.uFlash;
     if (!this.immortal) this.hp -= dmg;
     this.hpShown = 3;
     if (this.hp <= 0) {
       // only small foes are thrown by the killing blow; a big one is lifted by a crushing one; a boss just falls
-      const p = w === "small" ? 4 + push : 0,
+      const p = w !== "small" ? 0 : effect === "blow" ? push : 2,
         up =
           w === "boss"
             ? 0
@@ -206,65 +230,58 @@ export class Foe {
       this.go("dead");
       this.landed = false;
       this.vel.set((dx / l) * p, up, (dz / l) * p);
-      this.rig.glow.uFlash.value = 0.5;
+      glow.value = 0.5;
       this.rig.play(w === "boss" ? "down" : "air", 1.1, true);
       return "kill";
     }
     const airborne = this.pos.y > 0.15 || this.state === "air";
     if (w === "boss" || (w === "big" && power === 1 && !airborne)) {
-      this.rig.glow.uFlash.value = 0.12;
+      glow.value = 0.12;
       return "armor";
     } // shrugs it off and keeps coming
-    // the chain a blow drives: stagger -> float in the air -> fall to the ground. Small foes are knocked straight back each time.
-    const away = (s: number) => {
-      if (w === "small") {
-        this.vel.x = (dx / l) * s;
-        this.vel.z = (dz / l) * s;
+    const big = w === "big",
+      away = push * (big ? 0.35 : 1),
+      up = big ? Math.max(5, launch * 0.6) : launch,
+      v = new THREE.Vector3((dx / l) * away, up, (dz / l) * away);
+    if (effect === "blow" && (!big || power >= 3)) {
+      glow.value = 0.45;
+      if (!big) {
+        this.fly(v);
+        return "launch";
       }
-    };
-    const lift =
-      w === "big" ? (power >= 3 ? Math.max(5, launch * 0.6) : 0) : launch;
-    if (airborne) {
-      // juggled: each hit pops it up again, until it has hung for AIR_MAX seconds and must come down
-      away(push * 0.75);
-      if (this.airT < AIR_MAX)
-        this.vel.y = Math.max(this.vel.y, lift, w === "big" ? 3.4 : 4.6);
-      this.rig.play("air", 1.1, true);
-      this.rig.glow.uFlash.value = 0.35;
-      return lift > 6 ? "launch" : "juggle";
-    }
-    if (this.state === "down" || this.state === "rise") {
-      // on the floor: only a lifting blow picks it up again
-      if (lift <= 2) {
-        away(push * 0.4);
-        this.rig.glow.uFlash.value = 0.28;
-        return "flinch";
-      }
-    }
-    this.stun++;
-    this.stunT = CHAIN;
-    if (lift > 2 || this.stun >= FLOAT_AT[w]) {
-      away(push);
-      this.vel.y = Math.max(lift, w === "big" ? 5 : 6.5);
-      this.go("air");
-      this.airT = 0;
-      this.stun = 0;
-      this.landed = false;
-      this.rig.play("air", 1.1, true);
-      this.rig.glow.uFlash.value = 0.4;
-      return "launch";
-    }
-    if (w === "big" && power >= 3) {
+      this.vel.set(v.x, 0, v.z);
       this.go("down");
       this.rig.play("down", 1, true);
-      this.rig.glow.uFlash.value = 0.45;
       return "knockdown";
     }
-    away(push);
-    this.go("stagger");
-    this.rig.play("hurt", w === "big" ? 0.7 : 0.45);
-    this.rig.glow.uFlash.value = w === "big" ? 0.45 : 0.28;
-    return w === "big" ? "stagger" : "flinch";
+    if (airborne) {
+      // juggled: each hit pops it up again where it hangs, until AIR_MAX seconds are up and it must come down
+      this.vel.x = v.x;
+      this.vel.z = v.z;
+      if (this.airT < AIR_MAX)
+        this.vel.y = Math.max(
+          this.vel.y,
+          effect === "float" ? up : 0,
+          big ? 3.4 : 4.6,
+        );
+      this.rig.play("air", 1.1, true);
+      glow.value = 0.35;
+      return "juggle";
+    }
+    const floats = effect === "float" && (!big || power >= 3);
+    if (!floats && (this.state === "down" || this.state === "rise")) {
+      glow.value = 0.28; // on the floor: only a lifting blow picks it up again
+      return "flinch";
+    }
+    // a second blow while it reels keeps the lift the first one gave it
+    const reeling = this.state === "stagger" && this.rise.y > 0;
+    if (floats) this.rise.copy(v);
+    this.vel.x = floats ? 0 : v.x;
+    this.vel.z = floats ? 0 : v.z;
+    if (!reeling) this.go("stagger");
+    this.rig.play("hurt", big ? 0.7 : 0.45);
+    glow.value = big ? 0.45 : 0.28;
+    return floats ? "launch" : big ? "stagger" : "flinch";
   }
 
   /** Gravity wells and tornadoes tug foes without counting as a hit. */
@@ -388,7 +405,7 @@ export class Foe {
               : 0.1)
         ) {
           this.swung = true;
-          this.strike(g, dist, face);
+          this.strike(g);
         }
         if (this.t > (this.move === "rocks" ? 1.1 : this.heavy ? 0.9 : 0.6))
           this.rested();
@@ -397,7 +414,8 @@ export class Foe {
         const f = forward(this.yaw, 21 * dt);
         this.pos.add(f);
         if (Math.random() < 0.6) g.fx.puff(this.pos, 2, 2);
-        if (!this.swung && dist < 2.7) {
+        const blow = blowOf(this.kind, "charge", this.pos, this.yaw);
+        if (!this.swung && blow && g.foeBlow(blow, 0.06)) {
           this.swung = true;
           g.hurtHero(S.dmg * this.power, this.pos, 13);
         }
@@ -445,7 +463,9 @@ export class Foe {
         if (this.t > (this.rig.spec.riseTime ?? 0.5)) this.rested();
         break;
       case "stagger":
-        if (this.t > (this.weight === "big" ? 0.7 : 0.45)) this.rested(0.5);
+        if (this.rise.y && this.t > FLOAT_DELAY) this.fly(this.rise);
+        else if (this.t > (this.weight === "big" ? 0.7 : 0.45))
+          this.rested(0.5);
         break;
     }
     const airborne = this.pos.y > 0 || this.vel.y > 0;
@@ -459,8 +479,6 @@ export class Foe {
         this.vel.z *= k;
       }
     }
-    this.stunT -= dt;
-    if (this.stunT <= 0) this.stun = 0;
     if (floating) this.airT += dt;
     this.pos.addScaledVector(this.vel, dt);
     if (this.pos.y <= 0) {
@@ -562,7 +580,7 @@ export class Foe {
       );
   }
 
-  private strike(g: Game, dist: number, face: number) {
+  private strike(g: Game) {
     const S = STATS[this.kind],
       dmg = S.dmg * this.power;
     if (this.kind === "thrower") {
@@ -593,14 +611,14 @@ export class Foe {
     if (this.heavy) {
       const boss = this.kind === "boss",
         r = boss ? 5 : 2.7,
-        p = forward(this.yaw, boss ? 3.4 : 2).add(this.pos);
+        p = forward(this.yaw, boss ? 3.4 : 2).add(this.pos),
+        blow = blowOf(this.kind, "slam", this.pos, this.yaw);
       g.fx.boom(p, boss ? 3.2 : 1.7, [0xffe8c8, 0xe89048, 0x703810]);
       g.fx.decal("crack", p, r, 0xff7a30, 2.4);
       g.fx.debris(p, boss ? 14 : 7, boss ? 11 : 8);
       g.shake(boss ? 0.7 : 0.35);
       sfx.boom(boss ? 1.5 : 0.7);
-      if (p.distanceTo(g.heroPos) < r + 0.3)
-        g.hurtHero(dmg, this.pos, boss ? 12 : 8);
+      if (blow && g.foeBlow(blow)) g.hurtHero(dmg, this.pos, boss ? 12 : 8);
       return;
     }
     g.fx.slash(this.pos, this.yaw, [0xfff0e0, 0xd8a070, 0x603020], {
@@ -609,12 +627,8 @@ export class Foe {
       dur: 0.2,
       y: 0.8,
     });
-    if (
-      dist < 2.3 &&
-      Math.abs(wrapAngle(face - this.yaw)) < 0.9 &&
-      g.heroPos.y < 1.2
-    )
-      g.hurtHero(dmg, this.pos, 5);
+    const blow = blowOf(this.kind, "slash", this.pos, this.yaw);
+    if (blow && g.foeBlow(blow)) g.hurtHero(dmg, this.pos, 5);
   }
 
   private sync() {

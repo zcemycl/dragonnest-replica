@@ -596,30 +596,19 @@ export class Rig {
   play(a: Action, dur: number, hold = false, heading = 0) {
     if (this.action === "skill" && this.t < this.dur) return; // a skill's own clip runs to the end
     this.action = a;
-    if (a !== "skill")
-      this.move =
-        this.tempo && this.skin
-          ? { tempo: this.tempo, key: this.skin.clipOf(a) }
-          : null;
-    this.dur = this.move ? dur * this.move.tempo.stretch(this.move.key) : dur;
+    if (a !== "skill") this.key = this.clipOf(a);
+    this.dur = dur;
     this.t = 0;
     this.hold = hold;
     this.heading = heading;
   }
   /**
    * Play a named clip of the skinned model for `dur` seconds; other poses wait until it ends.
-   * key names its timing when the clip is shared; tempo overrides the rig's (a preview's draft).
+   * key names its timing when the clip is shared.
    */
-  skill(
-    clip: string,
-    dur: number,
-    {
-      key = clip,
-      tempo = this.tempo,
-    }: { key?: string; tempo?: Tempo | null } = {},
-  ) {
+  skill(clip: string, dur: number, key = clip) {
     this.action = null;
-    this.move = tempo ? { tempo, key } : null;
+    this.key = key;
     this.play("skill", dur);
     this.clip = clip;
   }
@@ -640,9 +629,9 @@ export class Rig {
   get clipName() {
     return this.action === "skill" ? this.clip : null;
   }
-  /** The skill playing, by its timing key, or null. */
+  /** The move playing, by its timing key, or null. */
   get moveKey() {
-    return this.action === "skill" ? (this.move?.key ?? this.clip) : null;
+    return this.action && this.key ? this.key : null;
   }
   /** The shield guard skill is up: the skin swaps the idle and walks for the guard stance and guarded steps. */
   guard = false;
@@ -650,16 +639,15 @@ export class Rig {
   sheathed = false;
   /** Re-times every move (debug mode); null plays them as made. */
   tempo: Tempo | null = null;
-  private move: { tempo: Tempo; key: string } | null = null;
-  /** Hold the playing move at this point of its clip (0-1); null plays on. */
-  pin: number | null = null;
+  private key = "";
   clipOf(a: Action) {
     return this.skin?.clipOf(a) ?? "";
   }
-  /** Carry on from this point of the playing move's clip (0-1). */
-  resumeFrom(frac: number) {
-    const m = this.move;
-    this.t = clamp(m ? m.tempo.inv(m.key, frac) : frac) * this.dur;
+  /** Seconds until the playing move's clip gets to frac (0-1) at its speed now; null when none plays. */
+  secondsTo(frac: number) {
+    if (!this.action) return null;
+    const at = this.t / this.dur;
+    return ((frac - at) * this.dur) / (this.tempo?.rate(this.key, at) ?? 1);
   }
   get clipNames() {
     return this.skin?.clipNames ?? [];
@@ -667,11 +655,15 @@ export class Rig {
   get clipLengths() {
     return this.skin?.clipLengths ?? {};
   }
+  /** The clip playing and how far through it is (0-1); a move just started counts at once, before the next update. */
   get currentClip() {
-    return this.skin?.current ?? "";
+    if (this.action === "skill") return this.clip ?? "";
+    return (
+      (this.action && this.clipOf(this.action)) || this.skin?.current || ""
+    );
   }
   get currentAt() {
-    return this.skin?.at ?? 0;
+    return this.action ? clamp(this.t / this.dur) : (this.skin?.at ?? 0);
   }
   /** Whether the skinned model has a clip of this name. */
   hasClip(name: string) {
@@ -685,13 +677,17 @@ export class Rig {
   nodeWorld(name: string, out: THREE.Vector3) {
     return this.skin?.nodeWorld(name, out) ?? null;
   }
+  /** A hand's weapon in the world (position and turn), or false without a skinned one. */
+  weaponFrame(hand: "right" | "left", pos: THREE.Vector3, q: THREE.Quaternion) {
+    return this.skin?.weaponFrame(hand, pos, q) ?? false;
+  }
   /** The shield's face in the world (n: its facing), or null without a skinned shield. */
   shieldFace(out: THREE.Vector3, n?: THREE.Vector3) {
     return this.skin?.shieldFace(out, n) ?? null;
   }
 
-  /** speed is ground speed in m/s; y is height above the floor. */
-  update(dt: number, speed: number, y = 0, steps = AHEAD) {
+  /** speed is ground speed in m/s; y is height above the floor; moveDt: the time for the playing move, when not dt. */
+  update(dt: number, speed: number, y = 0, steps = AHEAD, moveDt = dt) {
     const p = base(),
       run = clamp(speed / 5),
       turning = run > 0.05 ? 0 : clamp(Math.abs(steps.turn) / 3);
@@ -732,7 +728,10 @@ export class Rig {
     }
     let rate = 16;
     if (this.action) {
-      if (this.pin === null) this.t += dt;
+      this.t = this.tempo
+        ? this.tempo.after(this.key, this.t / this.dur, moveDt / this.dur) *
+          this.dur
+        : this.t + moveDt;
       const k = clamp(this.t / this.dur);
       ACTIONS[this.action](p, k);
       rate = 34;
@@ -781,9 +780,7 @@ export class Rig {
       heading: this.heading,
       guard: this.guard,
       sheathed: this.sheathed,
-      move: this.action ? this.move : null,
       tempo: this.tempo,
-      pin: this.action ? this.pin : null,
     });
     this.glow.uFlash.value = damp(this.glow.uFlash.value, 0, 14, dt);
     this.blob.position.y = 0.04 - y;

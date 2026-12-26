@@ -32,11 +32,30 @@ import { Post } from "./post";
 import { Stage } from "./stage";
 import { ARENA_RADIUS, World } from "./world";
 import { hud, setMouse } from "./store";
-import { HEAVY_HIT_DMG, XRAY_COLORS } from "@/constants";
-import type { Hit, RunMode } from "@/types";
-import { frameTime, liveClock, liveHits } from "./debug";
+import {
+  BODIES,
+  HEAVY_HIT_DMG,
+  SHOT_RADIUS,
+  WEAPON_SWING,
+  XRAY_COLORS,
+} from "@/constants";
+import type { Drawn, Hit, RunMode, Shape, Throw } from "@/types";
+import {
+  bodyDef,
+  chosenThrow,
+  hitsOf,
+  hurtOf,
+  solidOf,
+  touches,
+} from "./bodies";
+import { contact } from "./contact";
+import { clipFrames, tempo } from "./debug";
+import { debug } from "./debug-store";
+import { throwOf } from "./effects";
+import { ball, beam, front, middle, pillar, place, placeOn } from "./shapes";
 import { DebugTools } from "./debug-tools";
-import { skillKey } from "./rhythm";
+import { MoveClock } from "./move-clock";
+import { baseClip, skillKey, skillMove } from "./rhythm";
 import { sfx } from "./audio";
 import {
   TAU,
@@ -50,13 +69,31 @@ import {
   wrapAngle,
 } from "./util";
 
-interface Task {
+/** What a timer or task belongs to: the cast that made it (its castId, 0 for none) and the move's clock it runs on. */
+interface Origin {
+  owner: number;
+  clock: MoveClock | null;
+}
+interface Task extends Origin {
   t: number;
   dur: number;
   fn: (k: number, dt: number) => void;
   end?: () => void;
-  owner: number;
 }
+/** What a blow does to each foe it reaches; from: where it came from, for the push. */
+interface Blow {
+  launch?: number;
+  push?: number;
+  tint: Tint;
+  heavy?: boolean;
+  power?: 1 | 2 | 3;
+  from: THREE.Vector3;
+  /** Debug mode: the effect set for this hit; without one it follows from launch and push. */
+  set?: Throw;
+  /** Foes it strikes wherever its shape is, while they are in the hero's reach. */
+  follow?: ReadonlySet<Foe>;
+}
+
 interface Shot {
   mesh: THREE.Object3D;
   pos: THREE.Vector3;
@@ -80,6 +117,11 @@ const POP = {
   amber: ["#ffa53a", "#4a1800"],
   gold: ["#ffe066", "#4a3000"],
 } as const;
+/** Debug mode: one go of a move with its own hits: those still to come, and the foes its shapes have touched. */
+interface Go {
+  left: Hit[];
+  touched: Set<Foe>;
+}
 interface Pop {
   p: THREE.Vector3;
   t: number;
@@ -87,6 +129,8 @@ interface Pop {
   crit: boolean;
   hostile: boolean;
   dx: number;
+  /** Lines up from its place, clear of the numbers before it. */
+  row?: number;
   color?: "steel" | "amber" | "gold";
 }
 
@@ -129,6 +173,17 @@ const LOCK: Record<StepKind, (s: Step) => number> = {
   blow: () => 0.62,
   cross: () => 0.5,
 };
+/** A channel with no key to hold runs this long (s); then the mace comes down over CHANNEL_END. */
+const CHANNEL_HOLD = 1,
+  CHANNEL_END = 0.3;
+/** Debug mode: the longest step of a move's time (s) while skipping to a frame, and the most steps taken. */
+const SEEK = { step: 1 / 60, max: 900 };
+/** Running into small foes behind the shield jostles them aside. */
+const SHOVE: Throw = { effect: "stagger", launch: 0, push: 6 };
+/** Damage numbers: hits closer than gap (s) stack, up to max lines of height px. */
+const POP_ROWS = { gap: 0.6, max: 6, height: 30 };
+/** How far from the hero (m) a foe his move has touched can still be struck by the rest of its hits. */
+const FOLLOW_REACH = 3;
 const EMBER: Tint = [0xfff0c0, 0xff7a20, 0x901800];
 const CUT_IN = 1.15;
 /** The skill bar: twelve slots on keys 1-0, - and =. */
@@ -162,8 +217,6 @@ const MOUSE_STEP = 0.00015;
 const TOUCH_STEP = 0.00026;
 /** Walking speed in m/s for each direction. */
 const PACE = { ahead: 6.4, side: 5.6, back: 4.4 };
-/** The hero's footprint radius, for bumping into foes (see collide). */
-const HERO_BODY = 0.32;
 /** Walking behind the raised shield (m/s), any direction. */
 const GUARD_PACE = 2.4;
 /** The renderer's exposure as tuned; the debug panel's brightness scales it. */
@@ -192,7 +245,7 @@ export class Game {
   private foes: Foe[] = [];
   private shots: Shot[] = [];
   private tasks: Task[] = [];
-  private timers: { t: number; fn: () => void; owner: number }[] = [];
+  private timers: ({ t: number; fn: () => void } & Origin)[] = [];
   private pops: Pop[] = [];
   private specs = new Map<FoeKind, RigSpec>();
   private mats = new Map<string, THREE.Material>();
@@ -258,17 +311,40 @@ export class Game {
   /** Debug mode: while > 0 a move with set hits plays and the game's own damage is off; setHitsLanding: those hits are landing. */
   private muteT = 0;
   private setHitsLanding = false;
+  /** Debug mode: the clocks of the moves under way, the latest move's, and the jump's while he is up. */
+  private clocks: MoveClock[] = [];
+  private move: MoveClock | null = null;
+  private rise: MoveClock | null = null;
+  /** The move's own hits whose frame this step reaches: they land once the clip is there. */
+  private due: { hit: Hit; go: Go }[] = [];
+  private go: Go | null = null;
+  /** Debug mode: where the picked move starts each time; walking moves it. */
+  private readonly home = new THREE.Vector3();
+  private strayed = true;
+  /** Debug mode: skipping ahead to a frame, without sound, damage or shake. */
+  private quiet = false;
   readonly debugTools = new DebugTools({
     hero: () => this.hero ?? null,
+    heroAt: () =>
+      this.hero && this.heroAlive ? { pos: this.heroPos, yaw: this.yaw } : null,
     foes: () => this.foes,
     bodies: () => this.xrayBodies(),
-    landHit: (h) => this.landHit(h),
+    hitShape: (h) => this.hitShape(h),
+    perform: (key) => this.perform(key),
+    settled: () => this.settled(),
+    clearMove: () => this.clearMove(),
+    seek: (key, frac) => this.seek(key, frac),
+    showLab: (on) => (on ? this.enterLab() : this.lockPointer()),
     dropFoe: (kind, still) => this.dropDebugFoe(kind, still),
     clearFoes: () => this.clearFoes(),
     notice: (text, sub) => hud.set({ notice: { id: ++this.ids, text, sub } }),
   });
   private get debugMode() {
     return this.debugTools.on;
+  }
+  /** The mouse is free and drags the view round him: the skill preview, and debug mode while its windows are open. */
+  private get orbiting() {
+    return this.practice || this.debugTools.lab;
   }
   private runId = 0;
   /** Foe groups held back while their models load, and a count that cancels them when a run is cleared. */
@@ -506,7 +582,8 @@ export class Game {
           }
         : { id: ++this.ids, text: a.name, sub: a.sub },
     });
-    if (!this.debugMode) this.lockPointer(); // debug mode opens on the panel
+    if (this.debugMode) this.enterLab();
+    else this.lockPointer();
     void this.loadFoes(["brute", "boss"]); // the big ones, in the background while the goblins are fought; ready long before wave 3
   }
 
@@ -533,7 +610,7 @@ export class Game {
     this.mouse = false;
     this.stick = null;
     if (p) document.exitPointerLock?.();
-    else if (!this.practice) this.lockPointer();
+    else if (!this.orbiting) this.lockPointer();
   }
 
   private clearRun() {
@@ -662,64 +739,62 @@ export class Game {
     );
   }
   shake(v: number) {
+    if (this.quiet) return;
     this.trauma = Math.min(1, this.trauma + v);
   }
   /**
-   * Timers and tasks remember the cast that made them (owner: its castId, 0 for none) and pass it on to what they start,
-   * so a parry can stop the skill in progress at once (interruptCast). detach() runs code whose work outlives the cast.
+   * Timers and tasks remember what they belong to and pass it on to what they start, so a parry can stop the skill in
+   * progress at once (interruptCast) and a re-timed move keeps its parts together. detach() runs code whose work outlives
+   * the cast.
    */
   private owner = 0;
-  private as<T>(owner: number, fn: () => T) {
-    const o = this.owner;
+  private clock: MoveClock | null = null;
+  private as<T>({ owner, clock }: Origin, fn: () => T) {
+    const o = this.owner,
+      c = this.clock;
     this.owner = owner;
+    this.clock = clock;
     try {
       return fn();
     } finally {
       this.owner = o;
+      this.clock = c;
     }
   }
   private detach<T>(fn: () => T) {
-    return this.as(0, fn);
+    return this.as({ owner: 0, clock: this.clock }, fn);
   }
   private after(t: number, fn: () => void) {
-    const clock = this.clock;
-    if (clock) t = clock(t);
-    if (t > 0) {
-      this.timers.push({ t, fn, owner: this.owner });
-      return;
-    }
-    this.clock = null; // what runs now schedules from now
-    try {
-      fn();
-    } finally {
-      this.clock = clock;
-    }
+    if (t > 0)
+      this.timers.push({ t, fn, owner: this.owner, clock: this.clock });
+    else fn();
   }
-  /** Debug mode: while a move schedules its events, maps their times through its set timing. */
-  private clock: ((t: number) => number) | null = null;
-  /** Run a move whose clock lasts only while it schedules. */
-  private timed(move: () => void) {
-    try {
-      move();
-    } finally {
-      this.clock = null;
-    }
+  /** Debug mode: a move starts; its clip plays over len seconds as made (at: see MoveClock). */
+  private startClock(key: string, len: number, at?: () => number | null) {
+    if (!this.debugMode || !key) return null;
+    const { made } = debug.get();
+    if (made[key] !== len) debug.set({ made: { ...made, [key]: len } });
+    this.move = new MoveClock(key, len, tempo, at);
+    this.clocks.push(this.move);
+    return this.move;
   }
-  private debugClock(key: string, len: number) {
-    return this.debugMode ? liveClock(key, len) : null;
+  /** Where a hit's shape is now: on the weapon it rides, or at the hero's feet (and there too without that weapon). */
+  private hitShape(h: Pick<Hit, "on" | "shape">) {
+    const p = new THREE.Vector3(),
+      q = new THREE.Quaternion();
+    return h.on !== "body" && this.hero?.weaponFrame(h.on, p, q)
+      ? placeOn(h.shape, p, q)
+      : place(h.shape, this.heroPos, this.yaw);
   }
-  /** One of the panel's hits, from where the hero stands and faces now. */
-  private landHit(h: Hit) {
+  /** One of the move's own hits, landing where its shape is now. */
+  private landHit(h: Hit, go: Go) {
     if (!this.heroAlive || !this.world) return;
-    const p = forward(this.yaw, h.ahead).add(this.heroPos);
     this.setHitsLanding = true;
     try {
-      this.area(p, h.r, h.dmg, {
-        launch: h.launch,
-        push: h.push,
+      this.strike(this.hitShape(h), h.dmg, {
+        set: h,
+        follow: go.touched,
         tint: this.def.tint,
-        cone:
-          h.arc >= 360 ? undefined : [this.yaw, ((h.arc / 2) * Math.PI) / 180],
         heavy: h.dmg >= HEAVY_HIT_DMG,
         from: this.heroPos.clone(),
       });
@@ -727,22 +802,61 @@ export class Game {
       this.setHitsLanding = false;
     }
   }
-  /** Debug mode: a move with set hits lands them on their frames in place of its own damage. len: its clip's seconds. */
-  private scheduleSetHits(key: string, len: number) {
-    const hits = this.debugMode ? liveHits(key) : undefined;
-    if (!hits) return;
+  /**
+   * Debug mode: a move with set hits lands them on their frames in place of its own damage. len: its clip's seconds;
+   * null for a move that paces its own clip, whose hits land as the clip reaches them.
+   */
+  private scheduleSetHits(key: string, len: number | null) {
+    const hits = this.debugMode ? hitsOf(key) : [],
+      n = clipFrames(key);
+    if (!hits.length) return;
     this.muteT = Math.max(this.muteT, this.busy + MUTE_TAIL);
-    for (const h of hits)
-      this.timers.push({
-        t: frameTime(key, len, h.f),
-        fn: () => this.landHit(h),
-        owner: this.owner,
+    const go: Go = {
+      left: [...hits].sort((a, b) => a.f - b.f),
+      touched: new Set(),
+    };
+    this.go = go;
+    const land = (hit: Hit) => {
+      go.left = go.left.filter((h) => h !== hit);
+      this.due.push({ hit, go });
+    };
+    if (len === null)
+      this.run(this.busy, () => {
+        const at = this.hero!.currentAt;
+        go.left.filter((h) => h.f / n <= at).forEach(land);
       });
+    else
+      for (const h of hits)
+        this.timers.push({
+          t: (h.f / n) * len,
+          fn: () => land(h),
+          owner: this.owner,
+          clock: this.clock,
+        });
+  }
+  /**
+   * Debug mode: the weapon crosses a foe between two frames, so the shape of the hit to come is followed all the way;
+   * whoever it touches, the hits that follow strike too.
+   */
+  private followHits() {
+    const go = this.go;
+    if (!go?.left.length) return;
+    const shape = this.hitShape(go.left[0]);
+    for (const f of this.foes)
+      if (f.alive && this.reaches(shape, f)) go.touched.add(f);
   }
   private run(dur: number, fn: Task["fn"], end?: () => void) {
-    this.tasks.push({ t: 0, dur, fn, end, owner: this.owner });
+    this.tasks.push({
+      t: 0,
+      dur,
+      fn,
+      end,
+      owner: this.owner,
+      clock: this.clock,
+    });
   }
   private hitstop(s: number) {
+    if (this.quiet) return;
     this.stop = Math.max(this.stop, s);
   }
   private slowmo(s: number, k: number) {
@@ -890,6 +1004,19 @@ export class Game {
     return launch >= 9 || push >= 8 ? 3 : launch > 2 || push >= 5 ? 2 : 1;
   }
 
+  /** Debug mode: the effect chosen for the damage of the move under way. */
+  private moveThrow() {
+    if (!this.debugMode) return null;
+    return chosenThrow(this.clock?.key ?? this.move?.key);
+  }
+  /** Numbers off one foe in quick succession climb, so each can be read. */
+  private popRow(f: Foe) {
+    const was = this.popped.get(f),
+      row = was && this.time - was.at < POP_ROWS.gap ? was.row + 1 : 0;
+    this.popped.set(f, { at: this.time, row });
+    return row % POP_ROWS.max;
+  }
+  private readonly popped = new WeakMap<Foe, { at: number; row: number }>();
   private strikeFoe(
     f: Foe,
     dmg: number,
@@ -898,26 +1025,26 @@ export class Game {
     push: number,
     tint: Tint,
     power = this.powerOf(launch, push),
+    set = this.moveThrow(),
   ): Reaction {
     const muted = this.muteT > 0 && !this.setHitsLanding;
-    this.debugTools.xray.area(
-      f.pos,
-      f.radius,
-      muted ? XRAY_COLORS.muted : XRAY_COLORS.struck,
-      undefined,
-      0.3,
-    );
-    if (muted) return "armor";
+    for (const shape of hurtOf(f.kind, f.pos, f.yaw))
+      this.debugTools.xray.flash(
+        shape,
+        muted ? XRAY_COLORS.muted : XRAY_COLORS.struck,
+        0.3,
+      );
+    if (muted || this.quiet) return "armor";
     const crit = Math.random() < 0.24,
       d = Math.round(dmg * rand(0.9, 1.12) * (crit ? 1.8 : 1)),
       wasAlive = f.alive;
+    if (set) power = 3; // an effect set by hand works on big foes too
     const re = f.hit(
       d,
       f.pos.x - from.x,
       f.pos.z - from.z,
-      launch,
-      push,
-      power as 1 | 2 | 3,
+      set ?? throwOf(launch, push),
+      power,
     );
     const c = f.center();
     this.fx.hit(
@@ -929,13 +1056,15 @@ export class Game {
       tint,
       f.heavy ? 1.3 : 0.9,
     );
+    const row = this.popRow(f);
     this.pops.push({
       p: c.clone().setY(c.y + 0.6),
       t: 0,
       text: String(d),
       crit,
       hostile: false,
-      dx: rand(-26, 26),
+      dx: (row % 2 ? 1 : -1) * rand(8, 22),
+      row,
     });
     if (this.pops.length > 70) this.pops.shift();
     this.react(f, re, c, tint, power);
@@ -1034,52 +1163,30 @@ export class Game {
     this.shake(shake);
   }
 
-  /** Damages every foe in a circle; returns how many were hit. */
+  /** A ground blow round p, r in radius (see pillar). */
   private area(
     p: THREE.Vector3,
     r: number,
     dmg: number,
-    o: {
-      launch?: number;
-      push?: number;
-      tint: Tint;
-      cone?: [number, number];
-      heavy?: boolean;
-      power?: 1 | 2 | 3;
-      from?: THREE.Vector3;
-    },
+    o: Omit<Blow, "from"> & { from?: THREE.Vector3 },
   ) {
-    this.debugTools.xray.area(
-      p,
-      r,
-      this.setHitsLanding
-        ? XRAY_COLORS.mine
-        : this.muteT > 0
-          ? XRAY_COLORS.muted
-          : XRAY_COLORS.game,
-      o.cone,
-    );
+    return this.strike(pillar(p, r), dmg, { ...o, from: o.from ?? p });
+  }
+  /** A blow filling a shape: every foe whose body it reaches is struck. Returns how many. */
+  private strike(shape: Shape, dmg: number, o: Blow) {
+    this.shown(shape, 0.45);
     let n = 0;
     for (const f of this.foes) {
-      if (!f.alive) continue;
-      const dx = f.pos.x - p.x,
-        dz = f.pos.z - p.z,
-        d = Math.hypot(dx, dz) - f.radius;
-      if (d > r || Math.abs(f.pos.y - p.y) > 6) continue;
-      if (
-        o.cone &&
-        d > 0.5 &&
-        Math.abs(wrapAngle(Math.atan2(dx, dz) - o.cone[0])) > o.cone[1]
-      )
-        continue;
+      if (!f.alive || !(this.reaches(shape, f) || this.follows(o, f))) continue;
       this.strikeFoe(
         f,
         dmg,
-        o.from ?? p,
+        o.from,
         o.launch ?? 0,
         o.push ?? 3,
         o.tint,
         o.power ?? this.powerOf(o.launch ?? 0, o.push ?? 3),
+        o.set,
       );
       n++;
     }
@@ -1089,6 +1196,86 @@ export class Game {
       if (o.heavy) this.feel(0.05, 0.2);
     } // a heavy skill keeps its weight whatever it hits
     return n;
+  }
+  private follows(o: Blow, f: Foe) {
+    const dx = f.pos.x - this.heroPos.x,
+      dz = f.pos.z - this.heroPos.z;
+    return !!o.follow?.has(f) && Math.hypot(dx, dz) < FOLLOW_REACH + f.radius;
+  }
+  /** Whether a blow's shape reaches a foe's body. */
+  private reaches(shape: Shape, f: Foe) {
+    return touches(shape, f.kind, f.pos, f.yaw);
+  }
+  /** Debug mode: a blow's shape flashes in X-ray (a running sweep, every step). */
+  private shown<T extends Shape>(shape: T, life = 0.08) {
+    this.debugTools.xray.flash(
+      shape,
+      this.setHitsLanding
+        ? XRAY_COLORS.mine
+        : this.muteT > 0
+          ? XRAY_COLORS.muted
+          : XRAY_COLORS.game,
+      life,
+    );
+    return shape;
+  }
+  /**
+   * A plain attack dealt by the weapon itself: from a little before the hit moment to a little after, the path the
+   * weapon head takes each step (a capsule of the hero's weapon radius) strikes each foe it passes through, once.
+   * The first one struck draws him in after it.
+   */
+  private swingWeapon(at: number, dmg: number, blow: Blow) {
+    const hero = this.hero!,
+      start = Math.max(0, at - WEAPON_SWING.before),
+      end = at + WEAPON_SWING.after,
+      seen = new Set<Foe>(),
+      was = new THREE.Vector3(),
+      head = new THREE.Vector3();
+    let first = true;
+    this.after(start, () =>
+      this.run(end - start, () => {
+        const r = bodyDef("hero").weapon ?? BODIES.hero.weapon ?? 0.45;
+        if (!hero.weaponTip(head)) this.chest(head).add(forward(this.yaw, 1.1));
+        const path = this.shown(beam(first ? head : was, head, r), 0.25);
+        was.copy(head);
+        first = false;
+        let n = 0;
+        for (const f of this.foes) {
+          if (!f.alive || seen.has(f) || !this.reaches(path, f)) continue;
+          if (!seen.size) this.pressIn();
+          seen.add(f);
+          this.strikeFoe(
+            f,
+            dmg,
+            blow.from,
+            blow.launch ?? 0,
+            blow.push ?? 3,
+            blow.tint,
+            blow.power,
+          );
+          n++;
+        }
+        if (n) {
+          sfx.hit();
+          this.post.kick(0.035);
+        }
+      }),
+    );
+  }
+  /** As a plain attack lands he presses in after it, keeping the foe in reach. */
+  private pressIn() {
+    const room = this.reach(3.5),
+      press = room < Infinity ? clamp(room - 0.8, 0, 0.6) : 0;
+    if (press > 0)
+      this.run(0.14, (_k, dt) => {
+        this.heroPos.add(forward(this.yaw, (press / 0.14) * dt));
+        this.inside(this.heroPos);
+      });
+  }
+  /** A monster's blow: whether it reaches the hero's body. Shown in X-ray for life seconds. */
+  foeBlow(shape: Shape, life = 0.4) {
+    this.debugTools.xray.flash(shape, XRAY_COLORS.foeBlow, life);
+    return this.heroAlive && touches(shape, "hero", this.heroPos, this.yaw);
   }
 
   /** Stop the skill in progress at once: its pending steps and running tasks are dropped, he is free to move. */
@@ -1105,6 +1292,8 @@ export class Game {
     this.attackLock = 0;
     this.airCast = false;
     this.muteT = 0;
+    this.move = null;
+    this.go = null;
   }
 
   private endGuard() {
@@ -1133,7 +1322,7 @@ export class Game {
   }
 
   /**
-   * Solid bodies. Every pair of touching bodies (foes, and the hero) is pushed apart along the line between them, each side
+   * Solid bodies, each a primitive shape (see BODIES). Every pair whose shapes touch is pushed apart along the ground, each side
    * moving by the other's share of the mass: the hero walks goblins aside and they jostle him, a brute or the boss doesn't
    * give an inch to either and shoulders them out of its way. Bodies in the air (juggled, jumping) pass over the rest;
    * a hero rooted in a cast holds his ground against small foes. A foe pinned at the arena wall passes the push back.
@@ -1150,6 +1339,8 @@ export class Game {
         : theirs === Infinity
           ? 1
           : theirs / (mine + theirs);
+    const hero = () => solidOf("hero", H, this.yaw),
+      body = (f: Foe) => solidOf(f.kind, f.pos, f.yaw);
     for (let pass = 0; pass < 2; pass++) {
       // two passes settle a crowd pressed together
       for (let i = 0; i < this.foes.length; i++) {
@@ -1158,49 +1349,62 @@ export class Game {
         for (let j = i + 1; j < this.foes.length; j++) {
           const b = this.foes[j];
           if (!solid(b)) continue;
-          const dx = b.pos.x - a.pos.x,
-            dz = b.pos.z - a.pos.z,
-            d = Math.hypot(dx, dz) || 0.01,
-            m = a.body + b.body;
-          if (d >= m) continue;
-          const o = (m - d) / d,
-            ka = share(a.mass, b.mass),
+          const p = this.part(body(a), body(b));
+          if (!p) continue;
+          const ka = share(a.mass, b.mass),
             kb = share(b.mass, a.mass);
-          a.pos.x -= dx * o * ka;
-          a.pos.z -= dz * o * ka;
-          b.pos.x += dx * o * kb;
-          b.pos.z += dz * o * kb;
+          a.pos.x -= p.x * ka;
+          a.pos.z -= p.z * ka;
+          b.pos.x += p.x * kb;
+          b.pos.z += p.z * kb;
         }
         if (!heroSolid) continue;
-        const dx = a.pos.x - H.x,
-          dz = a.pos.z - H.z,
-          d = Math.hypot(dx, dz) || 0.01,
-          m = a.body + HERO_BODY;
-        if (d >= m) continue;
-        const o = (m - d) / d,
-          hold = this.rooted && a.mass < Infinity,
+        const p = this.part(hero(), body(a));
+        if (!p) continue;
+        const hold = this.rooted && a.mass < Infinity,
           kh = hold ? 0 : share(HERO_MASS, a.mass),
           kf = hold ? 1 : share(a.mass, HERO_MASS);
-        H.x -= dx * o * kh;
-        H.z -= dz * o * kh;
-        a.pos.x += dx * o * kf;
-        a.pos.z += dz * o * kf;
+        H.x -= p.x * kh;
+        H.z -= p.z * kh;
+        a.pos.x += p.x * kf;
+        a.pos.z += p.z * kf;
         const r = Math.hypot(a.pos.x, a.pos.z),
           lim = ARENA_RADIUS - a.radius; // pinned at the wall: the push comes back
         if (r > lim) {
           a.pos.x *= lim / r;
           a.pos.z *= lim / r;
-          const ex = a.pos.x - H.x,
-            ez = a.pos.z - H.z,
-            e = Math.hypot(ex, ez) || 0.01;
-          if (e < m) {
-            H.x -= (ex / e) * (m - e);
-            H.z -= (ez / e) * (m - e);
+          const back = this.part(body(a), hero());
+          if (back) {
+            H.x += back.x;
+            H.z += back.z;
           }
         }
       }
     }
     this.inside(H);
+  }
+  /** How far, along the ground, b must move away from a to stop touching it; null when apart. */
+  private part(a: Shape, b: Shape) {
+    const c = contact(a, b);
+    if (!c) return null;
+    let x = c.n.x,
+      z = c.n.z,
+      flat = Math.hypot(x, z);
+    if (flat < 1e-3) {
+      // one is on top of the other: part them by their middles
+      const d = middle(b).sub(middle(a));
+      x = d.x || 1;
+      z = d.z;
+      flat = 1;
+      const l = Math.hypot(x, z);
+      x /= l;
+      z /= l;
+    } else {
+      x /= flat;
+      z /= flat;
+    }
+    const d = Math.min(c.depth / Math.max(flat, 0.3), 1);
+    return { x: x * d, z: z * d };
   }
 
   hurtHero(dmg: number, from: THREE.Vector3, push: number) {
@@ -1333,7 +1537,8 @@ export class Game {
     sfx.boom(2);
     this.safe = 9;
     for (const o of this.foes)
-      if (o.alive) o.hit(99999, o.pos.x - f.pos.x, o.pos.z - f.pos.z, 9, 5);
+      if (o.alive)
+        o.hit(99999, o.pos.x - f.pos.x, o.pos.z - f.pos.z, throwOf(9, 5));
     this.after(1.5, () => {
       this.hero?.play("cheer", 9, true);
       sfx.win();
@@ -1435,7 +1640,14 @@ export class Game {
   // ---- hero actions --------------------------------------------------------
 
   private attack() {
-    this.timed(() => this.attackNow());
+    const { only } = this.debugTools;
+    if (only) this.doMove(only);
+    else this.attackNow();
+  }
+  private attackActs(): Action[] {
+    return this.def.weapon === "mace"
+      ? ["bashA", "bashB", "bashC", "finish"]
+      : ["swingA", "swingB", "swingA", "over"];
   }
   private attackNow() {
     if (
@@ -1507,20 +1719,23 @@ export class Game {
       r = last ? (mace ? 4.4 : 3.7) : 3;
     this.busy = dur;
     this.attackLock = dur;
-    const act = (
-        mace
-          ? ["bashA", "bashB", "bashC", "finish"]
-          : (["swingA", "swingB", "swingA", "over"] as Action[])
-      )[i] as Action,
-      len = mace ? M.len : dur + 0.16;
+    const act = this.attackActs()[i],
+      len = mace ? M.len : dur + 0.16,
+      key = this.hero!.clipOf(act);
     this.hero!.play(act, len);
-    const key = this.hero!.clipOf(act),
-      clock = this.debugClock(key, len);
-    if (clock) {
-      this.busy = this.attackLock = clock(dur);
-      this.clock = clock;
-    }
-    this.scheduleSetHits(key, len);
+    this.as({ owner: 0, clock: this.startClock(key, len) }, () => {
+      this.scheduleSetHits(key, len);
+      this.swingAttack(i, r, mace ? M : null);
+    });
+  }
+  /** One swing's lunge, blow and light; mace: the mace throw's hit and lunge times. */
+  private swingAttack(
+    i: number,
+    r: number,
+    mace: { hit: number; lunge: number } | null,
+  ) {
+    const last = i === 3,
+      t = this.def.tint;
     sfx.swing(last);
     const ahead = this.reach(mace && last ? 7 : 5.5),
       step =
@@ -1529,12 +1744,20 @@ export class Game {
           : mace && last
             ? 1.8
             : 0.8;
-    this.after(mace ? M.lunge : 0, () =>
+    this.after(mace ? mace.lunge : 0, () =>
       this.run(0.14, (_k, dt) => {
         this.heroPos.add(forward(this.yaw, (step / 0.14) * dt));
       }),
     );
-    this.after(mace ? M.hit : last ? 0.17 : 0.08, () => {
+    const hitAt = mace ? mace.hit : last ? 0.17 : 0.08;
+    if (!last)
+      this.swingWeapon(hitAt, 50, {
+        push: 3.5,
+        tint: t,
+        power: 1,
+        from: this.heroPos,
+      });
+    this.after(hitAt, () => {
       this.fx.slash(this.heroPos, this.yaw, t, {
         r,
         tilt: (mace ? [1.45, 1.45, 1.45, 1.55] : [-0.22, 0.28, -0.6, 1.45])[i],
@@ -1548,26 +1771,22 @@ export class Game {
           flip: i !== 1,
           dur: 0.3,
         });
-      const p = forward(this.yaw, 1).add(this.heroPos);
       const heavy = mace && last; // the swirling lunge lands harder, wider and shakes the screen
-      // knocked straight back from him; and as each blow lands he presses in after it, keeping the foe in reach
-      const n = this.area(p, r * 0.85, heavy ? 150 : last ? 105 : 50, {
-        launch: heavy ? 10 : last ? 8.5 : 0,
-        push: last ? 5 : 3.5,
-        tint: t,
-        cone: [this.yaw, heavy ? 2.4 : 1.7],
-        heavy: last,
-        power: heavy ? 3 : last ? 2 : 1,
-        from: this.heroPos.clone(),
-      });
-      if (n && !last) {
-        const room = this.reach(3.5),
-          press = room < Infinity ? clamp(room - 0.8, 0, 0.6) : 0;
-        if (press > 0)
-          this.run(0.14, (_k, dt) => {
-            this.heroPos.add(forward(this.yaw, (press / 0.14) * dt));
-            this.inside(this.heroPos);
-          });
+      if (last) {
+        // the finisher fills the ground in front of him, knocking foes straight back
+        const R = r * 0.85;
+        this.strike(
+          front(this.heroPos, this.yaw, 2 * R, 1 + R, heavy ? R * 0.7 : 0.3),
+          heavy ? 150 : 105,
+          {
+            launch: heavy ? 10 : 8.5,
+            push: 5,
+            tint: t,
+            heavy: true,
+            power: heavy ? 3 : 2,
+            from: this.heroPos.clone(),
+          },
+        );
       }
       if (last) {
         const q = forward(this.yaw, 2.2).add(this.heroPos);
@@ -1579,18 +1798,25 @@ export class Game {
     });
   }
 
-  private xrayBodies() {
-    return [
-      { pos: this.heroPos, r: HERO_BODY, color: XRAY_COLORS.hero },
-      ...this.foes
-        .filter((f) => f.alive)
-        .map((f) => ({ pos: f.pos, r: f.radius, color: XRAY_COLORS.foe })),
-      ...this.shots.map((sh) => ({
-        pos: sh.pos,
-        r: sh.r,
+  /** Debug mode: every body's shapes (solid and hurt) and the shots in flight, for X-ray. */
+  private xrayBodies(): Drawn[] {
+    const out: Drawn[] = [],
+      body = (kind: Foe["kind"] | "hero", pos: THREE.Vector3, yaw: number) => {
+        out.push({ shape: solidOf(kind, pos, yaw), color: XRAY_COLORS.solid });
+        for (const shape of hurtOf(kind, pos, yaw))
+          out.push({
+            shape,
+            color: kind === "hero" ? XRAY_COLORS.hero : XRAY_COLORS.foe,
+          });
+      };
+    if (this.heroAlive) body("hero", this.heroPos, this.yaw);
+    for (const f of this.foes) if (f.alive) body(f.kind, f.pos, f.yaw);
+    for (const sh of this.shots)
+      out.push({
+        shape: ball(sh.pos, sh.hostile ? SHOT_RADIUS.foe : SHOT_RADIUS.hero),
         color: XRAY_COLORS.shot,
-      })),
-    ];
+      });
+    return out;
   }
   /** Debug mode: a monster a few steps in front of the hero, facing him; it never loses health. */
   private dropDebugFoe(kind: FoeKind, still: boolean) {
@@ -1612,6 +1838,7 @@ export class Game {
         f.immortal = true;
         f.still = still;
         f.yaw = Math.atan2(this.heroPos.x - p.x, this.heroPos.z - p.z);
+        if (still) f.stand(p);
         this.foes.push(f);
         world.scene.add(f.rig.root);
       };
@@ -1625,6 +1852,120 @@ export class Game {
     }
     this.foes = [];
     hud.set({ boss: null });
+  }
+
+  /** Debug mode: a picked move leaves every other one off, and using it by hand ends its loop. */
+  private may(key: string | null) {
+    const { only } = this.debugTools;
+    if (only && only !== key) return false;
+    this.debugTools.stop();
+    return true;
+  }
+  /** Do a move by its key the way the fight does it; one that no button makes just plays its clip. */
+  private doMove(key: string) {
+    const hero = this.hero!,
+      { skills, awakening } = this.def,
+      hit = this.attackActs().findIndex((a) => hero.clipOf(a) === key),
+      slot = skills.findIndex((s) => skillMove(s) === key);
+    if (hit >= 0) {
+      this.chain = hit;
+      this.chainT = 1;
+      this.attackNow();
+    } else if (slot >= 0) {
+      this.cds[slot] = 0;
+      this.castNow(slot, "");
+    } else if (awakening && skillMove(awakening) === key) {
+      this.gauge = 100;
+      this.castNow("ult", "");
+    } else if (key === "Dodge") {
+      this.dodgeCd = 0;
+      this.dodge();
+    } else if (key === "Jump") this.jump();
+    else if (key === "IdleSheathe" || key === "IdleDraw") {
+      this.sheathed = hero.sheathed = key === "IdleDraw";
+      this.toggleSheathe();
+    } else if (!hero.playing) {
+      const clip = baseClip(key),
+        len = debug.get().lengths[clip] ?? 1;
+      hero.skill(clip, len, key);
+      this.as({ owner: 0, clock: this.startClock(key, len) }, () =>
+        this.scheduleSetHits(key, len),
+      );
+    }
+  }
+  /** Debug mode: the move from its start: he is back on his spot, standing targets on theirs, the last go wiped. */
+  private perform(key: string) {
+    this.clearMove();
+    if (this.strayed) this.home.copy(this.heroPos);
+    this.strayed = false;
+    this.heroPos.copy(this.home);
+    this.camAt.set(this.home.x, this.camAt.y, this.home.z); // he aims along the view
+    this.yaw = this.anchor = this.camYaw;
+    for (const f of this.foes) if (f.still) f.stand();
+    this.doMove(key);
+  }
+  /** Debug mode: he stands ready and nothing of the last move is still running. */
+  private settled() {
+    return (
+      this.busy <= 0 &&
+      !this.rooted &&
+      this.guardT <= 0 &&
+      !this.hero!.playing &&
+      this.heroPos.y <= 0 &&
+      this.held() === null &&
+      !this.tasks.some((t) => t.clock || t.owner)
+    );
+  }
+  /** Debug mode: drops the move under way with everything it made. */
+  private clearMove() {
+    if (!this.hero) return;
+    for (const f of this.onInterrupt) f();
+    this.onInterrupt = [];
+    const other = (t: Origin) => !t.clock && !t.owner;
+    this.timers = this.timers.filter(other);
+    this.tasks = this.tasks.filter(other);
+    this.clocks = [];
+    this.due = [];
+    this.go = null;
+    this.move = this.rise = null;
+    this.shots = this.shots.filter((s) => {
+      if (!s.hostile) s.mesh.removeFromParent();
+      return s.hostile;
+    });
+    this.wardSign?.end();
+    this.wardSign = null;
+    this.parries = this.castId = 0;
+    this.endGuard();
+    this.rooted = this.airCast = this.queued = false;
+    this.busy = this.safe = this.attackLock = this.chainT = this.muteT = 0;
+    this.vy = this.heroPos.y = 0;
+    this.knock.set(0, 0, 0);
+    this.hero.stop();
+    this.fx.clear();
+    this.debugTools.xray.clear();
+  }
+  /** Debug mode: brings the move to a point of its clip (0-1), replaying it from its start when it is already past. */
+  private seek(key: string, frac: number) {
+    const hero = this.hero!,
+      muted = sfx.muted,
+      to = Math.min(frac, 0.999), // at 1 the clip has ended
+      on = () => (hero.moveKey ?? hero.currentClip) === key;
+    this.quiet = sfx.muted = true;
+    try {
+      if (!on() || hero.currentAt > to + 1e-4) {
+        this.perform(key);
+        this.simulate(1e-4);
+      }
+      for (let i = 0; i < SEEK.max && !this.settled(); i++) {
+        if (on() && hero.currentAt >= to - 1e-4) break;
+        const step = SEEK.step / tempo.rate(key, hero.currentAt);
+        this.simulate(clamp(hero.secondsTo(to) ?? step, 1e-4, step));
+      }
+    } finally {
+      this.quiet = false;
+      sfx.muted = muted;
+      this.post.calm();
+    }
   }
 
   /** Tab, standing idle only (no skill, no move, on the ground): the mace goes onto the left hip, or comes back to hand. */
@@ -1646,7 +1987,9 @@ export class Game {
     const away = !this.sheathed,
       dur = away ? SHEATHE_TIME : DRAW_TIME;
     this.sheathed = hero.sheathed = away;
-    hero.skill(away ? "IdleSheathe" : "IdleDraw", dur);
+    const key = away ? "IdleSheathe" : "IdleDraw";
+    hero.skill(key, dur);
+    this.startClock(key, dur);
     this.busy = dur;
   }
 
@@ -1674,9 +2017,12 @@ export class Game {
       held ?? 0,
     ); // a fencing step when the model has one sfx.dodge(); this.fx.puff(this.heroPos, 4, 1);
     const yaw = this.yaw + (held ?? 0);
-    /* about 2 m: one fencing step */ this.run(0.34, (k, dt) => {
-      this.heroPos.add(forward(yaw, 8.4 * (1 - k * 0.6) * dt));
-    });
+    const clock = this.startClock(this.hero!.moveKey ?? "", 0.36);
+    /* about 2 m: one fencing step */ this.as({ owner: 0, clock }, () =>
+      this.run(0.34, (k, dt) => {
+        this.heroPos.add(forward(yaw, 8.4 * (1 - k * 0.6) * dt));
+      }),
+    );
   }
 
   private jump() {
@@ -1691,7 +2037,10 @@ export class Game {
       return;
     this.vy = 8.6;
     this.fx.puff(this.heroPos, 3, 0.7);
-    if (this.hero!.hasClip("Jump")) this.hero!.skill("Jump", (2 * 8.6) / 24); // the clip spans the time in the air: it lands as he does
+    if (!this.hero!.hasClip("Jump")) return;
+    const len = (2 * 8.6) / 24; // the clip spans the time in the air: it lands as he does
+    this.hero!.skill("Jump", len);
+    this.rise = this.startClock("Jump", len);
   }
 
   // ---- touch (phones and tablets): the on-screen controls in ui/Touch.tsx call these -------------
@@ -1725,10 +2074,10 @@ export class Game {
     if (on) this.queued = true;
   }
   touchDodge() {
-    if (this.playing) this.dodge();
+    if (this.playing && this.may("Dodge")) this.dodge();
   }
   touchJump() {
-    if (this.playing) this.jump();
+    if (this.playing && this.may("Jump")) this.jump();
   }
   /** A skill button: pressing casts it; a held skill (a channel) lasts while the finger stays down, as with its key. */
   holdSkill(i: number, on: boolean) {
@@ -1760,9 +2109,12 @@ export class Game {
 
   /** slot is an index into the class's skills, or 'ult' for the awakening. */
   cast(slot: number | "ult") {
-    this.timed(() => this.castNow(slot));
+    const s = slot === "ult" ? this.def.awakening : this.def.skills[slot];
+    if (s && this.may(skillMove(s)))
+      this.castNow(slot, slot === "ult" ? "" : BAR_KEYS[slot % BAR]);
   }
-  private castNow(slot: number | "ult") {
+  /** holdKey: the key that keeps a channel going; "" holds it for CHANNEL_HOLD seconds. */
+  private castNow(slot: number | "ult", holdKey: string) {
     if (
       hud.get().phase !== "play" ||
       hud.get().paused ||
@@ -1787,20 +2139,44 @@ export class Game {
     this.safe = Math.max(this.safe, lead + lock + 0.25);
     this.attackLock = this.busy;
     const channel = skill.steps.find((s) => s.kind === "channel");
-    // a channel paces itself, so only other skills follow a set timing
-    const key = skill.anim ? skillKey(skill.anim, skill.name) : "",
-      clock =
-        !ult && key && !channel ? this.debugClock(key, lead + lock) : null;
-    if (clock) {
-      this.busy = this.attackLock = clock(lead + lock);
-      this.safe = Math.max(this.safe, this.busy + 0.25);
-      this.clock = clock;
-    }
+    const key = skill.anim && !ult ? skillKey(skill.anim, skill.name) : "",
+      // a channel paces its own clip, so its clock reads the clip's place
+      clock = channel
+        ? this.startClock(
+            key,
+            lead + (channel.at ?? 0) + CHANNEL_HOLD + CHANNEL_END,
+            () => (this.hero!.moveKey === key ? this.hero!.currentAt : null),
+          )
+        : this.startClock(key, lead + lock);
     const id = ++this.ids;
     this.castId = id;
     this.onInterrupt = [];
+    this.as({ owner: id, clock }, () =>
+      this.castSteps(slot, skill, { id, key, lead, lock, holdKey, channel }),
+    );
+  }
+  private castSteps(
+    slot: number | "ult",
+    skill: Skill,
+    {
+      id,
+      key,
+      lead,
+      lock,
+      holdKey,
+      channel,
+    }: {
+      id: number;
+      key: string;
+      lead: number;
+      lock: number;
+      holdKey: string;
+      channel?: Step;
+    },
+  ) {
+    const ult = slot === "ult";
     if (channel)
-      this.holdKey = BAR_KEYS[(slot as number) % BAR]; // the channel step itself lets him go
+      this.holdKey = holdKey; // the channel step itself lets him go
     else
       this.after(lead + lock, () => {
         if (this.castId === id) {
@@ -1808,16 +2184,17 @@ export class Game {
           this.castId = 0;
         }
       });
-    hud.set({
-      banner: {
-        id: ++this.ids,
-        name: skill.name,
-        ribbon: skill.ribbon,
-        kind: skill.steps[0].kind,
-        tint: skill.tint,
-        awakening: ult,
-      },
-    });
+    if (!this.debugTools.looping)
+      hud.set({
+        banner: {
+          id: ++this.ids,
+          name: skill.name,
+          ribbon: skill.ribbon,
+          kind: skill.steps[0].kind,
+          tint: skill.tint,
+          awakening: ult,
+        },
+      });
     if (ult) {
       this.gauge = 0;
       this.cut = CUT_IN;
@@ -1865,20 +2242,14 @@ export class Game {
       this.hero!.skill(
         skill.anim,
         channel ? (lead + (channel.at ?? 0)) / (7 / 27) : lead + lock,
-        { key },
+        key,
       );
-    this.as(id, () => {
-      for (const s of skill.steps)
-        this.after(
-          lead + (s.at ?? 0),
-          () => this.heroAlive && this.step(s, s.tint ?? skill.tint),
-        );
-      if (key && !ult)
-        this.scheduleSetHits(
-          key,
-          channel ? (lead + (channel.at ?? 0)) / (7 / 27) : lead + lock,
-        );
-    });
+    for (const s of skill.steps)
+      this.after(
+        lead + (s.at ?? 0),
+        () => this.heroAlive && this.step(s, s.tint ?? skill.tint),
+      );
+    if (key) this.scheduleSetHits(key, channel ? null : lead + lock);
   }
 
   private step(s: Step, t: Tint) {
@@ -1923,19 +2294,19 @@ export class Game {
           }),
         );
         this.after(0.25, () => {
-          const front = forward(yaw, 1.1).add(H);
-          fx.flash(front.clone().setY(1.1), t, 1.8);
-          fx.ring(front, r * 0.8, t, 0.35);
+          const ahead = forward(yaw, 1.1).add(H);
+          fx.flash(ahead.clone().setY(1.1), t, 1.8);
+          fx.ring(ahead, r * 0.8, t, 0.35);
           fx.slash(H, yaw, t, { r, tilt: 0.05, dur: 0.3 });
-          fx.puff(front, 6, 1.4);
+          fx.puff(ahead, 6, 1.4);
           this.focusOn(this.chest());
           this.shake(0.3);
-          this.area(H, r, s.dmg, {
+          this.strike(front(H, yaw, 2 * r * Math.sin(0.9), r), s.dmg, {
             launch,
             push: 9,
             tint: t,
-            cone: [yaw, 0.9],
             heavy: true,
+            from: H.clone(),
           });
         });
         break;
@@ -1996,14 +2367,14 @@ export class Game {
                 fx.puff(p, 5, 1, 0xc8b898, 2.4, 0.55);
                 fx.spikes(p, 0.55, 4, t, true);
               }
+              const shove = this.shown(pillar(H, 1.6));
               for (const f of this.foes)
-                if (
-                  f.alive &&
-                  !seen.has(f) &&
-                  Math.hypot(f.pos.x - H.x, f.pos.z - H.z) < 1.6 + f.radius
-                ) {
+                if (f.alive && !seen.has(f) && this.reaches(shove, f)) {
                   seen.add(f);
-                  f.hit(0, f.pos.x - H.x, f.pos.z - H.z, 0, 6, 1);
+                  // an effect set for the move, or its own hits, decide where foes go
+                  if (this.quiet || this.muteT > 0 || this.moveThrow())
+                    continue;
+                  f.hit(0, f.pos.x - H.x, f.pos.z - H.z, SHOVE);
                 }
               return;
             } // shoved aside: small foes only
@@ -2013,12 +2384,9 @@ export class Game {
               g = 0;
               fx.ghost(hero.root, t, 0.5);
             }
+            const cut = this.shown(pillar(H, 2.3));
             for (const f of this.foes)
-              if (
-                f.alive &&
-                !seen.has(f) &&
-                Math.hypot(f.pos.x - H.x, f.pos.z - H.z) < 2.3 + f.radius
-              ) {
+              if (f.alive && !seen.has(f) && this.reaches(cut, f)) {
                 seen.add(f);
                 this.strikeFoe(f, s.dmg, H, launch, 4, t);
                 fx.slash(f.pos, yaw + rand(-1, 1), t, {
@@ -2115,12 +2483,9 @@ export class Game {
                 fx.motes(p, t, 2, r * 0.7, 1.5);
                 fx.puff(p, 1, 1.1);
               }
+              const blow = this.shown(pillar(p, r), 0.3);
               for (const o of this.foes)
-                if (
-                  o.alive &&
-                  !hit.has(o) &&
-                  Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < r + o.radius
-                ) {
+                if (o.alive && !hit.has(o) && this.reaches(blow, o)) {
                   hit.add(o);
                   this.strikeFoe(o, s.dmg, H, launch || 5, 4, t);
                   sfx.hit();
@@ -2241,9 +2606,9 @@ export class Game {
           const from = clipB;
           let u = 0;
           this.run(
-            0.3,
+            CHANNEL_END,
             (_k, dt) => {
-              u += dt / 0.3;
+              u += dt / CHANNEL_END;
               hero.scrub(from + (1 - from) * Math.min(1, u));
             },
             () => {
@@ -2261,7 +2626,8 @@ export class Game {
             held += dt;
             if (
               !this.heroAlive ||
-              (held > (s.min ?? 0.4) && !this.keys.has(key))
+              (held > (key ? (s.min ?? 0.4) : CHANNEL_HOLD) &&
+                !this.keys.has(key))
             ) {
               finish();
               return;
@@ -2293,13 +2659,16 @@ export class Game {
             if ((g += dt) < 0.12) return;
             g = 0;
             let any = false;
+            const bolt = this.shown(
+              beam(
+                a.p.clone().addScaledVector(f, -0.5),
+                a.p.clone().addScaledVector(f, len),
+                r + 0.3,
+              ),
+              0.15,
+            );
             for (const o of this.foes) {
-              if (!o.alive) continue;
-              const dx = o.pos.x - a.p.x,
-                dz = o.pos.z - a.p.z,
-                along = dx * f.x + dz * f.z,
-                side = Math.abs(dx * f.z - dz * f.x);
-              if (along > -0.5 && along < len && side < r + o.radius + 0.3) {
+              if (o.alive && this.reaches(bolt, o)) {
                 this.strikeFoe(o, s.dmg, H, 1.2, 2.5, t, s.power ?? 1);
                 if (Math.random() < 0.35) fx.bolt(o.pos.clone(), 4, t, 0.4);
                 any = true;
@@ -2334,19 +2703,18 @@ export class Game {
           this.shake(0.02);
           if (g < 0.1) return;
           g = 0;
-          const f = forward(this.yaw);
+          const from = at().p,
+            ray = this.shown(
+              beam(
+                from,
+                from.clone().addScaledVector(forward(this.yaw), s.len ?? 24),
+                r + 0.3,
+              ),
+              0.12,
+            );
           let any = false;
           for (const o of this.foes) {
-            if (!o.alive) continue;
-            const dx = o.pos.x - H.x,
-              dz = o.pos.z - H.z,
-              along = dx * f.x + dz * f.z,
-              side = Math.abs(dx * f.z - dz * f.x);
-            if (
-              along > 0 &&
-              along < (s.len ?? 24) &&
-              side < r + o.radius + 0.3
-            ) {
+            if (o.alive && this.reaches(ray, o)) {
               this.strikeFoe(o, s.dmg, H, k > 0.85 ? 8 : 1.5, 2.5, t);
               any = true;
             }
@@ -2454,11 +2822,9 @@ export class Game {
             if ((g += dt) < tick) return;
             g = 0;
             let any = false;
+            const ring = this.shown(pillar(p, r), tick);
             for (const o of this.foes) {
-              if (
-                o.alive &&
-                Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < r + o.radius
-              ) {
+              if (o.alive && this.reaches(ring, o)) {
                 this.strikeFoe(o, s.dmg, p, launch, 0.5, t, s.power ?? 1);
                 fx.rise(o.pos.clone().setY(0), t, 1.6, 0.05, 9);
                 any = true;
@@ -2618,11 +2984,11 @@ export class Game {
             m.scale.setScalar(r * smooth(0, 0.08, k));
             fx.dashDust(p, yaw, t);
             if (Math.random() < 0.5) fx.puff(p, 2, 1.8);
+            const roll = this.shown(pillar(p, r * 0.75));
             for (const o of this.foes)
               if (
                 o.alive &&
-                Math.hypot(o.pos.x - p.x, o.pos.z - p.z) <
-                  r * 0.75 + o.radius &&
+                this.reaches(roll, o) &&
                 age - (hit.get(o) ?? -1) > 0.3
               ) {
                 hit.set(o, age);
@@ -2906,7 +3272,7 @@ export class Game {
   /** Advances and draws one frame. Public so tests can drive it directly. */
   tick(real: number) {
     const s = hud.get();
-    this.debugTools.frame(real);
+    this.debugTools.frame();
     this.renderer.toneMappingExposure = EXPOSURE * this.debugTools.brightness;
     if (
       s.phase === "select" ||
@@ -2932,7 +3298,7 @@ export class Game {
       }
       if (this.practice) k *= this.pace;
       if (s.phase === "play") {
-        if (!this.frozen) this.simulate(real * k);
+        if (!this.frozen && !this.debugTools.waiting()) this.simulate(real * k);
       } else {
         this.fx.update(real * 0.6);
         this.hero.update(real, 0, 0);
@@ -2947,7 +3313,7 @@ export class Game {
         this.camera.position,
       );
       this.moveCamera(real);
-      if (this.practice) this.orbitCamera(real);
+      if (this.orbiting) this.orbitCamera(real);
     }
     this.post.setScene(this.world.scene, this.camera);
     this.post.render(s.paused || this.frozen ? 0 : real, this.center);
@@ -2963,36 +3329,40 @@ export class Game {
     const H = this.heroPos,
       hero = this.hero!;
     this.time += this.ended ? 0 : dt;
+    this.clocks = this.clocks.filter((c) => c.advance(dt));
+    const move = this.move?.passed(dt) ?? dt, // the time of the move under way
+      began = this.move;
     for (let i = this.timers.length - 1; i >= 0; i--) {
       const t = this.timers[i];
-      t.t -= dt;
-      if (t.t <= 0) {
+      t.t -= t.clock?.passed(dt) ?? dt;
+      if (t.t <= 1e-6) {
         this.timers.splice(i, 1);
-        this.as(t.owner, t.fn);
+        this.as(t, t.fn);
       }
     }
     for (const t of [...this.tasks]) {
       if (!this.tasks.includes(t)) continue;
       const left = t.dur - t.t,
-        d = Math.min(dt, left);
-      t.t += dt;
-      this.as(t.owner, () => t.fn(Math.min(1, t.t / t.dur), d));
+        step = t.clock?.passed(dt) ?? dt,
+        d = Math.min(step, left);
+      t.t += step;
+      this.as(t, () => t.fn(Math.min(1, t.t / t.dur), d));
       if (t.t >= t.dur) {
         const i = this.tasks.indexOf(t);
         if (i >= 0) this.tasks.splice(i, 1);
-        if (t.end) this.as(t.owner, t.end);
+        if (t.end) this.as(t, t.end);
       }
     }
-    this.busy -= dt;
-    this.safe -= dt;
+    this.busy -= move;
+    this.safe -= move;
     this.parryCd -= dt;
     if (this.guardT > 0) {
       this.guardT -= dt;
       if (this.guardT <= 0) this.endGuard();
     }
-    this.chainT -= dt;
+    this.chainT -= move;
     this.dodgeCd -= dt;
-    this.attackLock -= dt;
+    this.attackLock -= move;
     this.cut -= dt;
     this.dimT = Math.max(0, this.dimT - dt);
     this.comboT -= dt;
@@ -3005,8 +3375,8 @@ export class Game {
       this.hp = 1000;
       if (this.cut <= 0 && !this.rooted) this.gauge = 100;
     } // try anything, again and again
-    this.muteT = Math.max(0, this.muteT - dt);
-    this.debugTools.step();
+    this.muteT = Math.max(0, this.muteT - move);
+    if (!this.quiet) this.debugTools.step(dt);
 
     if (
       (this.mouse || this.keys.has("KeyJ") || this.queued) &&
@@ -3030,6 +3400,7 @@ export class Game {
       this.sheathed = hero.sheathed = false;
     let speed = 0;
     if (held !== null) {
+      this.strayed = true;
       const z = Math.cos(held);
       speed =
         this.guardT > 0
@@ -3048,8 +3419,9 @@ export class Game {
     H.addScaledVector(this.knock, dt);
     this.knock.multiplyScalar(Math.exp(-7 * dt));
     if (!this.airCast) {
-      this.vy -= 24 * dt;
-      H.y += this.vy * dt;
+      const air = this.rise?.passed(dt) ?? dt;
+      this.vy -= 24 * air;
+      H.y += this.vy * air;
       if (H.y <= 0) {
         if (this.vy < -7) this.fx.puff(H, 3, 0.8);
         H.y = 0;
@@ -3071,7 +3443,7 @@ export class Game {
       f.rig.root.visible = !near;
     }
     const foeDt = this.cut > 0 ? dt * 0.06 : dt;
-    for (const f of this.foes) f.update(foeDt, this);
+    if (!this.quiet) for (const f of this.foes) f.update(foeDt, this);
     this.collide();
     this.foes = this.foes.filter((f) => {
       if (f.gone) {
@@ -3080,8 +3452,9 @@ export class Game {
       }
       return !f.gone;
     });
-    this.moveShots(dt);
-    this.fx.update(dt);
+    this.moveShots(dt, move);
+    this.fx.update(move);
+    this.debugTools.xray.age(move);
 
     const was = hero.root.rotation.y,
       now = dampAngle(was, this.yaw, 24, dt);
@@ -3091,12 +3464,16 @@ export class Game {
     hero.glow.uRim.value
       .set(this.def.tint[1])
       .multiplyScalar(0.28 + casting * 1.5);
-    hero.update(dt, speed, H.y, {
+    const steps = {
       x: Math.sin(held ?? 0),
       z: Math.cos(held ?? 0),
       turn: wrapAngle(now - was) / Math.max(dt, 1e-4),
       look: clamp(wrapAngle(this.camYaw - now), -LOOK.side, LOOK.side),
-    });
+    };
+    // a move begun in this step starts with its clock, on the next
+    hero.update(dt, speed, H.y, steps, this.move === began ? dt : 0);
+    this.followHits();
+    for (const { hit, go } of this.due.splice(0)) this.landHit(hit, go);
     if (speed && Math.random() < dt * 7)
       this.fx.puff(H, 1, 0.5, 0xc8b898, 0.8, 0.3);
 
@@ -3114,9 +3491,11 @@ export class Game {
     }
   }
 
-  private moveShots(dt: number) {
+  /** move: the time of the hero's move under way, which his own shots keep to. */
+  private moveShots(real: number, move: number) {
     const aim = new THREE.Vector3();
     this.shots = this.shots.filter((s) => {
+      const dt = s.hostile ? real : move;
       s.life -= dt;
       if (s.gravity) s.vel.y -= s.gravity * dt;
       s.pos.addScaledVector(s.vel, dt);
@@ -3138,11 +3517,14 @@ export class Game {
           alpha: 0.7,
         });
       let end = s.life <= 0 || (s.pos.y < 0.1 && (s.floor || s.vel.y < 0));
-      if (!end && s.hostile) end = s.pos.distanceTo(this.chest(aim)) < 0.8;
-      else if (!end && s.vel.y > -20)
-        end = this.foes.some(
-          (f) => f.alive && f.center(aim).distanceTo(s.pos) < f.radius + 0.55,
-        );
+      if (!end && s.hostile)
+        end =
+          this.heroAlive &&
+          touches(ball(s.pos, SHOT_RADIUS.foe), "hero", this.heroPos, this.yaw);
+      else if (!end && s.vel.y > -20) {
+        const shot = ball(s.pos, SHOT_RADIUS.hero);
+        end = this.foes.some((f) => f.alive && this.reaches(shot, f));
+      }
       if (!end) return true;
       s.mesh.removeFromParent();
       const p = s.pos.clone().setY(Math.max(0, s.pos.y)),
@@ -3154,11 +3536,7 @@ export class Game {
         this.shake(0.12);
       } else this.fx.flash(p, s.tint, 1.2);
       if (s.hostile) {
-        if (
-          Math.hypot(p.x - this.heroPos.x, p.z - this.heroPos.z) < r &&
-          this.heroPos.y < 2
-        )
-          this.hurtHero(s.dmg, p, 7);
+        if (this.foeBlow(ball(p, r))) this.hurtHero(s.dmg, p, 7);
       } else
         this.area(p, r, s.dmg, { launch: s.launch, push: 3, tint: s.tint });
       return false;
@@ -3259,7 +3637,7 @@ export class Game {
       g.fillStyle = "#f0503a";
       g.fillRect(s[0] - w / 2, s[1], w * k, 4);
     }
-    if (!this.shot && !this.ended && !this.practice) {
+    if (!this.shot && !this.ended && !this.orbiting) {
       // crosshair, red while it is on a foe
       const x = this.w / 2,
         y = this.h / 2,
@@ -3307,7 +3685,7 @@ export class Game {
               : p.hostile
                 ? 26
                 : 22) * pop,
-        y = s[1] - 52 * (1 - (1 - k) ** 3);
+        y = s[1] - 52 * (1 - (1 - k) ** 3) - (p.row ?? 0) * POP_ROWS.height;
       g.globalAlpha = 1 - smooth(0.6, 1, k);
       g.font = `italic 800 ${size}px "Saira Variable", sans-serif`;
       g.lineWidth = size * 0.2;
@@ -3379,6 +3757,18 @@ export class Game {
     );
     this.camera.lookAt(o.at);
     this.center.set(0.5, 0.5);
+  }
+  /** Debug mode's windows open: the mouse is theirs, and the view starts from behind him. */
+  private enterLab() {
+    const o = this.orb;
+    document.exitPointerLock?.();
+    this.mouse = this.drag = false;
+    o.at.copy(this.heroPos).setY(this.heroPos.y + 1);
+    o.pan.set(0, 0, 0);
+    o.yaw = this.camYaw + Math.PI;
+    o.pitch = 0.22;
+    o.dist = this.camDist;
+    o.view = 2;
   }
   private orbitBy(dx: number, dy: number) {
     const o = this.orb;
@@ -3501,16 +3891,26 @@ export class Game {
         e.preventDefault();
       this.keys.add(e.code);
       if (e.repeat) return;
+      if (this.held() !== null) this.debugTools.resume();
+      if (e.code === "KeyJ") this.debugTools.stop();
       const slot = BAR_KEYS.indexOf(e.code);
       if (slot >= 0) this.cast(hud.get().page * BAR + slot);
       if (e.code === "KeyR") this.cast("ult");
       if (e.code === "KeyZ" && !e.repeat) this.flipPage();
-      if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.dodge();
-      if (this.practice && e.code === "KeyV") this.nextView();
+      if (
+        (e.code === "ShiftLeft" || e.code === "ShiftRight") &&
+        this.may("Dodge")
+      )
+        this.dodge();
+      if (this.orbiting && e.code === "KeyV") this.nextView();
       if (this.practice && e.code === "KeyT") this.nextPace();
       if (this.practice && e.code === "KeyF") this.toggleFreeze();
-      if (e.code === "Space") this.jump();
-      if (e.code === "Tab") this.toggleSheathe();
+      if (e.code === "Space" && this.may("Jump")) this.jump();
+      if (
+        e.code === "Tab" &&
+        this.may(this.sheathed ? "IdleDraw" : "IdleSheathe")
+      )
+        this.toggleSheathe();
       if (e.code === "Backquote") this.debugTools.togglePanel();
     });
     on(window, "keyup", (e) => {
@@ -3523,7 +3923,7 @@ export class Game {
     });
     on(this.canvas, "mousedown", (e) => {
       if (!playing()) return;
-      if (this.practice) {
+      if (this.orbiting) {
         this.drag = true;
         this.orb.panDrag = e.button === 2 || e.shiftKey;
         this.orb.moved = 0;
@@ -3532,13 +3932,14 @@ export class Game {
       const locked = document.pointerLockElement === this.canvas;
       if (!locked) this.lockPointer();
       if (e.button === 0) {
+        this.debugTools.stop();
         this.mouse = true;
         this.queued = true;
       }
       if (e.button === 2) this.drag = true;
     });
     on(window, "mouseup", (e) => {
-      if (this.practice) {
+      if (this.orbiting) {
         if (
           this.drag &&
           e.button === 0 &&
@@ -3546,8 +3947,10 @@ export class Game {
           this.orb.moved < 5 &&
           playing() &&
           !this.frozen
-        )
+        ) {
+          this.debugTools.stop();
           this.queued = true;
+        }
         this.drag = false;
         this.orb.panDrag = false;
         return;
@@ -3564,7 +3967,7 @@ export class Game {
         return;
       const dx = clamp(e.movementX, -160, 160),
         dy = clamp(e.movementY, -160, 160);
-      if (this.practice) {
+      if (this.orbiting) {
         if (this.orb.panDrag) this.panBy(dx, dy);
         else this.orbitBy(dx, dy);
         return;
@@ -3573,7 +3976,7 @@ export class Game {
       this.tiltView(dx, dy, e.timeStamp);
     });
     on(this.canvas, "wheel", (e) => {
-      if (playing() && this.practice) {
+      if (playing() && this.orbiting) {
         this.orb.dist = clamp(
           this.orb.dist * Math.exp(e.deltaY * 0.0012),
           1.6,
@@ -3588,7 +3991,10 @@ export class Game {
       const locked = document.pointerLockElement === this.canvas,
         was = hud.get().locked;
       hud.set({ locked });
-      if (was && !locked && playing() && !this.ended) this.setPaused(true);
+      if (locked && this.debugTools.lab) document.exitPointerLock?.();
+      if (!was || locked || !playing() || this.ended) return;
+      if (this.debugMode) this.debugTools.showPanel();
+      else this.setPaused(true);
     };
     document.addEventListener("pointerlockchange", lock);
     this.off.push(() =>

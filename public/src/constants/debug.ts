@@ -1,6 +1,20 @@
-import type { Hit, HitField, Monster, MoveGroup, Phases, Range } from "@/types";
+import type {
+  Hit,
+  HitEffect,
+  HitField,
+  Monster,
+  MoveGroup,
+  Phases,
+  Range,
+  Throw,
+  WindowId,
+  WindowPos,
+} from "@/types";
+import { NEW_HIT_SHAPE } from "./collision";
 
 export const CLIP_FPS = 30;
+/** Pause between two goes of the looping move (s). */
+export const LOOP_GAP = 0.5;
 export const DEBUG_STORAGE_KEY = "awakening-arena.debug";
 
 /** Moves by category; names are short because the category tab says the rest. The class's skills go in after Attacks. */
@@ -89,39 +103,44 @@ export const MONSTERS: readonly Monster[] = [
   ["Ox (boss)", "boss"],
 ];
 
+/** The hit effects: name, what the monster does, and the speeds each starts with. */
+export const HIT_EFFECTS: Record<
+  HitEffect,
+  { name: string; hint: string; made: Throw }
+> = {
+  stagger: {
+    name: "Stagger",
+    hint: "Reels, stays where it is",
+    made: { effect: "stagger", launch: 0, push: 0 },
+  },
+  float: {
+    name: "Float",
+    hint: "Reels, then goes up; hardly moves back",
+    made: { effect: "float", launch: 6.5, push: 0.6 },
+  },
+  blow: {
+    name: "Blow away",
+    hint: "Flies far back",
+    made: { effect: "blow", launch: 6, push: 16 },
+  },
+};
+
 export const NEW_HIT: Omit<Hit, "f"> = {
-  r: 2.5,
-  ahead: 1.2,
-  arc: 120,
   dmg: 60,
-  launch: 0,
-  push: 3,
+  ...HIT_EFFECTS.stagger.made,
+  on: "right",
+  shape: NEW_HIT_SHAPE,
 };
 /** A hit this hard lands with the heavy hit's sound and shake. */
 export const HEAVY_HIT_DMG = 120;
 
 export const HIT_FIELDS: readonly HitField[] = [
   { key: "dmg", label: "Damage", range: { min: 0, max: 400, step: 5 } },
-  {
-    key: "r",
-    label: "Size",
-    range: { min: 0.3, max: 8, step: 0.1 },
-    unit: "m",
-  },
-  {
-    key: "ahead",
-    label: "Ahead",
-    range: { min: -2, max: 8, step: 0.1 },
-    unit: "m",
-  },
-  {
-    key: "arc",
-    label: "Arc",
-    range: { min: 10, max: 360, step: 5 },
-    unit: "°",
-  },
-  { key: "launch", label: "Launch", range: { min: 0, max: 14, step: 0.5 } },
-  { key: "push", label: "Push", range: { min: 0, max: 10, step: 0.5 } },
+];
+/** For the effects that throw the monster. */
+export const THROW_FIELDS: readonly HitField[] = [
+  { key: "launch", label: "Height", range: { min: 2, max: 14, step: 0.5 } },
+  { key: "push", label: "Push", range: { min: 0, max: 25, step: 0.2 } },
 ];
 
 export const SPEED_RANGE: Range = { min: 0.1, max: 2, step: 0.05 };
@@ -139,12 +158,32 @@ export const GRAPH = {
   maxSpeed: 4,
 } as const;
 
+/** The hit timeline: its height in the speed graph's units (it shares the graph's width and side padding). */
+export const TIMELINE = { h: 64, mark: 24 } as const;
+
 export const XRAY_COLORS = {
+  /** Blows: the game's own, yours, and the game's while yours replace them. */
   game: 0xffb040,
   mine: 0x40e0ff,
   muted: 0x8a8a8a,
+  /** A body a blow landed on. */
   struck: 0xff3b3b,
   hero: 0x5cff7a,
   foe: 0xff8a30,
+  foeBlow: 0xff3a8a,
+  solid: 0x7a9cff,
   shot: 0xfff060,
+  /** The shape open in the Collision window. */
+  focus: 0xffffff,
 } as const;
+
+/** Each window's width (px) and first place; x below 0 counts from the right edge; under: the window it stacks on. */
+export const WINDOWS: Record<
+  WindowId,
+  WindowPos & { w: number; under?: WindowId }
+> = {
+  moves: { x: 16, y: 16, w: 380, shut: false },
+  rhythm: { x: 16, y: null, w: 400, shut: false, under: "moves" },
+  collide: { x: -16, y: 16, w: 360, shut: false },
+};
+export const WINDOW_MARGIN = 8;

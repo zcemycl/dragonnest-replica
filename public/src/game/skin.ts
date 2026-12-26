@@ -121,12 +121,8 @@ export interface SkinState {
   guard?: boolean;
   /** The mace is on the hip: it stays there (outside the clips that move it), and the unarmed idle and run play. */
   sheathed?: boolean;
-  /** The playing move's timing; null: as made. */
-  move?: { tempo: Tempo; key: string } | null;
   /** The loops' timing; null: as made. */
   tempo?: Tempo | null;
-  /** Hold the move's clip at this point of it (0-1) instead of where k puts it. */
-  pin?: number | null;
 }
 
 /** Plays the model's own clips for whatever the rig is doing, crossfading so nothing pops. */
@@ -394,6 +390,16 @@ export class SkinDriver {
     const m = this.object.getObjectByName("Mace");
     return m ? m.localToWorld(out.set(0, 0.67, 0)) : null;
   }
+  /** A hand's weapon in the world: the mace head or the middle of the shield's face, and its turn; false without one. */
+  weaponFrame(hand: "right" | "left", pos: THREE.Vector3, q: THREE.Quaternion) {
+    const right = hand === "right",
+      n = this.object.getObjectByName(right ? "Mace" : "Shield");
+    if (!n) return false;
+    n.updateWorldMatrix(true, false);
+    n.localToWorld(right ? pos.set(0, 0.67, 0) : pos.set(0, 0.1, 0.02));
+    n.getWorldQuaternion(q);
+    return true;
+  }
 
   private go(name: string, fade: number) {
     const next = this.clips.get(name) ?? this.clips.get(this.idle)!;
@@ -420,9 +426,7 @@ export class SkinDriver {
         a = this.go(name, s.action + name !== this.was ? 0.07 : 0);
       this.was = s.action + name;
       a.timeScale = 0;
-      this.frac =
-        s.pin ??
-        (s.move ? s.move.tempo.frac(s.move.key, clamp(s.k)) : clamp(s.k));
+      this.frac = clamp(s.k);
       a.time = (from + this.frac * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
       if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
       if (s.action === "roll" || s.action === "dodge") yaw = s.heading; // step toward where the dodge goes

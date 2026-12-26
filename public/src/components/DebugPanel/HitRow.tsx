@@ -1,41 +1,55 @@
-import { HIT_FIELDS } from "@/constants";
-import { debug, setDraftHits } from "@/game";
-import { useDebugPanel, usePlayhead } from "@/hooks";
+import {
+  ANCHOR_HINTS,
+  HIT_ANCHORS,
+  HIT_EFFECTS,
+  HIT_FIELDS,
+  THROW_FIELDS,
+} from "@/constants";
+import { debug, hitsOf, setHits } from "@/game";
+import { useDebug, useDebugPanel, usePlayhead } from "@/hooks";
 import type { Hit, HitRowProps } from "@/types";
-import { NumSlider } from "./controls";
+import { NumSlider, PanelButton } from "./controls";
+import { EffectPicker } from "./EffectPicker";
+import { ShapeEditor } from "./ShapeEditor";
 
-export function HitRow({
-  moveKey: key,
-  index,
-  hit,
-  open,
-  onToggle,
-}: HitRowProps) {
+const ON: Record<Hit["on"], string> = {
+  right: "mace",
+  left: "shield",
+  body: "body",
+};
+
+/** One hit: the frame it lands on, what it does, which weapon it rides, and its shape and size there. */
+export function HitRow({ moveKey: key, index, hit }: HitRowProps) {
   const { game } = useDebugPanel(),
-    { n } = usePlayhead(key);
-  const hits = () => debug.get().hits[key] ?? [];
+    { n } = usePlayhead(key),
+    id = `hit:${index}`,
+    open = useDebug((s) => s.focus === id),
+    fields =
+      hit.effect === "stagger" ? HIT_FIELDS : [...HIT_FIELDS, ...THROW_FIELDS];
   const edit = (patch: Partial<Hit>) =>
-    setDraftHits(
+    setHits(
       key,
-      hits().map((h, j) => (j === index ? { ...h, ...patch } : h)),
+      hitsOf(key).map((h, j) => (j === index ? { ...h, ...patch } : h)),
     );
   return (
-    <div className="bg-cyan-300/5 outline outline-cyan-300/20">
+    <div
+      className={`outline ${open ? "bg-cyan-300/10 outline-white/50" : "bg-cyan-300/5 outline-cyan-300/20"}`}
+    >
       <div className="flex items-center gap-2 px-2 py-1">
         <button
           type="button"
           className="flex-1 text-left hover:text-cyan-300"
-          onClick={onToggle}
+          onClick={() => debug.set({ focus: open ? null : id })}
         >
           <b className="text-cyan-300">Hit {index + 1}</b> · frame {hit.f} ·{" "}
-          {hit.dmg} dmg · {hit.r.toFixed(1)}m ·{" "}
-          {hit.arc >= 360 ? "all round" : `${hit.arc}°`}
+          {hit.dmg} dmg · {HIT_EFFECTS[hit.effect].name.toLowerCase()} ·{" "}
+          {ON[hit.on]}
         </button>
         <button
           type="button"
           className="text-bone/60 hover:text-gold"
           title="Show this frame"
-          onClick={() => game.debugTools.scrub(key, hit.f / n)}
+          onClick={() => game.debugTools.scrub(hit.f / n)}
         >
           ◎
         </button>
@@ -43,12 +57,13 @@ export function HitRow({
           type="button"
           className="text-bone/60 hover:text-red-400"
           title="Remove"
-          onClick={() =>
-            setDraftHits(
+          onClick={() => {
+            setHits(
               key,
-              hits().filter((_, j) => j !== index),
-            )
-          }
+              hitsOf(key).filter((_, j) => j !== index),
+            );
+            debug.set({ focus: null });
+          }}
         >
           ✕
         </button>
@@ -63,7 +78,11 @@ export function HitRow({
             step={1}
             onChange={(f) => edit({ f })}
           />
-          {HIT_FIELDS.map(({ key: field, label, range, unit }) => (
+          <EffectPicker
+            value={hit.effect}
+            onChange={(e) => edit(HIT_EFFECTS[e].made)}
+          />
+          {fields.map(({ key: field, label, range, unit }) => (
             <NumSlider
               key={field}
               label={label}
@@ -73,6 +92,19 @@ export function HitRow({
               onChange={(v) => edit({ [field]: v })}
             />
           ))}
+          <div className="mt-1 flex gap-1">
+            {HIT_ANCHORS.map(([name, on]) => (
+              <PanelButton
+                key={on}
+                active={hit.on === on}
+                onClick={() => edit({ on })}
+              >
+                {name}
+              </PanelButton>
+            ))}
+          </div>
+          <div className="text-[10px] text-bone/45">{ANCHOR_HINTS[hit.on]}</div>
+          <ShapeEditor def={hit.shape} onChange={(shape) => edit({ shape })} />
         </div>
       )}
     </div>

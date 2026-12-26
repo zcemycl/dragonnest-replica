@@ -1,92 +1,12 @@
-import { CLIP_FPS, DEBUG_STORAGE_KEY } from "@/constants";
-import type {
-  DebugState,
-  Hit,
-  PersistedDebug,
-  Rhythm,
-  Tempo,
-  Warp,
-} from "@/types";
-import {
-  baseClip,
-  steps,
-  stepsInv,
-  stepsK,
-  stepsLength,
-  stepsSpeed,
-} from "./rhythm";
+import { CLIP_FPS } from "@/constants";
+import type { Rhythm, Tempo, Warp } from "@/types";
+import { debug, emptyRhythm, firstWindows, put } from "./debug-store";
+import { baseClip, steps, stepsAfter, stepsLength, stepsSpeed } from "./rhythm";
 
-const PERSISTED = [
-  "speed",
-  "warp",
-  "hits",
-  "live",
-  "brightness",
-] as const satisfies readonly (keyof PersistedDebug)[];
-
-const emptyRhythm = (): Rhythm => ({ speed: {}, warp: {}, hits: {} });
-
-function readRhythm(v: Partial<Rhythm> | undefined): Rhythm {
-  const warp = Object.fromEntries(
-    Object.entries(v?.warp ?? {}).filter(([, w]) => Array.isArray(w?.points)), // older saves kept cuts
-  );
-  return { speed: v?.speed ?? {}, warp, hits: v?.hits ?? {} };
-}
-
-function load(): PersistedDebug {
-  try {
-    const v = JSON.parse(
-      localStorage.getItem(DEBUG_STORAGE_KEY) ?? "{}",
-    ) as Partial<PersistedDebug>;
-    return {
-      ...readRhythm(v),
-      live: readRhythm(v.live),
-      brightness: v.brightness ?? 1,
-    };
-  } catch {
-    return { ...emptyRhythm(), live: emptyRhythm(), brightness: 1 };
-  }
-}
-
-let state: DebugState = {
-  open: false,
-  xray: false,
-  monstersMove: false,
-  clips: [],
-  lengths: {},
-  current: "",
-  at: 0,
-  paused: false,
-  ...load(),
-};
-const subs = new Set<() => void>();
-
-function save() {
-  try {
-    const kept = Object.fromEntries(PERSISTED.map((k) => [k, state[k]]));
-    localStorage.setItem(DEBUG_STORAGE_KEY, JSON.stringify(kept));
-  } catch {
-    // storage blocked or full: settings last this visit
-  }
-}
-
-export const debug = {
-  get: () => state,
-  set(patch: Partial<DebugState>) {
-    state = { ...state, ...patch };
-    subs.forEach((f) => f());
-    if (PERSISTED.some((k) => k in patch)) save();
-  },
-  subscribe(f: () => void) {
-    subs.add(f);
-    return () => {
-      subs.delete(f);
-    };
-  },
-};
+const state = () => debug.get();
 
 export const clipFrames = (key: string) =>
-  Math.max(1, Math.round((state.lengths[baseClip(key)] ?? 1) * CLIP_FPS));
+  Math.max(1, Math.round((state().lengths[baseClip(key)] ?? 1) * CLIP_FPS));
 
 const speedOn = (v: number | undefined) => v !== undefined && v !== 1;
 const curveOn = (w: Warp | undefined) => !!w?.points.some(([, v]) => v !== 1);
@@ -94,107 +14,88 @@ const curveOn = (w: Warp | undefined) => !!w?.points.some(([, v]) => v !== 1);
 interface MoveSettings {
   speed?: number;
   warp?: Warp;
-  hits?: Hit[];
 }
-/** One move's settings with unchanged parts left out. */
+/** One move's timing with unchanged parts left out. */
 function moveOf(r: Rhythm, key: string): MoveSettings {
   const speed = r.speed[key],
-    warp = r.warp[key],
-    hits = r.hits[key];
+    warp = r.warp[key];
   return {
     speed: speedOn(speed) ? speed : undefined,
     warp: curveOn(warp) ? warp : undefined,
-    hits: hits?.length ? hits : undefined,
   };
-}
-
-function put<T>(rec: Record<string, T>, key: string, v: T | undefined) {
-  const next = { ...rec };
-  if (v === undefined) delete next[key];
-  else next[key] = v;
-  return next;
 }
 const withMove = (r: Rhythm, key: string, m: MoveSettings): Rhythm => ({
   speed: put(r.speed, key, m.speed),
   warp: put(r.warp, key, m.warp),
-  hits: put(r.hits, key, m.hits),
 });
 
+/** The fight plays the move differently: a set timing, hits of its own, or another effect. */
 export function isSet(key: string) {
-  const m = moveOf(state.live, key);
-  return !!(m.speed || m.warp || m.hits);
+  const m = moveOf(state().live, key);
+  return !!(
+    m.speed ||
+    m.warp ||
+    state().hits[key]?.length ||
+    state().effects[key]
+  );
 }
 const same = (a: unknown, b: unknown) =>
   a === b || JSON.stringify(a) === JSON.stringify(b);
-/** The draft differs from what the fight plays. */
+/** The draft timing differs from what the fight plays. */
 export function isDirty(key: string) {
-  const d = moveOf(state, key),
-    l = moveOf(state.live, key);
-  return d.speed !== l.speed || !same(d.warp, l.warp) || !same(d.hits, l.hits);
+  const d = moveOf(state(), key),
+    l = moveOf(state().live, key);
+  return d.speed !== l.speed || !same(d.warp, l.warp);
 }
 
 export const setDraftSpeed = (key: string, v: number) =>
-  debug.set({ speed: put(state.speed, key, speedOn(v) ? v : undefined) });
+  debug.set({ speed: put(state().speed, key, speedOn(v) ? v : undefined) });
 export const setDraftCurve = (key: string, points: Warp["points"]) =>
-  debug.set({ warp: put(state.warp, key, { points }) });
-export const setDraftHits = (key: string, hits: Hit[]) =>
-  debug.set({
-    hits: put(
-      state.hits,
-      key,
-      hits.length ? [...hits].sort((a, b) => a.f - b.f) : undefined,
-    ),
-  });
+  debug.set({ warp: put(state().warp, key, { points }) });
 export const flattenDraft = (key: string) =>
   debug.set({
-    speed: put(state.speed, key, undefined),
-    warp: put(state.warp, key, undefined),
+    speed: put(state().speed, key, undefined),
+    warp: put(state().warp, key, undefined),
   });
 /** A set move opens on what is set; one never set keeps its draft. */
 export function openDraft(key: string) {
-  if (isSet(key)) debug.set(withMove(state, key, moveOf(state.live, key)));
+  const s = state();
+  if (moveOf(s.live, key).speed || moveOf(s.live, key).warp)
+    debug.set(withMove(s, key, moveOf(s.live, key)));
 }
-/** Hand the move's draft to the fight. */
+/** Hand the move's draft timing to the fight. */
 export function commitDraft(key: string) {
-  const m = moveOf(state, key);
-  debug.set({ live: withMove(state.live, key, m) });
-  return m;
+  const s = state();
+  debug.set({ live: withMove(s.live, key, moveOf(s, key)) });
 }
 export const resetDebug = () =>
-  debug.set({ ...emptyRhythm(), live: emptyRhythm(), brightness: 1 });
+  debug.set({
+    ...emptyRhythm(),
+    live: emptyRhythm(),
+    hits: {},
+    effects: {},
+    bodies: {},
+    windows: firstWindows(),
+    brightness: 1,
+  });
 
-function tempoOf(rhythm: () => Rhythm): Tempo {
-  const stepsOf = (key: string) => steps(rhythm().warp[key], clipFrames(key)),
-    speed = (key: string) => rhythm().speed[key] || 1;
-  return {
-    stretch: (key) => stepsLength(stepsOf(key)) / speed(key),
-    frac: (key, k) => stepsK(stepsOf(key), k),
-    inv: (key, frac) => stepsInv(stepsOf(key), frac),
-    rate: (key, frac) => speed(key) * stepsSpeed(stepsOf(key), frac),
-  };
-}
-/** What the fight plays. */
-export const liveTempo = tempoOf(() => state.live);
-/** What the panel previews. */
-export const draftTempo = tempoOf(() => state);
-/** How long the move's draft plays (s). */
-export const draftSeconds = (key: string) =>
-  (state.lengths[baseClip(key)] ?? 0) * draftTempo.stretch(key);
+/** The picked move plays its draft, so what is edited is what plays; every other move plays what is set. */
+const rhythmOf = (key: string): Rhythm =>
+  state().pick?.[1] === key ? state() : state().live;
+const stepsOf = (key: string) =>
+  steps(rhythmOf(key).warp[key], clipFrames(key));
+const speedOf = (key: string) => rhythmOf(key).speed[key] || 1;
 
-/** Game time through a move's set timing, its clip played over len seconds; null when timed as made. */
-export function liveClock(key: string, len: number) {
-  const m = moveOf(state.live, key);
-  if ((!m.speed && !m.warp) || len <= 0) return null;
-  return (t: number) => {
-    const now = len * liveTempo.stretch(key);
-    return t >= len
-      ? t - len + now
-      : liveTempo.inv(key, Math.max(0, t) / len) * now;
-  };
-}
-export const liveHits = (key: string) => moveOf(state.live, key).hits;
-/** Game time at which the move reaches a clip frame. */
-export function frameTime(key: string, len: number, f: number) {
-  const t = (f / clipFrames(key)) * len;
-  return liveClock(key, len)?.(t) ?? t;
-}
+export const tempo: Tempo = {
+  rate: (key, frac) => speedOf(key) * stepsSpeed(stepsOf(key), frac),
+  after: (key, frac, d) => {
+    const speed = speedOf(key),
+      to = stepsAfter(stepsOf(key), frac, d * speed);
+    return to <= 1 ? to : 1 + (to - 1) / speed;
+  },
+};
+/** How long the move plays (s): the time the game gives it, through its timing. */
+export const playedSeconds = (key: string) =>
+  ((state().made[key] ?? state().lengths[baseClip(key)] ?? 0) *
+    stepsLength(stepsOf(key))) /
+  speedOf(key);

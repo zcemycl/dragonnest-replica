@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { DebugPanel } from "@/components";
-import { MOUSE_MAX, classById, useHud, type Game } from "@/game";
+import { MOUSE_MAX, classById, skillMove, useHud, type Game } from "@/game";
+import { useDebug, useOnlyMove } from "@/hooks";
 import { Key, SkillIcon, css, tintVars } from "./bits";
 import { TouchControls } from "./Touch";
 
@@ -41,6 +42,7 @@ function Skills({ game }: { game: Game }) {
     cds = useHud((s) => s.cds),
     gauge = useHud((s) => s.gauge),
     page = useHud((s) => s.page),
+    only = useOnlyMove()?.[1], // debug mode: the picked move turns the others off
     ready = gauge >= 100;
   const pages = Math.max(1, Math.ceil(c.skills.length / BAR_LABELS.length));
   return (
@@ -75,15 +77,17 @@ function Skills({ game }: { game: Game }) {
               </span>
             </span>
           );
-        const k = (cds[i] ?? 0) / s.cd;
+        const k = (cds[i] ?? 0) / s.cd,
+          off = !!only && skillMove(s) !== only;
         return (
           <button
             key={key}
             type="button"
             tabIndex={-1}
             title={`${s.name}: ${s.desc}`}
+            disabled={off}
             onClick={() => game.cast(i)}
-            className="relative grid size-11 place-items-center overflow-hidden rounded-md border bg-ink/75 md:size-14"
+            className={`relative grid size-11 place-items-center overflow-hidden rounded-md border bg-ink/75 md:size-14 ${off ? "opacity-20 grayscale" : ""}`}
             style={{ borderColor: css(s.tint[1]), color: css(s.tint[0]) }}
           >
             <span
@@ -120,6 +124,7 @@ function Skills({ game }: { game: Game }) {
           type="button"
           tabIndex={-1}
           title={`${c.awakening.name}: ${c.awakening.desc}`}
+          disabled={!!only && skillMove(c.awakening) !== only}
           onClick={() => game.cast("ult")}
           style={tintVars(c.tint)}
           className={`relative ml-1 grid size-14 place-items-center rounded-full md:size-18 ${ready ? "animate-ready text-white" : "text-bone/45"}`}
@@ -362,8 +367,7 @@ function Controls() {
     [["Tab"], "Put away / draw weapon"],
     [["1", "="], "Skills"],
     [["Z"], "Next skill page"],
-    [["Esc"], "Pause"],
-    ...(debugMode ? ([[["`"], "Debug panel"]] as [string[], string][]) : []),
+    [["Esc"], debugMode ? "Windows and mouse" : "Pause"],
   ];
   return (
     <dl className="absolute top-5 right-5 hidden animate-rise grid-cols-[auto_auto] gap-x-3 gap-y-1.5 bg-ink/55 p-4 text-sm md:grid">
@@ -389,10 +393,33 @@ function Controls() {
   );
 }
 
+/** Debug mode with its windows hidden: what is being tested, and the way back to the windows and the mouse. */
+function DebugBar({ game }: { game: Game }) {
+  const pick = useOnlyMove();
+  return (
+    <div className="pointer-events-auto absolute inset-x-0 top-5 mx-auto flex w-fit items-center gap-3 bg-ink/75 px-4 py-2 text-sm text-white">
+      {pick && (
+        <span>
+          Only <b className="text-gold">{pick[0]}</b> · click to play
+        </span>
+      )}
+      <button
+        type="button"
+        tabIndex={-1}
+        className="hover:text-gold"
+        onClick={() => game.debugTools.togglePanel()}
+      >
+        <Key>`</Key> or <Key>Esc</Key> Windows and mouse
+      </button>
+    </div>
+  );
+}
+
 export function Hud({ game }: { game: Game }) {
   const hurt = useHud((s) => s.hurt),
     practice = useHud((s) => s.practice),
     debugMode = useHud((s) => s.debug),
+    windows = useDebug((s) => s.open) && debugMode, // the debug windows take the key list's corner
     touch = useHud((s) => s.touch);
   return (
     <div className="pointer-events-none absolute inset-0">
@@ -410,11 +437,12 @@ export function Hud({ game }: { game: Game }) {
           <Wave />
           <Boss />
           <Combo />
-          {!touch && <Controls />}
+          {!touch && !windows && <Controls />}
         </>
       )}
       <Notice />
       <MouseSpeed />
+      {debugMode && !windows && <DebugBar game={game} />}
       {debugMode && <DebugPanel game={game} />}
       <SkillBanner />
       {touch ? (
