@@ -25,7 +25,7 @@ import {
 } from "./models";
 import { vfxGeometry } from "./vfx";
 import { Rig, type Action } from "./rig";
-import { loadSkin } from "./skin";
+import { loadCostume, loadSkin } from "./skin";
 import { Foe, HERO_MASS, type Reaction } from "./foe";
 import { Fx } from "./fx";
 import { Post } from "./post";
@@ -35,6 +35,7 @@ import { hud, setMouse } from "./store";
 import {
   BODIES,
   HEAVY_HIT_DMG,
+  LOBBY_START,
   SHOT_RADIUS,
   WEAPON_SWING,
   XRAY_COLORS,
@@ -443,20 +444,19 @@ export class Game {
       debug: this.debugMode,
     });
     this.stage.setHero(this.def, modelOf(this.def, hud.get().costume));
-    this.stage.flourish();
-    this.post.kick(0.3, 0.5, this.def.tint[1]);
+    const armed = this.stage.start();
     sfx.awaken();
-    // Build behind the splash card, and hold the card until the arena's shaders have compiled.
+    // Build once his weapon is out (building stalls the picture), and stay until the arena's shaders have compiled.
     const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
       run = ++this.runId;
-    const ready = wait(350)
+    const ready = armed
       .then(() =>
         run === this.runId
           ? Promise.race([this.build(arena), wait(15000)])
           : undefined,
       )
       .catch((e) => console.error(e));
-    void Promise.all([ready, wait(2700)]).then(() => {
+    void Promise.all([ready, wait(LOBBY_START.hold * 1000)]).then(() => {
       if (run === this.runId && hud.get().phase === "splash") this.enter();
     });
   }
@@ -475,7 +475,7 @@ export class Game {
     const spec = heroSpec(this.def);
     const model = modelOf(this.def, hud.get().costume);
     if (model)
-      spec.model = await loadSkin(model).catch((e) => {
+      spec.model = await loadCostume(model, this.def.model).catch((e) => {
         console.warn("hero model failed, using primitives", e);
         return undefined;
       });
@@ -536,7 +536,7 @@ export class Game {
     this.camPitch = this.tilt = 0.1;
     this.camAt.copy(this.heroPos).setY(1.3);
     this.camPos.set(0, 5, -18);
-    this.stage.splash = false;
+    this.stage.rest();
     this.waveDelay = 0.9;
     this.ended = false;
     const a = ARENAS[s.arena];
@@ -592,7 +592,7 @@ export class Game {
     this.practice = false;
     this.debugTools.end();
     hud.set({ practice: false, debug: false });
-    this.stage.splash = false;
+    this.stage.rest();
     document.exitPointerLock?.();
     hud.set({
       phase: "select",

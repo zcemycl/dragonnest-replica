@@ -24,6 +24,24 @@ export function loadSkin(path: string): Promise<SkinModel> {
   return cache.get(url)!;
 }
 
+/** A costume's model; clips it lacks come from the class's own model, which has the same skeleton. */
+export async function loadCostume(path: string, own = path) {
+  const m = await loadSkin(path);
+  if (path === own) return m;
+  const base = await loadSkin(own).catch(() => null),
+    has = new Set(m.clips.map((c) => c.name)),
+    more = base?.clips.filter((c) => !has.has(c.name)) ?? [];
+  // the class's own model may have bones this one does not (coat tails)
+  const fit = more.map((c) => {
+    const f = c.clone();
+    f.tracks = c.tracks.filter((t) =>
+      m.scene.getObjectByName(t.name.split(".")[0]),
+    );
+    return f;
+  });
+  return { ...m, clips: [...m.clips, ...fit] };
+}
+
 /** Which clip plays each rig action (names as made by art/characters/anime_male/animate.py). */
 const CLIP: Record<string, string> = {
   bashA: "Combo1",
@@ -187,6 +205,8 @@ export class SkinDriver {
   private readonly qa = new THREE.Quaternion();
   private readonly va = new THREE.Vector3();
   private holster: THREE.Matrix4 | null = null;
+  /** The weapon on the hip as IdleSheathe leaves it, for a hero who starts with it put away. */
+  private mount?: THREE.Matrix4;
   private readonly m4 = new THREE.Matrix4();
 
   private readonly stride: Record<string, number>;
@@ -238,6 +258,7 @@ export class SkinDriver {
       this.clips.set(c.name, a);
     }
     this.measureSoles(box.min.y);
+    this.measureMount();
     this.idle = IDLES.find((n) => this.clips.has(n)) ?? "Idle";
     this.ahead = this.clips.has("WalkForward") ? "WalkForward" : "Run"; // your hand-made walk when the model has it
     this.go(this.idle, 0);
@@ -291,6 +312,18 @@ export class SkinDriver {
     }
   }
 
+  private measureMount() {
+    const a = this.clips.get("IdleSheathe"),
+      { weapon: w, hips: h } = this;
+    if (!a || !w || !h) return;
+    a.reset().setEffectiveWeight(1).play();
+    a.time = SkinDriver.HOLSTER.IdleSheathe[0] * a.getClip().duration;
+    this.mixer.update(0);
+    this.object.updateMatrixWorld(true);
+    this.mount = h.matrixWorld.clone().invert().multiply(w.matrixWorld);
+    a.stop();
+  }
+
   has(name: string) {
     return this.clips.has(name);
   }
@@ -337,7 +370,10 @@ export class SkinDriver {
     if (on) {
       this.object.updateMatrixWorld(true);
       if (!this.holster)
-        this.holster = h.matrixWorld.clone().invert().multiply(w.matrixWorld); // the weapon, as seen from the hips
+        this.holster =
+          !win && this.mount
+            ? this.mount
+            : h.matrixWorld.clone().invert().multiply(w.matrixWorld); // the weapon, as seen from the hips
       this.m4
         .multiplyMatrices(h.matrixWorld, this.holster)
         .premultiply(this.m4.clone().copy(w.parent.matrixWorld).invert());

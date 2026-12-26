@@ -13,10 +13,26 @@
   --animate-notice: notice 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-note: note 1.8s both;
   --animate-title: title 2.6s cubic-bezier(0.15, 0.85, 0.25, 1) both;
-  --animate-flare: flare 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
   --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-hurt: hurt 0.6s ease-out both;
   --animate-ready: ready 1.3s ease-in-out infinite;
+}
+
+/* Darkens the bright lobby behind its text; the wide one also down both sides. */
+:root {
+  --lobby-shade:
+    linear-gradient(0deg, rgb(8 20 14 / 0.72), transparent 32%),
+    linear-gradient(180deg, rgb(8 20 14 / 0.4), transparent 12%);
+  --lobby-shade-wide:
+    linear-gradient(0deg, rgb(8 20 14 / 0.72), transparent 32%),
+    linear-gradient(
+      90deg,
+      rgb(8 20 14 / 0.66),
+      transparent 25%,
+      transparent 66%,
+      rgb(8 20 14 / 0.52) 80%,
+      rgb(8 20 14 / 0.7)
+    );
 }
 
 html,
@@ -159,19 +175,6 @@ button {
     transform: scale(1.08);
   }
 }
-@keyframes flare {
-  0% {
-    opacity: 0;
-    transform: translateX(-60%) scaleX(0.2);
-  }
-  25% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translateX(45%) scaleX(1.1);
-  }
-}
 @keyframes rise {
   from {
     opacity: 0;
@@ -195,7 +198,6 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .animate-title,
   .animate-notice,
-  .animate-flare,
   .animate-rise {
     animation-timing-function: linear;
   }

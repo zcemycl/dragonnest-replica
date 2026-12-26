@@ -37,6 +37,7 @@ export {
   WINDOWS,
   XRAY_COLORS,
 } from "./debug";
+export { LOBBY, LOBBY_START, WIND } from "./lobby";
 export {
   CHRISTMAS_MODELS_PREFIX,
   CHRISTMAS_S3_ORIGIN,
