@@ -1,7 +1,7 @@
 import type { Tempo } from "@/types";
 
 /**
- * Debug mode: one move's own time. Its steps, effects, height and shots all run on it, at the speed the rhythm gives the
+ * One move's own time. Its steps, effects, height and shots all run on it, at the speed the rhythm gives the
  * clip there, so a re-timed move stays one piece.
  */
 export class MoveClock {

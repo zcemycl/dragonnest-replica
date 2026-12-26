@@ -11,7 +11,7 @@ export const madeIFrames = (key: string) => MADE_IFRAMES[key] ?? NONE;
 /** The move's i-frames in the Collision window: its draft, or as made. */
 export const iframesOf = (key: string) =>
   debug.get().iframes[key] ?? madeIFrames(key);
-/** Debug mode: the picked move plays its draft, every other what is set. */
+/** The i-frames a move has in the fight: as hitsInPlay. */
 export const iframesInPlay = (key: string) =>
   debug.get().pick?.[1] === key
     ? iframesOf(key)

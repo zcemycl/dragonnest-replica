@@ -637,7 +637,7 @@ export class Rig {
   guard = false;
   /** The mace is on the hip (Tab): the skin keeps it there and plays the unarmed idle and run. */
   sheathed = false;
-  /** Re-times every move (debug mode); null plays them as made. */
+  /** Re-times every move, as set in debug mode; null plays them as made. */
   tempo: Tempo | null = null;
   private key = "";
   clipOf(a: Action) {

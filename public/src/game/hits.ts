@@ -15,7 +15,7 @@ const NONE: readonly Hit[] = [];
 export const madeHits = (key: string) => MADE_HITS[key] ?? NONE;
 /** The move's hits in the Collision window: its draft, or as made. */
 export const hitsOf = (key: string) => debug.get().hits[key] ?? madeHits(key);
-/** Debug mode: the hits a move lands with: the picked move its draft, every other what is set. */
+/** The hits a move lands with, in every mode: what is set, or as made; the move picked in debug mode, its draft. */
 export const hitsInPlay = (key: string) =>
   debug.get().pick?.[1] === key
     ? hitsOf(key)

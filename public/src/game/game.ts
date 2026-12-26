@@ -59,8 +59,8 @@ import { contact } from "./contact";
 import { clipFrames, tempo } from "./debug";
 import { debug } from "./debug-store";
 import { throwOf } from "./effects";
-import { hitsInPlay, madeHits, onWeapon } from "./hits";
-import { iframesInPlay, madeIFrames, within } from "./iframes";
+import { hitsInPlay, onWeapon } from "./hits";
+import { iframesInPlay, within } from "./iframes";
 import { ball, beam, front, lay, middle, pillar, placeOn } from "./shapes";
 import { DebugTools } from "./debug-tools";
 import { MoveClock } from "./move-clock";
@@ -653,6 +653,7 @@ export class Game {
   }
 
   private clearRun() {
+    this.carried.release();
     for (const f of this.foes) {
       f.rig.root.removeFromParent();
       f.rig.dispose();
@@ -685,6 +686,12 @@ export class Game {
     hud.set({ page: 0 });
     this.knock.set(0, 0, 0);
     this.rooted = this.airCast = this.queued = false;
+    // a move cut off by the end of the last run
+    this.castId = this.swingId = 0;
+    this.onInterrupt = [];
+    this.clocks = [];
+    this.due = [];
+    this.move = this.rise = this.go = this.landing = null;
     this.parries = 0;
     this.wardSign?.end();
     this.wardSign = null;
@@ -808,9 +815,9 @@ export class Game {
       this.timers.push({ t, fn, owner: this.owner, clock: this.clock });
     else fn();
   }
-  /** Debug mode: a move starts; its clip plays over len seconds as made (at: see MoveClock). */
+  /** A move starts; its clip plays over len seconds as made (at: see MoveClock). */
   private startClock(key: string, len: number, at?: () => number | null) {
-    if (!this.debugMode || !key) return null;
+    if (!key) return null;
     const { made } = debug.get();
     if (made[key] !== len) debug.set({ made: { ...made, [key]: len } });
     this.move = new MoveClock(key, len, tempo, at);
@@ -972,7 +979,7 @@ export class Game {
    * land as the clip reaches them.
    */
   private scheduleHits(key: string, len: number | null, press = false) {
-    const hits = this.debugMode ? hitsInPlay(key) : madeHits(key),
+    const hits = hitsInPlay(key),
       n = clipFrames(key);
     this.go = null;
     this.falls = new Map(
@@ -1516,9 +1523,8 @@ export class Game {
   private get exposed() {
     const hero = this.hero;
     if (!hero || !this.heroAlive || this.safe > 0) return false;
-    const key = hero.moveKey ?? hero.currentClip,
-      spans = this.debugMode ? iframesInPlay(key) : madeIFrames(key);
-    return !within(spans, hero.currentAt * clipFrames(key));
+    const key = hero.moveKey ?? hero.currentClip;
+    return !within(iframesInPlay(key), hero.currentAt * clipFrames(key));
   }
   private reachesHero(shape: Shape) {
     return this.exposed && touches(shape, "hero", this.heroPos, this.yaw);

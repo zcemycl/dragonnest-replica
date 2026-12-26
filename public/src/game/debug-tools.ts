@@ -40,7 +40,7 @@ export class DebugTools {
   attach(hero: Rig) {
     this.looping = this.held = false;
     this.target = null;
-    hero.tempo = this.on ? tempo : null;
+    hero.tempo = tempo; // what is set plays in every mode
     debug.set({
       clips: hero.clipNames.sort(),
       lengths: hero.clipLengths,

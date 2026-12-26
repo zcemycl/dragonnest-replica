@@ -66,7 +66,7 @@ export function MovePicker() {
         )}
       </div>
       <div className="text-[10px] text-bone/45">
-        ✓ changed from the original · ● not set yet
+        ✓ set: plays in every mode · ● not set yet
       </div>
     </div>
   );
