@@ -34,6 +34,7 @@ import { ARENA_RADIUS, World } from "./world";
 import { hud, setMouse } from "./store";
 import {
   BOW,
+  DODGE_SHOT,
   CLIP_FPS,
   HEAVY_HIT_DMG,
   LOBBY_START,
@@ -47,6 +48,7 @@ import type {
   HitAnchor,
   HitType,
   Landing,
+  FightMode,
   Reach,
   RunMode,
   Shape,
@@ -179,6 +181,9 @@ const FOE_MODEL: Record<FoeKind, string> = {
 };
 /** Longest a wave waits for a foe model still loading (ms) before primitives stand in. */
 const WAIT_MODEL = 20000;
+const HERO_HP = 1000;
+const WAVE_HEAL = 180;
+const HP_REGEN = 3;
 const WAVES: FoeKind[][] = [
   Array(9).fill("grunt"),
   [...Array(10).fill("grunt"), "thrower", "thrower", "thrower"],
@@ -293,7 +298,7 @@ export class Game {
   private slowFrames = 0;
   private fastFrames = 0;
   // hero
-  private hp = 1000;
+  private hp = HERO_HP;
   private vy = 0;
   private yaw = 0;
   private busy = 0;
@@ -330,6 +335,13 @@ export class Game {
   private bow: { t: number; loosed: boolean; hold: number } | null = null;
   /** Fast clicking speeds the bow up: when the last click came, and the pace it asks for. */
   private readonly click = { at: 0, pace: BOW.pace as number };
+  /** The archer's last dodge while a click can still turn it into a Dodge Shot: where the shot would take her, the run that moves her, seconds left, and whether the click came. */
+  private dodged: {
+    to: THREE.Vector3;
+    run?: Task;
+    left: number;
+    shot: boolean;
+  } | null = null;
   private onInterrupt: (() => void)[] = [];
   private readonly carried = new Carried();
   private wardSign: ReturnType<Fx["shieldSign"]> | null = null;
@@ -471,10 +483,17 @@ export class Game {
     this.stage.setHero(d, modelOf(d, hud.get().costume));
   }
 
-  begin(id: ClassId, arena: number, level: number, mode: RunMode = "fight") {
+  begin(
+    id: ClassId,
+    arena: number,
+    level: number,
+    mode: RunMode = "fight",
+    fight: FightMode = hud.get().fight,
+  ) {
     const practice = mode === "practice";
     sfx.unlock();
     this.def = classById(id);
+    hud.set({ fight });
     this.clearRun();
     this.practice = practice;
     this.debugTools.on = mode === "debug";
@@ -483,6 +502,9 @@ export class Game {
       phase: "splash",
       classId: id,
       arena,
+      fight,
+      hp: this.hp,
+      maxHp: this.maxHp,
       level,
       paused: false,
       practice,
@@ -675,7 +697,7 @@ export class Game {
     this.timers = [];
     this.pops = [];
     this.fx.clear();
-    this.hp = 1000;
+    this.hp = this.maxHp;
     this.vy = 0;
     this.busy =
       this.safe =
@@ -696,7 +718,7 @@ export class Game {
     this.rooted = this.airCast = this.queued = false;
     // a move cut off by the end of the last run
     this.castId = this.swingId = 0;
-    this.bow = null;
+    this.bow = this.dodged = null;
     this.onInterrupt = [];
     this.clocks = [];
     this.due = [];
@@ -734,15 +756,16 @@ export class Game {
       ? Math.atan2(near.x, near.z)
       : Math.atan2(-this.heroPos.x, -this.heroPos.z);
     kinds.forEach((k, i) => {
-      const a =
-          base + (k === "boss" ? 0 : ((i % 5) - 2) * 0.19 + rand(-0.06, 0.06)),
-        d = k === "boss" ? 17 : ARENA_RADIUS - 1 - Math.floor(i / 5) * 1.6;
+      const lead = k === "boss" && kinds.indexOf("boss") === i;
+      const a = base + (lead ? 0 : ((i % 5) - 2) * 0.19 + rand(-0.06, 0.06)),
+        d = lead ? 17 : ARENA_RADIUS - 1 - Math.floor(i / 5) * 1.6;
       this.after(k === "boss" ? 0.2 : i * 0.06, () => {
         const f = new Foe(
           k,
           this.specs.get(k)!,
           new THREE.Vector3(Math.sin(a) * d, 0.1, Math.cos(a) * d),
           this.power,
+          this.hpMul,
         );
         f.immortal = this.debugMode;
         this.foes.push(f);
@@ -751,13 +774,24 @@ export class Game {
     });
   }
   summonAdds(n: number) {
-    this.spawn(Array(n).fill("grunt"));
+    this.spawn(this.pack(Array(n).fill("grunt")));
+  }
+
+  /** Abyss doubles every foe in the pack, and every health bar. */
+  private get hpMul() {
+    return hud.get().fight === "abyss" ? 2 : 1;
+  }
+  private get maxHp() {
+    return HERO_HP * this.hpMul;
+  }
+  private pack(kinds: FoeKind[]) {
+    return hud.get().fight === "abyss" ? [...kinds, ...kinds] : kinds;
   }
 
   private nextWave() {
     this.wave++;
     const boss = this.wave === WAVES.length - 1;
-    this.spawn(WAVES[this.wave]);
+    this.spawn(this.pack(WAVES[this.wave]));
     const a = ARENAS[hud.get().arena];
     hud.set({
       wave: this.wave + 1,
@@ -772,7 +806,7 @@ export class Game {
         : {}),
     });
     if (this.wave > 0) {
-      this.hp = Math.min(1000, this.hp + 180);
+      this.hp = Math.min(this.maxHp, this.hp + WAVE_HEAL * this.hpMul);
       if (boss) sfx.roar();
     }
     this.waveDelay = 1.5;
@@ -1550,7 +1584,7 @@ export class Game {
   /** Stop the skill or attack in progress at once: its pending steps and running tasks are dropped, he is free to move. */
   private interrupt() {
     const id = this.castId || this.swingId;
-    this.bow = null;
+    this.bow = this.dodged = null;
     if (!id || this.cut > 0) return; // the awakening's cut-in plays out
     this.timers = this.timers.filter((t) => t.owner !== id);
     this.tasks = this.tasks.filter((t) => t.owner !== id);
@@ -1956,6 +1990,10 @@ export class Game {
   }
   /** A click of the attack: kept until the move under way is done. */
   private press() {
+    if (this.dodged && !this.debugTools.only) {
+      this.dodged.shot = true;
+      return;
+    }
     const now = performance.now(),
       gap = (now - this.click.at) / 1000;
     this.click.at = now;
@@ -1972,6 +2010,7 @@ export class Game {
   private drawBow() {
     const hero = this.hero!;
     if (this.shooting) return;
+    this.dodged = null;
     this.takeAim();
     if (hero.playing && hero.clipName !== "Jump") hero.stop(); // the tail of a dodge gives way
     this.bow = { t: 0, loosed: false, hold: BOW.hold };
@@ -2005,7 +2044,70 @@ export class Game {
       this.looseArrow();
     }
   }
-  private looseArrow() {
+  /** Where a Dodge Shot begun here ends: straight back from the way the view looks. */
+  private behind() {
+    return forward(this.camYaw, -DODGE_SHOT.far).add(this.heroPos).setY(0);
+  }
+  /** A click during a dodge waits here for the cartwheel to land. */
+  private stepDodged(dt: number) {
+    const d = this.dodged;
+    if (!d) return;
+    d.left -= dt;
+    if (!this.heroAlive || this.ended || this.guardT > 0) this.dodged = null;
+    else if (d.shot && this.busy <= 0) this.dodgeShot(d);
+    else if (d.left <= 0) this.dodged = null;
+  }
+  /** Out of the dodge into a diagonal lunge: she stands dead still and draws. The arrow goes, and throws her back in a flash to `far` metres behind where the dodge began. */
+  private dodgeShot(d: NonNullable<Game["dodged"]>) {
+    const hero = this.hero!,
+      { clip, dur, busy, there, loose, name, dmg, speed, size } = DODGE_SHOT,
+      H = this.heroPos;
+    this.dodged = this.bow = null;
+    this.queued = false;
+    this.tasks = this.tasks.filter((t) => t !== d.run); // she plants where the cartwheel has brought her
+    this.takeAim();
+    hero.stop();
+    hero.skill(clip, dur);
+    this.busy = this.attackLock = busy;
+    this.swingId = ++this.ids;
+    const on = () => hero.moveKey === clip; // another dodge cuts it short
+    this.as({ owner: this.swingId, clock: this.startClock(clip, dur) }, () => {
+      this.after(dur * loose, () => {
+        if (!on()) return;
+        this.looseArrow({ dmg, speed, size });
+        this.fx.puff(H, 5, 1);
+        sfx.dodge();
+        const way = d.to.clone().sub(H).setY(0);
+        let was = 0;
+        this.run(dur * (there - loose), (k) => {
+          const now = 1 - (1 - k) ** 2; // hardest at the release
+          if (on()) H.addScaledVector(way, now - was);
+          was = now;
+        });
+      });
+      this.after(dur * there, () => {
+        if (on()) this.fx.puff(H, 5, 1);
+      });
+    });
+    if (!this.debugTools.looping)
+      hud.set({
+        banner: {
+          id: ++this.ids,
+          name,
+          ribbon: "Shot",
+          kind: "volley",
+          tint: this.def.tint,
+          awakening: false,
+        },
+      });
+  }
+  private looseArrow(
+    { dmg, speed, size }: { dmg: number; speed: number; size: number } = {
+      dmg: BOW.dmg,
+      speed: BOW.speed,
+      size: 1,
+    },
+  ) {
     const t = this.def.tint,
       p =
         this.hero!.nodeWorld("Bow_Rest", new THREE.Vector3()) ??
@@ -2015,12 +2117,12 @@ export class Game {
       ahead = forward(this.yaw, 1);
     if (vel.dot(ahead) < 1) vel.copy(ahead); // aimed at her own feet: straight on
     sfx.shot();
-    this.fx.flash(p, t, 0.6);
+    this.fx.flash(p, t, 0.6 * size);
     this.shoot({
-      mesh: this.missile("arrow", t, 1),
+      mesh: this.missile("arrow", t, size),
       pos: p,
-      vel: vel.setLength(BOW.speed),
-      dmg: BOW.dmg,
+      vel: vel.setLength(speed),
+      dmg,
       tint: t,
       burst: 0.9,
       life: BOW.life,
@@ -2194,7 +2296,13 @@ export class Game {
             .add(forward(this.yaw + Math.PI / 2, side));
         p.y = 0.1;
         this.inside(p);
-        const f = new Foe(kind, this.specs.get(kind)!, p, this.power);
+        const f = new Foe(
+          kind,
+          this.specs.get(kind)!,
+          p,
+          this.power,
+          this.hpMul,
+        );
         f.immortal = true;
         f.still = still;
         f.yaw = Math.atan2(this.heroPos.x - p.x, this.heroPos.z - p.z);
@@ -2241,7 +2349,13 @@ export class Game {
     } else if (key === "Dodge") {
       this.dodgeCd = 0;
       this.dodge();
-    } else if (key === "Jump") this.jump();
+    } else if (key === DODGE_SHOT.clip)
+      this.dodgeShot({
+        to: this.behind(),
+        left: 0,
+        shot: true,
+      });
+    else if (key === "Jump") this.jump();
     else if (key === "IdleSheathe" || key === "IdleDraw") {
       this.sheathed = hero.sheathed = key === "IdleDraw";
       this.toggleSheathe();
@@ -2299,7 +2413,7 @@ export class Game {
       return s.hostile;
     });
     this.castId = this.swingId = 0;
-    this.bow = null;
+    this.bow = this.dodged = null;
     this.endGuard();
     this.rooted = this.airCast = this.queued = false;
     this.busy = this.safe = this.attackLock = this.chainT = 0;
@@ -2388,7 +2502,8 @@ export class Game {
     sfx.dodge();
     this.fx.puff(this.heroPos, 4, 1);
     if (!this.hero!.moveKey) this.safe = Math.max(this.safe, dur + 0.06); // no clip to set i-frames on
-    const yaw = this.yaw + (held ?? 0);
+    const yaw = this.yaw + (held ?? 0),
+      to = this.behind();
     const clock = this.startClock(this.hero!.moveKey ?? "", dur);
     this.as({ owner: 0, clock }, () =>
       this.run(dur - 0.02, (k, dt) => {
@@ -2397,6 +2512,15 @@ export class Game {
         this.heroPos.add(forward(yaw, v * (1 - k * 0.6) * dt));
       }),
     );
+    this.dodged =
+      this.def.weapon === "bow" && this.hero!.hasClip(DODGE_SHOT.clip)
+        ? {
+            to,
+            run: this.tasks[this.tasks.length - 1],
+            left: dur + DODGE_SHOT.late,
+            shot: false,
+          }
+        : null;
   }
 
   private jump() {
@@ -2894,7 +3018,7 @@ export class Game {
         const tip = new THREE.Vector3(),
           at = () => hero.weaponTip(tip) ?? this.chest().setY(H.y + 2.6),
           top = at().clone();
-        const heal = Math.min(1000 - this.hp, s.heal ?? 0);
+        const heal = Math.min(this.maxHp - this.hp, s.heal ?? 0);
         if (heal > 0) {
           this.hp += heal;
           this.pops.push({
@@ -3657,15 +3781,17 @@ export class Game {
     if (this.comboT <= 0) this.combo = 0;
     for (let i = 0; i < this.cds.length; i++)
       this.cds[i] = Math.max(0, this.cds[i] - dt);
-    if (this.heroAlive) this.hp = Math.min(1000, this.hp + dt * 3);
+    if (this.heroAlive)
+      this.hp = Math.min(this.maxHp, this.hp + dt * HP_REGEN * this.hpMul);
     if (this.practice || this.debugMode) {
       this.cds.fill(0);
-      this.hp = 1000;
+      this.hp = this.maxHp;
       if (this.cut <= 0 && !this.rooted) this.gauge = 100;
     } // try anything, again and again
     if (!this.quiet) this.debugTools.step(dt);
 
     this.stepBow(dt);
+    this.stepDodged(dt);
     if (
       (this.mouse || this.keys.has("KeyJ") || this.queued) &&
       this.busy <= 0 && // as attackNow asks, or the click would be spent on nothing
@@ -4005,10 +4131,11 @@ export class Game {
   }
 
   private pushHud() {
-    const boss = this.foes.find((f) => f.kind === "boss");
+    const bosses = this.foes.filter((f) => f.kind === "boss" && f.alive);
     hud.set({
       ward: this.parries,
       hp: this.hp,
+      maxHp: this.maxHp,
       gauge: this.gauge,
       cds: [...this.cds],
       combo: this.combo,
@@ -4017,11 +4144,11 @@ export class Game {
       damage: this.damage,
       time: this.time,
       foes: this.foes.filter((f) => f.alive).length,
-      boss: boss
+      boss: bosses.length
         ? {
             name: ARENAS[hud.get().arena].boss,
-            hp: Math.max(0, boss.hp),
-            max: boss.maxHp,
+            hp: bosses.reduce((n, f) => n + Math.max(0, f.hp), 0),
+            max: bosses.reduce((n, f) => n + f.maxHp, 0),
           }
         : null,
     });

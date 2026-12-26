@@ -29,6 +29,7 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Attack 3", "Combo3"],
       ["Finisher", "Combo4"],
       ["Shield blow", "ShieldBlow"],
+      ["Dodge Shot", "DodgeShot"],
     ],
   ],
   [
@@ -95,6 +96,10 @@ export const PHASES: Record<string, Phases> = {
   },
   IdleSheathe: { cuts: [13], names: [TO_HIP, "Hands down"] },
   IdleDraw: { cuts: [17], names: ["Step back, reach", "Mace up"] },
+  DodgeShot: {
+    cuts: [5, 16, 20, 28],
+    names: ["Land", "Draw, still", "Thrown back", "Side lunge", "Ready"],
+  },
   Jump: { cuts: [7, 17], names: ["Take-off", "In the air", "Landing"] },
 };
 

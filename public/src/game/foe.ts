@@ -142,11 +142,12 @@ export class Foe {
     spec: RigSpec,
     at: THREE.Vector3,
     readonly power: number,
+    hpMul = 1,
   ) {
     this.rig = new Rig(spec);
     this.radius = STATS[kind].radius;
     this.mass = MASS[kind];
-    this.maxHp = this.hp = STATS[kind].hp * power;
+    this.maxHp = this.hp = STATS[kind].hp * power * hpMul;
     this.pos.copy(at);
     this.yaw = Math.atan2(-at.x, -at.z);
     const f = forward(this.yaw, rand(5, 8));

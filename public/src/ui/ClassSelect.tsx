@@ -10,13 +10,19 @@ import {
   useHud,
   type Game,
 } from "@/game";
+import type { FightMode } from "@/types";
 import { GoldButton, Key, SkillIcon, css, tintVars } from "./bits";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
+const FIGHT_MODES: { id: FightMode; name: string }[] = [
+  { id: "normal", name: "Normal" },
+  { id: "abyss", name: "Abyss" },
+];
 
 export function ClassSelect({ game }: { game: Game }) {
   const id = useHud((s) => s.classId),
-    [arena, setArena] = useState(hud.get().arena);
+    [arena, setArena] = useState(hud.get().arena),
+    [fight, setFight] = useState(hud.get().fight);
   const c = classById(id),
     more = Math.max(0, c.skills.length - 5);
   const costume = useHud((s) => s.costume),
@@ -68,11 +74,11 @@ export function ClassSelect({ game }: { game: Game }) {
         setCostume(all[(at + h + all.length) % all.length].id);
       }
       if (e.code === "Enter" && !(e.target instanceof HTMLButtonElement))
-        game.begin(hud.get().classId, arena, 0);
+        game.begin(hud.get().classId, arena, 0, "fight", fight);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [game, arena]);
+  }, [game, arena, fight]);
 
   return (
     <div
@@ -245,17 +251,40 @@ export function ClassSelect({ game }: { game: Game }) {
               </button>
             ))}
           </div>
+          <div role="radiogroup" aria-label="Mode" className="flex gap-2">
+            {FIGHT_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                role="radio"
+                aria-checked={fight === m.id}
+                onClick={() => {
+                  sfx.unlock();
+                  sfx.ui();
+                  setFight(m.id);
+                }}
+                className={`rounded-sm border px-4 py-2 text-sm font-semibold transition ${fight === m.id ? "border-gold text-white shadow-[0_0_16px_rgb(243_198_107/0.45)]" : "border-bone/20 text-bone/70 hover:border-bone/45 hover:text-white"}`}
+              >
+                {m.name}
+              </button>
+            ))}
+          </div>
           <div className="flex flex-wrap justify-center gap-3">
             <GoldButton
               quiet
-              onClick={() => game.begin(id, arena, 0, "practice")}
+              onClick={() => game.begin(id, arena, 0, "practice", fight)}
             >
               Skill preview
             </GoldButton>
-            <GoldButton quiet onClick={() => game.begin(id, arena, 0, "debug")}>
+            <GoldButton
+              quiet
+              onClick={() => game.begin(id, arena, 0, "debug", fight)}
+            >
               Debug mode
             </GoldButton>
-            <GoldButton onClick={() => game.begin(id, arena, 0)}>
+            <GoldButton
+              onClick={() => game.begin(id, arena, 0, "fight", fight)}
+            >
               Enter the arena
             </GoldButton>
           </div>

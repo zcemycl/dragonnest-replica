@@ -1,4 +1,4 @@
-export { BOW } from "./bow";
+export { BOW, DODGE_SHOT } from "./bow";
 export {
   ANCHOR_HINTS,
   AREA_SPAN,

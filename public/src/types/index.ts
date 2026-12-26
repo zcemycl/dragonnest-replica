@@ -86,4 +86,4 @@ export type {
   SpeedSliderProps,
   TransportProps,
 } from "./debug-panel";
-export type { RunMode } from "./game";
+export type { FightMode, RunMode } from "./game";

@@ -16,3 +16,26 @@ export const BOW = {
   life: 0.8,
   dmg: 46,
 } as const;
+
+/**
+ * The Dodge Shot: a click during her dodge. The cartwheel lands in a diagonal lunge, where she stands
+ * still and draws. The arrow throws her back in a flash into a deep side-on lunge
+ * (art: archer01/draw.py, "Dodge shot", 32 frames: arrow at 13, side lunge at 16).
+ */
+export const DODGE_SHOT = {
+  name: "Dodge Shot",
+  clip: "DodgeShot",
+  /** Seconds the clip takes, the point of it (0-1) at which the arrow leaves, and seconds until she can act again. */
+  dur: 1.1,
+  loose: 13 / 32,
+  busy: 0.8,
+  /** Metres behind the start of the dodge at which she ends, whichever way she dodged, and the point (0-1) at which she is there. */
+  far: 5,
+  there: 16 / 32,
+  /** Seconds after the dodge in which the click still counts. */
+  late: 0.25,
+  /** The arrow: damage, speed (m/s) and size. */
+  dmg: 110,
+  speed: 42,
+  size: 1.35,
+} as const;

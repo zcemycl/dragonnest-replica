@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { modelUrl } from "@/constants";
+import { DODGE_SHOT, modelUrl } from "@/constants";
 import { ArmsLayer } from "./arms-layer";
 import type { Tempo } from "@/types";
 import { clamp, damp } from "./util";
@@ -475,7 +475,7 @@ export class SkinDriver {
         // a cartwheel has two sides: going right, her right leads, so she faces the fight over it
         name =
           s.action === "dodge" &&
-          Math.sin(s.heading) < -0.01 &&
+          (Math.sin(s.heading) < -0.01 || Math.cos(s.heading) < -0.99) && // straight back too: her left side stays toward the fight, ready to shoot
           this.clips.has("DodgeRight")
             ? "DodgeRight"
             : made,
@@ -485,7 +485,8 @@ export class SkinDriver {
       this.frac = clamp(s.k);
       a.time = (from + this.frac * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
       if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
-      if (s.action === "roll" || s.action === "dodge") yaw = s.heading; // step toward where the dodge goes
+      if (s.action === "roll" || s.action === "dodge")
+        yaw = name === "DodgeRight" ? -Math.abs(s.heading) : s.heading; // step toward where the dodge goes; back over her right side
     } else if (s.speed > 0.3) {
       // Ahead: run, turning toward the way the feet go. Otherwise keep facing ahead and step in guard: back, left or right.
       const run =
@@ -537,7 +538,9 @@ export class SkinDriver {
       this.was = "";
       this.frac = 0;
     }
-    const wheel = s.action === "dodge" && this.clips.has("DodgeRight"); // it turns with the fade into the clip
+    const wheel =
+      (s.action === "dodge" && this.clips.has("DodgeRight")) ||
+      (s.action === "skill" && s.clip === DODGE_SHOT.clip); // it turns with the fade into the clip
     // spins and rolls snap, everything else turns smoothly
     this.yaw =
       s.action === "spin" || s.action === "roll"
