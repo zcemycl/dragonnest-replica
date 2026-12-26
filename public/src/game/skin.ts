@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
-import { DODGE_SHOT, modelUrl } from "@/constants";
+import { DODGE_SHOT, SNIPER, modelUrl } from "@/constants";
 import { ArmsLayer } from "./arms-layer";
 import type { Tempo } from "@/types";
 import { clamp, damp } from "./util";
@@ -115,6 +115,7 @@ const LOOPS = new Set([
   "WalkLeft",
   "WalkRight",
   "LegsWalk",
+  SNIPER.clip,
   ...Object.values(GUARD),
 ]);
 /** Ground speed (m/s) at which each cycle's planted foot keeps still; the cycle plays faster or slower to match. */
@@ -143,6 +144,8 @@ export interface SkinState {
   guard?: boolean;
   /** The mace is on the hip: it stays there (outside the clips that move it), and the unarmed idle and run play. */
   sheathed?: boolean;
+  /** A clip to stand in, in place of the idle. */
+  stance?: string | null;
   /** The loops' timing; null: as made. */
   tempo?: Tempo | null;
   /** How far through the bow's shot the arms are (0-1); null: they play the same clip as the legs. */
@@ -479,7 +482,8 @@ export class SkinDriver {
           this.clips.has("DodgeRight")
             ? "DodgeRight"
             : made,
-        a = this.go(name, s.action + name !== this.was ? 0.07 : 0);
+        fade = name === SNIPER.clip ? SNIPER.plant : 0.07,
+        a = this.go(name, s.action + name !== this.was ? fade : 0);
       this.was = s.action + name;
       a.timeScale = 0;
       this.frac = clamp(s.k);
@@ -525,13 +529,19 @@ export class SkinDriver {
         clamp(s.speed / (this.stride[q] ?? 1), 0.6, drawn ? 3 : 2.2) *
         rate(q) *
         (reverse ? -1 : 1);
+    } else if (s.stance && aiming && this.clips.has(SNIPER.shot)) {
+      const a = this.go(SNIPER.shot, 0.06); // the legs keep to the arms' shot
+      a.timeScale = 0;
+      a.time = clamp(s.arms!) * a.getClip().duration * 0.999;
     } else {
       const idle =
-        s.guard && this.clips.has(GUARD.idle)
-          ? GUARD.idle
-          : s.sheathed && this.clips.has(SHEATHED.idle)
-            ? SHEATHED.idle
-            : this.idle;
+        s.stance && this.clips.has(s.stance)
+          ? s.stance
+          : s.guard && this.clips.has(GUARD.idle)
+            ? GUARD.idle
+            : s.sheathed && this.clips.has(SHEATHED.idle)
+              ? SHEATHED.idle
+              : this.idle;
       this.go(idle, 0.25).timeScale = rate(idle);
     }
     if (!s.action) {

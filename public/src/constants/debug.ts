@@ -100,6 +100,14 @@ export const PHASES: Record<string, Phases> = {
     cuts: [5, 16, 20, 28],
     names: ["Land", "Draw, still", "Thrown back", "Side lunge", "Ready"],
   },
+  AirRain: {
+    cuts: [3, 10, 27, 32],
+    names: ["Crouch", "Spring", "Arrows", "Fall", "Landing"],
+  },
+  ArrowShower: {
+    cuts: [6, 14, 134],
+    names: ["Lunge", "Draw", "Arrows", "Ready"],
+  },
   Jump: { cuts: [7, 17], names: ["Take-off", "In the air", "Landing"] },
 };
 

@@ -160,6 +160,7 @@ function Vitals() {
   const hp = useHud((s) => s.hp),
     max = useHud((s) => s.maxHp),
     ward = useHud((s) => s.ward),
+    arrows = useHud((s) => s.arrows),
     c = classById(useHud((s) => s.classId)),
     k = hp / max;
   return (
@@ -173,6 +174,14 @@ function Vitals() {
               aria-label={`Ward: ${ward} parries left`}
             >
               Ward ×{ward}
+            </span>
+          )}
+          {arrows > 0 && (
+            <span
+              className="ml-2 text-sm font-semibold text-[#b8f59a] tabular-nums"
+              aria-label={`Sniper Stand: ${arrows} arrows left`}
+            >
+              Arrows ×{arrows}
             </span>
           )}
         </span>

@@ -635,6 +635,8 @@ export class Rig {
   }
   /** The shield guard skill is up: the skin swaps the idle and walks for the guard stance and guarded steps. */
   guard = false;
+  /** A clip to stand in, in place of the idle; null: the idle. */
+  stance: string | null = null;
   /** The mace is on the hip (Tab): the skin keeps it there and plays the unarmed idle and run. */
   sheathed = false;
   /** Re-times every move, as set in debug mode; null plays them as made. */
@@ -782,6 +784,7 @@ export class Rig {
       heading: this.heading,
       guard: this.guard,
       sheathed: this.sheathed,
+      stance: this.stance,
       tempo: this.tempo,
       arms: this.arms,
     });

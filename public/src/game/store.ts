@@ -28,6 +28,8 @@ export interface Hud {
   cds: number[];
   /** Parries left on the ward buff (0: none). */
   ward: number;
+  /** Arrows left in the Sniper Stand (0: not in it). */
+  arrows: number;
   /** Which twelve skills the bar shows; Z flips it. */
   page: number;
   combo: number;
@@ -93,6 +95,7 @@ let state: Hud = {
   hp: 1000,
   maxHp: 1000,
   ward: 0,
+  arrows: 0,
   gauge: 0,
   cds: [],
   page: 0,

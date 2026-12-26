@@ -23,6 +23,28 @@ const PATHS: Record<StepKind, ReactNode> = {
       <path d="M8 13h8" />
     </>
   ),
+  sniper: (
+    <>
+      <path d="M3 12h17" />
+      <path d="m16 8 4 4-4 4" />
+      <circle cx="11" cy="12" r="5" />
+      <path d="M11 4v3M11 17v3" />
+    </>
+  ),
+  rain: (
+    <>
+      <path d="m4 4 6 6M6 10h4V6" />
+      <path d="m11 3 7 7M14 10h4V6" />
+      <path d="m7 12 7 7M10 19h4v-4" />
+    </>
+  ),
+  shower: (
+    <>
+      <path d="M3 19C5 5 13 2 19 13" />
+      <path d="m14 11 5 2 1-5" />
+      <path d="M11 21h10" />
+    </>
+  ),
   ward: (
     <>
       <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z" />

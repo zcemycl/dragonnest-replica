@@ -204,7 +204,35 @@ export const CLASSES: ClassDef[] = [
       hat: "circlet",
       outfit: "light",
     },
-    skills: [],
+    skills: [
+      {
+        name: "Sniper Stand",
+        ribbon: "Shot",
+        desc: "Hold your ground and shoot 20 arrows, leaning back into every draw. Each goes through every foe in its way. You stay on the spot until they are spent; press the key again or dodge to leave early.",
+        cd: 18,
+        tint: T.leaf,
+        anim: "SniperStand",
+        steps: [{ kind: "sniper", at: 0, dmg: 60, n: 20 }],
+      },
+      {
+        name: "Air Rain",
+        ribbon: "Shot",
+        desc: "Spring high into the air and rain 20 arrows on the ground ahead. Each bursts where it comes down. Also from a jump: press the key, or click twice.",
+        cd: 16,
+        tint: T.leaf,
+        anim: "AirRain",
+        steps: [{ kind: "rain", at: 0, dmg: 35, n: 20 }],
+      },
+      {
+        name: "Arrow Shower",
+        ribbon: "Shot",
+        desc: "Lunge, lean back and pour 100 arrows into the sky in 5 s. They rain over a wide circle 15 m ahead. Dodge to break off.",
+        cd: 20,
+        tint: T.leaf,
+        anim: "ArrowShower",
+        steps: [{ kind: "shower", at: 0, dmg: 25, n: 100 }],
+      },
+    ],
   },
 ];
 

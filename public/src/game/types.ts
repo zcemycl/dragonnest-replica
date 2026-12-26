@@ -24,7 +24,10 @@ export type StepKind =
   | "channel"
   | "beacon"
   | "ward"
-  | "guard";
+  | "guard"
+  | "sniper"
+  | "rain"
+  | "shower";
 
 /** What falling, flying or rolling things look like. */
 export type Missile =

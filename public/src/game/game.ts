@@ -39,6 +39,9 @@ import {
   HEAVY_HIT_DMG,
   LOBBY_START,
   SHOT_RADIUS,
+  SNIPER,
+  AIR_RAIN,
+  ARROW_SHOWER,
   HIT_TYPES,
   XRAY_COLORS,
 } from "@/constants";
@@ -127,9 +130,12 @@ interface Shot {
   launch: number;
   tint: Tint;
   gravity?: number;
+  /** It goes through the foes it strikes; the ones it has struck. */
   pierce?: Set<Foe>;
   burst?: number;
   spin?: number;
+  /** Lobbed high: it strikes nothing on the way, only where it comes down. */
+  lob?: boolean;
   hostile?: boolean;
   trail?: number;
   floor?: boolean;
@@ -191,6 +197,19 @@ const WAVES: FoeKind[][] = [
   ["boss", ...Array(5).fill("grunt")],
 ];
 /** Seconds the caster is committed to each kind of step. */
+/** How high an Air Rain has her at a frame of its clip (art: archer01/draw.py, ar_height). */
+function airRainHeight(f: number, from = 0) {
+  const { off, top, end, touch, up, sink } = AIR_RAIN;
+  if (f >= touch) return 0;
+  if (f <= top) {
+    // from: how high she already is, when called in a jump
+    const x = Math.max(0, (f - off) / (top - off));
+    return from + (up - from) * (1 - (1 - x) ** 2.2);
+  }
+  if (f <= end) return up - sink * ((f - top) / (end - top)) ** 2;
+  return (up - sink) * (1 - ((f - end) / (touch - end)) ** 2);
+}
+
 const LOCK: Record<StepKind, (s: Step) => number> = {
   spin: (s) => (s.n ?? 1) * 0.13 + 0.12,
   charge: (s) => (s.dur ? s.dur + 0.45 : 0.38),
@@ -204,6 +223,9 @@ const LOCK: Record<StepKind, (s: Step) => number> = {
   beacon: () => 0.75,
   ward: () => 0.75,
   guard: () => 0.15,
+  sniper: () => SNIPER.plant,
+  rain: () => AIR_RAIN.dur - 0.05, // the clip starts with the lead-in
+  shower: () => ARROW_SHOWER.dur - 0.05,
   vortex: () => 0.55,
   volley: (s) => 0.25 + (s.n ?? 1) * 0.035,
   roller: () => 0.5,
@@ -342,6 +364,12 @@ export class Game {
     left: number;
     shot: boolean;
   } | null = null;
+  /** The Sniper Stand: she is planted, with this many arrows left of this damage. */
+  private sniper: { left: number; dmg: number } | null = null;
+  /** The cast that is an Arrow Shower: unlike other skills, a dodge breaks it off. */
+  private showerId = 0;
+  /** When she was last clicked in this jump (ms): a second click soon after calls Air Rain. */
+  private airClick = 0;
   private onInterrupt: (() => void)[] = [];
   private readonly carried = new Carried();
   private wardSign: ReturnType<Fx["shieldSign"]> | null = null;
@@ -725,6 +753,7 @@ export class Game {
     this.move = this.rise = this.go = this.landing = null;
     this.endWard();
     this.endGuard();
+    this.endSniper();
     this.hitsTaken = [];
     this.wave = -1;
     this.stop = this.trauma = this.cut = this.dim = this.dimT = this.wide = 0;
@@ -1579,12 +1608,13 @@ export class Game {
 
   /** In a skill or a plain attack. */
   private get acting() {
-    return !!(this.castId || this.swingId) || this.shooting;
+    return !!(this.castId || this.swingId || this.sniper) || this.shooting;
   }
   /** Stop the skill or attack in progress at once: its pending steps and running tasks are dropped, he is free to move. */
   private interrupt() {
     const id = this.castId || this.swingId;
     this.bow = this.dodged = null;
+    this.endSniper();
     if (!id || this.cut > 0) return; // the awakening's cut-in plays out
     this.timers = this.timers.filter((t) => t.owner !== id);
     this.tasks = this.tasks.filter((t) => t.owner !== id);
@@ -1599,6 +1629,10 @@ export class Game {
     this.move = null;
     this.go = null;
     this.carried.release();
+  }
+
+  private get showering() {
+    return !!this.castId && this.castId === this.showerId;
   }
 
   /** The next hits that land on him are parried for no damage, until they are used up or secs pass: a shield sign over his head. */
@@ -1624,6 +1658,14 @@ export class Game {
     else this.endWard();
   }
 
+  /** Out of the Sniper Stand, arrows spent or not: its cooldown runs from here. */
+  private endSniper() {
+    if (!this.sniper) return;
+    this.sniper = null;
+    if (this.hero) this.hero.stance = null;
+    const slot = this.def.skills.findIndex((s) => s.anim === SNIPER.clip);
+    if (slot >= 0) this.cds[slot] = this.def.skills[slot].cd;
+  }
   private endGuard() {
     this.guardT = 0;
     if (this.hero) this.hero.guard = false;
@@ -1689,7 +1731,7 @@ export class Game {
         if (!heroSolid) continue;
         const p = this.part(hero(), body(a));
         if (!p) continue;
-        const hold = this.rooted && a.mass < Infinity,
+        const hold = !!this.sniper || (this.rooted && a.mass < Infinity),
           kh = hold ? 0 : share(HERO_MASS, a.mass),
           kf = hold ? 1 : share(a.mass, HERO_MASS);
         H.x -= p.x * kh;
@@ -1985,7 +2027,7 @@ export class Game {
 
   private attack() {
     const { only } = this.debugTools;
-    if (only) this.doMove(only);
+    if (only && !this.sniper) this.doMove(only);
     else this.attackNow();
   }
   /** A click of the attack: kept until the move under way is done. */
@@ -1994,6 +2036,7 @@ export class Game {
       this.dodged.shot = true;
       return;
     }
+    if (this.rainOnDoubleClick()) return;
     const now = performance.now(),
       gap = (now - this.click.at) / 1000;
     this.click.at = now;
@@ -2002,6 +2045,20 @@ export class Game {
         ? clamp((BOW.shot / gap) * 1.15, BOW.pace, BOW.fastest) // a little ahead of the clicks, so none is lost
         : BOW.pace;
     this.queued = true;
+  }
+  /** The second of two quick clicks in a jump: Air Rain from where she is, when it is ready. */
+  private rainOnDoubleClick() {
+    if (this.hero?.clipName !== "Jump" || this.heroPos.y <= 0.01) return false;
+    const slot = this.def.skills.findIndex((s) => s.anim === AIR_RAIN.clip),
+      now = performance.now();
+    if (slot < 0 || this.cds[slot] > 0) return false;
+    if (now - this.airClick > AIR_RAIN.double * 1000) {
+      this.airClick = now; // the first still shoots
+      return false;
+    }
+    this.airClick = 0;
+    this.cast(slot);
+    return true;
   }
   /** The bow is in the middle of a shot; the next one waits for it. */
   private get shooting() {
@@ -2031,17 +2088,32 @@ export class Game {
     }
     if (b.t >= 1) {
       b.hold -= dt;
+      if (this.sniper?.left === 0) this.endSniper(); // the last arrow has gone
       if (b.hold <= 0) this.bow = null;
       return;
     }
     const quick = performance.now() - this.click.at < BOW.shot * 1000;
     b.t = Math.min(
       1,
-      b.t + (dt * (quick ? this.click.pace : BOW.pace)) / BOW.shot,
+      b.t +
+        (dt *
+          (quick ? this.click.pace : BOW.pace) *
+          (this.sniper ? SNIPER.pace : 1)) /
+          BOW.shot,
     );
     if (b.t >= BOW.loose && !b.loosed) {
       b.loosed = true;
-      this.looseArrow();
+      if (this.sniper) {
+        this.sniper.left--;
+        const { speed, size, life } = SNIPER;
+        this.looseArrow({
+          dmg: this.sniper.dmg,
+          speed,
+          size,
+          life,
+          pierce: true,
+        });
+      } else this.looseArrow();
     }
   }
   /** Where a Dodge Shot begun here ends: straight back from the way the view looks. */
@@ -2101,19 +2173,33 @@ export class Game {
         },
       });
   }
-  private looseArrow(
-    { dmg, speed, size }: { dmg: number; speed: number; size: number } = {
-      dmg: BOW.dmg,
-      speed: BOW.speed,
-      size: 1,
-    },
-  ) {
+  /** pierce: it flies on level through every foe in its way, not down to the aimed spot. */
+  private looseArrow({
+    dmg = BOW.dmg,
+    speed = BOW.speed,
+    size = 1,
+    life = BOW.life,
+    pierce = false,
+  }: {
+    dmg?: number;
+    speed?: number;
+    size?: number;
+    life?: number;
+    pierce?: boolean;
+  } = {}) {
     const t = this.def.tint,
       p =
         this.hero!.nodeWorld("Bow_Rest", new THREE.Vector3()) ??
         this.chest().add(forward(this.yaw, 0.7));
     this.takeAim(); // she may have walked on since the click
-    const vel = this.aimed.clone().sub(p),
+    const to = this.aimed.clone();
+    if (pierce) {
+      // along the crosshair, so that it also strikes the foes far behind the first
+      const near = Math.hypot(to.x - p.x, to.z - p.z);
+      to.add(forward(this.camYaw, Math.max(0, SNIPER.meet - near)));
+      if (to.y < p.y + 1) to.y = p.y;
+    }
+    const vel = to.sub(p),
       ahead = forward(this.yaw, 1);
     if (vel.dot(ahead) < 1) vel.copy(ahead); // aimed at her own feet: straight on
     sfx.shot();
@@ -2125,8 +2211,65 @@ export class Game {
       dmg,
       tint: t,
       burst: 0.9,
-      life: BOW.life,
+      life,
+      trail: pierce ? 2 : 1,
+      pierce: pierce ? new Set() : undefined,
+    });
+  }
+  /** Arrow i of an Air Rain: at its own spot on the ground ahead, the spots spread evenly over the patch; it bursts on what it meets. */
+  private rainArrow(i: number, dmg: number) {
+    const { near, far, side, speed, size, burst } = AIR_RAIN,
+      p =
+        this.hero!.nodeWorld("Bow_Rest", new THREE.Vector3()) ??
+        this.chest().add(forward(this.yaw, 0.7)),
+      // two irrational steps: no two arrows share a spot and no corner is left bare
+      to = forward(this.yaw, near + (far - near) * ((i * 0.7548776662) % 1))
+        .add(
+          forward(
+            this.yaw + Math.PI / 2,
+            side * (((i * 0.5698402911 + 0.5) % 1) * 2 - 1),
+          ),
+        )
+        .add(this.heroPos)
+        .setY(0);
+    sfx.shot();
+    this.shoot({
+      mesh: this.missile("arrow", this.def.tint, size),
+      pos: p,
+      vel: to.sub(p).setLength(speed),
+      dmg,
+      tint: this.def.tint,
+      burst,
       trail: 1,
+      floor: true,
+    });
+  }
+  /** Arrow i of an Arrow Shower: up and over, to come down on its own spot of the circle ahead. */
+  private showerArrow(i: number, dmg: number) {
+    const { range, spread, flight, gravity, size, burst } = ARROW_SHOWER,
+      p =
+        this.hero!.nodeWorld("Bow_Rest", new THREE.Vector3()) ??
+        this.chest().add(forward(this.yaw, 0.7)),
+      // evenly over the whole circle: each arrow a spot of its own on a sunflower spiral, out of order
+      spot = (i * 37) % 100,
+      to = forward(this.yaw, range)
+        .add(this.heroPos)
+        .add(forward(spot * 2.4, spread * Math.sqrt((spot + 0.5) / 100))),
+      vel = to.sub(p).divideScalar(flight);
+    vel.y = -p.y / flight + (gravity * flight) / 2;
+    if (i % 3 === 0) sfx.shot(); // 20 a second would be one long noise
+    this.shoot({
+      mesh: this.missile("arrow", this.def.tint, size),
+      pos: p,
+      vel,
+      gravity,
+      dmg,
+      tint: this.def.tint,
+      burst,
+      life: flight * 2,
+      trail: 1,
+      floor: true,
+      lob: true,
     });
   }
   private attackActs(): Action[] {
@@ -2143,6 +2286,7 @@ export class Game {
       this.guardT > 0
     )
       return;
+    if (this.sniper?.left === 0) return; // the last shot is still under way
     if (this.def.weapon === "bow") return this.drawBow();
     // the mace chain is three pitch-like throws and a spinning lunge (art/characters/anime_male/combo.py); other weapons swing four times
     const hits = 4;
@@ -2388,6 +2532,7 @@ export class Game {
       this.busy <= 0 &&
       !this.bow &&
       !this.rooted &&
+      !this.sniper &&
       this.guardT <= 0 &&
       !this.hero!.playing &&
       this.heroPos.y <= 0 &&
@@ -2415,6 +2560,7 @@ export class Game {
     this.castId = this.swingId = 0;
     this.bow = this.dodged = null;
     this.endGuard();
+    this.endSniper();
     this.rooted = this.airCast = this.queued = false;
     this.busy = this.safe = this.attackLock = this.chainT = 0;
     this.vy = this.heroPos.y = 0;
@@ -2458,6 +2604,7 @@ export class Game {
       this.ended ||
       this.busy > 0 ||
       this.rooted ||
+      !!this.sniper ||
       this.guardT > 0 ||
       hero.playing ||
       this.heroPos.y > 0 ||
@@ -2479,12 +2626,15 @@ export class Game {
       this.dodgeCd > 0 ||
       !this.heroAlive ||
       this.ended ||
-      this.rooted ||
+      (this.rooted && !this.showering) ||
       this.cut > 0 ||
       this.guardT > 0
     )
       return;
+    if (this.showering) this.interrupt();
     this.dodgeCd = 0.75;
+    this.endSniper();
+    this.bow = null;
     this.swingId = 0;
     const { dur, busy, len } = this.def.dodge ?? STEP_ASIDE;
     this.busy = busy;
@@ -2528,12 +2678,14 @@ export class Game {
       this.frozen ||
       this.heroPos.y > 0.01 ||
       this.rooted ||
+      !!this.sniper ||
       this.guardT > 0 ||
       !this.heroAlive ||
       this.busy > 0.1
     )
       return;
     this.vy = 8.6;
+    this.airClick = 0;
     this.fx.puff(this.heroPos, 3, 0.7);
     if (!this.hero!.hasClip("Jump")) return;
     const len = (2 * 8.6) / 24; // the clip spans the time in the air: it lands as he does
@@ -2609,8 +2761,10 @@ export class Game {
   /** slot is an index into the class's skills, or 'ult' for the awakening. */
   cast(slot: number | "ult") {
     const s = slot === "ult" ? this.def.awakening : this.def.skills[slot];
-    if (s && this.may(skillMove(s)))
-      this.castNow(slot, slot === "ult" ? "" : BAR_KEYS[slot % BAR]);
+    if (!s || !this.may(skillMove(s))) return;
+    if (this.sniper) {
+      if (this.busy <= 0) this.endSniper(); // the key again: she stands up
+    } else this.castNow(slot, slot === "ult" ? "" : BAR_KEYS[slot % BAR]);
   }
   /** holdKey: the key that keeps a channel going; "" holds it for CHANNEL_HOLD seconds. */
   private castNow(slot: number | "ult", holdKey: string) {
@@ -2631,8 +2785,20 @@ export class Game {
         : this.def.skills[slot];
     if (!skill || (ult ? this.gauge < 100 : this.cds[slot] > 0)) return;
     this.takeAim();
+    // Air Rain called in a jump: she is off the floor already, so its crouch and spring-off are left out
+    const skip =
+      skill.anim === AIR_RAIN.clip && this.heroPos.y > 0.01
+        ? AIR_RAIN.off / CLIP_FPS
+        : 0;
+    if (skip) {
+      this.hero!.stop(); // the jump's clip gives way
+      this.bow = null;
+      this.queued = false;
+    }
     const lead = ult ? CUT_IN : 0.05,
-      lock = Math.max(...skill.steps.map((s) => (s.at ?? 0) + LOCK[s.kind](s)));
+      lock =
+        Math.max(...skill.steps.map((s) => (s.at ?? 0) + LOCK[s.kind](s))) -
+        skip;
     this.busy = lead + lock;
     this.rooted = true;
     if (ult || !skillMove(skill))
@@ -2648,12 +2814,20 @@ export class Game {
             lead + (channel.at ?? 0) + CHANNEL_HOLD + CHANNEL_END,
             () => (this.hero!.moveKey === key ? this.hero!.currentAt : null),
           )
-        : this.startClock(key, lead + lock);
+        : this.startClock(key, lead + lock + skip);
     const id = ++this.ids;
     this.castId = id;
     this.onInterrupt = [];
     this.as({ owner: id, clock }, () =>
-      this.castSteps(slot, skill, { id, key, lead, lock, holdKey, channel }),
+      this.castSteps(slot, skill, {
+        id,
+        key,
+        lead,
+        lock,
+        skip,
+        holdKey,
+        channel,
+      }),
     );
   }
   private castSteps(
@@ -2664,6 +2838,7 @@ export class Game {
       key,
       lead,
       lock,
+      skip,
       holdKey,
       channel,
     }: {
@@ -2671,6 +2846,8 @@ export class Game {
       key: string;
       lead: number;
       lock: number;
+      /** Seconds at the start of the clip that are left out. */
+      skip: number;
       holdKey: string;
       channel?: Step;
     },
@@ -2739,12 +2916,14 @@ export class Game {
       }
     } // a shield rush saves its light for the smash
     // A channel's clip is paced by its step: the raise (to frame 7 of 27) fills the lead-in, then the step scrubs it.
-    if (skill.anim && !ult)
+    if (skill.anim && !ult) {
       this.hero!.skill(
         skill.anim,
-        channel ? (lead + (channel.at ?? 0)) / (7 / 27) : lead + lock,
+        channel ? (lead + (channel.at ?? 0)) / (7 / 27) : lead + lock + skip,
         key,
       );
+      if (skip) this.hero!.scrub(skip / (lead + lock + skip));
+    }
     for (const s of skill.steps)
       this.after(
         lead + (s.at ?? 0),
@@ -2995,6 +3174,68 @@ export class Game {
         fx.ring(H, 1.6, t, 0.5);
         sfx.hit();
         this.shake(0.06);
+        break;
+      }
+      case "sniper": {
+        // Sniper Stand: planted in a diagonal lunge; the clicks shoot her n arrows, each through every foe in its way (stepBow, moveShots).
+        this.sniper = { left: n, dmg: s.dmg };
+        this.cds[this.def.skills.findIndex((k) => k.steps.includes(s))] = 0; // it starts when she stands up
+        this.dodged = null;
+        this.queued = false;
+        hero.stance = SNIPER.clip;
+        fx.puff(H, 3, 0.6);
+        break;
+      }
+      case "rain": {
+        // Air Rain: up she goes, her body with her, an arrow every few frames of the clip at the ground ahead, and down again.
+        const { frames, first, end, dur: whole } = AIR_RAIN,
+          every = (end - first) / n;
+        const from = H.y, // above the floor: called in a jump
+          skip = from > 0.01 ? AIR_RAIN.off / CLIP_FPS : 0;
+        let loosed = 0;
+        this.airCast = true;
+        this.vy = 0;
+        sfx.swing(true);
+        fx.puff(H, 8, 1.5);
+        fx.ring(H, 2, t);
+        this.run(
+          whole - 0.05 - skip,
+          () => {
+            const f = hero.currentAt * frames; // the clip's own frame, so height and pose never part
+            H.y = airRainHeight(f, from);
+            while (loosed < n && f >= first + loosed * every)
+              this.rainArrow(loosed++, s.dmg);
+          },
+          () => {
+            H.y = 0;
+            this.vy = 0;
+            this.airCast = false;
+            fx.puff(H, 6, 1.2);
+          },
+        );
+        break;
+      }
+      case "shower": {
+        // Arrow Shower: planted, bent back, an arrow to the sky every few frames of the clip; a ring marks where they fall.
+        const {
+            frames,
+            first,
+            every,
+            range,
+            spread,
+            dur: whole,
+          } = ARROW_SHOWER,
+          at = forward(this.yaw, range).add(H);
+        let loosed = 0;
+        this.showerId = this.castId;
+        fx.ring(at, spread, t, 1.2);
+        this.run(whole - 0.05, () => {
+          const f = hero.currentAt * frames;
+          while (loosed < n && f >= first + loosed * every) {
+            if (loosed % 20 === 0) fx.ring(at, spread, t, 1.2);
+            this.showerArrow(loosed++, s.dmg);
+          }
+        });
         break;
       }
       case "ward": {
@@ -3790,6 +4031,7 @@ export class Game {
     } // try anything, again and again
     if (!this.quiet) this.debugTools.step(dt);
 
+    if (this.ended) this.endSniper();
     this.stepBow(dt);
     this.stepDodged(dt);
     if (
@@ -3802,7 +4044,11 @@ export class Game {
     }
     // Walking, the hero faces the view and steps from there. Standing, the view may swing to the limit before the hero turns with it.
     const held =
-      this.busy <= 0 && this.heroAlive && !this.rooted && !this.ended
+      this.busy <= 0 &&
+      this.heroAlive &&
+      !this.rooted &&
+      !this.sniper &&
+      !this.ended
         ? this.held()
         : null;
     // Weapon away: the first move of the fight (a swing, a shot, a skill, a dodge, a jump, the guard, a hit) has it back in hand.
@@ -3829,7 +4075,9 @@ export class Game {
               : lerp(PACE.side, z > 0 ? PACE.ahead : PACE.back, Math.abs(z));
       this.yaw = dampAngle(this.yaw, this.camYaw, 16, dt);
       H.add(forward(this.yaw + held, speed * dt));
-    } else if (!this.rooted) {
+    } else if (this.sniper)
+      this.yaw = dampAngle(this.yaw, this.camYaw, 16, dt); // she turns on the spot with the view
+    else if (!this.rooted) {
       const d = wrapAngle(this.camYaw - this.yaw);
       if (Math.abs(d) > LOOK.side)
         this.yaw = this.camYaw - Math.sign(d) * LOOK.side;
@@ -3941,7 +4189,8 @@ export class Game {
       let end = s.life <= 0 || (s.pos.y < 0.1 && (s.floor || s.vel.y < 0));
       if (!end && s.hostile)
         end = this.reachesHero(ball(s.pos, SHOT_RADIUS.foe));
-      else if (!end && s.vel.y > -20) {
+      else if (s.pierce) this.pierceFoes(s, s.pierce, dt);
+      else if (!end && !s.lob && s.vel.y > -20) {
         const shot = ball(s.pos, SHOT_RADIUS.hero);
         end = this.foes.some((f) => f.alive && this.reaches(shot, f));
       }
@@ -3957,10 +4206,29 @@ export class Game {
       } else this.fx.flash(p, s.tint, 1.2);
       if (s.hostile) {
         if (this.foeBlow(ball(p, r))) this.hurtHero(s.dmg, p, 7, !!s.stops);
-      } else
+      } else if (!s.pierce)
         this.area(p, r, s.dmg, { launch: s.launch, push: 3, tint: s.tint });
       return false;
     });
+  }
+
+  /** Strikes every foe on the stretch the arrow flew in this step, each once, and leaves the arrow flying. */
+  private pierceFoes(s: Shot, struck: Set<Foe>, dt: number) {
+    const back = s.vel.clone().multiplyScalar(-dt),
+      n = Math.max(1, Math.ceil(back.length() / SHOT_RADIUS.hero)),
+      from = s.pos.clone().add(back);
+    for (let i = 0; i < n; i++) {
+      const at = ball(
+        s.pos.clone().addScaledVector(back, i / n),
+        SHOT_RADIUS.hero,
+      );
+      for (const f of this.foes)
+        if (f.alive && !struck.has(f) && this.reaches(at, f)) {
+          struck.add(f);
+          this.strikeFoe(f, s.dmg, from, s.launch, 3, s.tint);
+          sfx.hit();
+        }
+    }
   }
 
   private moveCamera(dt: number) {
@@ -4134,6 +4402,7 @@ export class Game {
     const bosses = this.foes.filter((f) => f.kind === "boss" && f.alive);
     hud.set({
       ward: this.parries,
+      arrows: this.sniper?.left ?? 0,
       hp: this.hp,
       maxHp: this.maxHp,
       gauge: this.gauge,
