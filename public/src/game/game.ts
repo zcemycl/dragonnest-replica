@@ -310,7 +310,8 @@ export class Game {
   private holdKey = "";
   /** Hits left on the Cleric's ward (skill 4): each hit that lands while any are left is parried for no damage. */
   private parries = 0;
-  private wardId = 0;
+  /** Seconds the ward has left. */
+  private wardT = 0;
   private parryCd = 0;
   /** Shield guard: seconds left with the shield up (every hit blocked, he walks slowly, nothing else). */
   private guardT = 0;
@@ -324,7 +325,7 @@ export class Game {
   private swingId = 0;
   private onInterrupt: (() => void)[] = [];
   private readonly carried = new Carried();
-  private wardSign: { pulse(): void; end(): void } | null = null;
+  private wardSign: ReturnType<Fx["shieldSign"]> | null = null;
   // run
   private wave = -1;
   private waveDelay = 0;
@@ -692,9 +693,7 @@ export class Game {
     this.clocks = [];
     this.due = [];
     this.move = this.rise = this.go = this.landing = null;
-    this.parries = 0;
-    this.wardSign?.end();
-    this.wardSign = null;
+    this.endWard();
     this.endGuard();
     this.hitsTaken = [];
     this.wave = -1;
@@ -1559,6 +1558,29 @@ export class Game {
     this.carried.release();
   }
 
+  /** The next hits that land on him are parried for no damage, until they are used up or secs pass: a shield sign over his head. */
+  private raiseWard(hits: number, secs: number) {
+    this.endWard();
+    this.parries = hits;
+    this.wardT = secs;
+    this.wardSign = this.fx.shieldSign(() =>
+      this.chest().setY(this.heroPos.y + 2.15),
+    );
+  }
+  private endWard() {
+    this.parries = this.wardT = 0;
+    this.wardSign?.end();
+    this.wardSign = null;
+  }
+  /** Debug mode's switch: the class's ward up or down, without the skill. */
+  setWard(on: boolean) {
+    const s = this.def.skills
+      .flatMap((k) => k.steps)
+      .find((k) => k.kind === "ward");
+    if (on && s) this.raiseWard(s.n ?? 1, s.dur ?? 30);
+    else this.endWard();
+  }
+
   private endGuard() {
     this.guardT = 0;
     if (this.hero) this.hero.guard = false;
@@ -1670,6 +1692,30 @@ export class Game {
     return { x: x * d, z: z * d };
   }
 
+  /** Buffs come before the skill he is in (.cursor/rules/game-combat.mdc): the damage they leave of a hit, or null when one takes it. */
+  private throughBuffs(dmg: number): number | null {
+    // a ward parries the hit: no damage, no stagger, but the parry cuts short the skill or attack he is in
+    if (this.parries > 0) {
+      if (this.parryCd > 0) return null;
+      this.parryCd = 0.35;
+      if (!this.debugTools.lab) this.parries--; // debug mode's windows open: it doesn't wear out
+      this.interrupt();
+      this.shieldHit();
+      this.pops.push({
+        p: this.chest().setY(this.heroPos.y + 1.9),
+        t: 0,
+        text: this.parries ? `Parry ${this.parries}` : "Ward broken",
+        crit: false,
+        hostile: false,
+        dx: 0,
+      });
+      this.wardSign?.pulse();
+      if (!this.parries) this.endWard();
+      if (this.hero!.hasClip("Parry")) this.hero!.skill("Parry", 0.43); // the shield comes up to take it
+      return null;
+    }
+    return dmg;
+  }
   /** A blow that reached him. stops: strong enough to break off the move he is in; any other only hurts, until too many land. */
   hurtHero(dmg: number, from: THREE.Vector3, push: number, stops: boolean) {
     if (!this.heroAlive || this.ended) return;
@@ -1693,30 +1739,9 @@ export class Game {
       });
       return;
     }
-    // a ward parries every other hit that lands
-    if (this.parries > 0 && this.parryCd > 0) return;
-    if (this.parries > 0) {
-      this.parryCd = 0.35; // the ward takes it: a clang off the shield sign, no damage, no stagger
-      this.parries--;
-      this.shieldHit();
-      this.pops.push({
-        p: this.chest().setY(this.heroPos.y + 1.9),
-        t: 0,
-        text: this.parries ? `Parry ${this.parries}` : "Ward broken",
-        crit: false,
-        hostile: false,
-        dx: 0,
-      });
-      this.wardSign?.pulse();
-      if (!this.parries) {
-        this.wardSign?.end();
-        this.wardSign = null;
-      }
-      if (!this.acting && this.hero!.hasClip("Parry"))
-        this.hero!.skill("Parry", 0.43); // the shield comes up to take it
-      return;
-    }
-    const d = Math.round(dmg * rand(0.9, 1.1));
+    const left = this.throughBuffs(dmg);
+    if (left === null) return;
+    const d = Math.round(left * rand(0.9, 1.1));
     if (!this.debugMode) this.hp -= d;
     const goesOn = this.acting && !stops;
     this.combo = 0;
@@ -1943,6 +1968,7 @@ export class Game {
     const ranged = this.def.ranged,
       t = this.def.tint;
     this.takeAim();
+    if (this.hero!.clipName === "Parry") this.hero!.stop(); // a parry's clip gives way
     if (ranged) {
       const dur = last ? 0.46 : 0.26;
       this.busy = dur;
@@ -2153,6 +2179,8 @@ export class Game {
   }
   /** Debug mode: the move from its start: he is back on his spot, standing targets on theirs, the last go wiped. */
   private perform(key: string) {
+    const skill = this.def.skills.find((s) => skillMove(s) === key);
+    if (skill?.steps.some((s) => s.kind === "ward")) this.endWard(); // it comes up anew
     this.clearMove();
     if (this.strayed) this.home.copy(this.heroPos);
     this.strayed = false;
@@ -2191,16 +2219,14 @@ export class Game {
       if (!s.hostile) s.mesh.removeFromParent();
       return s.hostile;
     });
-    this.wardSign?.end();
-    this.wardSign = null;
-    this.parries = this.castId = this.swingId = 0;
+    this.castId = this.swingId = 0;
     this.endGuard();
     this.rooted = this.airCast = this.queued = false;
     this.busy = this.safe = this.attackLock = this.chainT = 0;
     this.vy = this.heroPos.y = 0;
     this.knock.set(0, 0, 0);
     this.hero.stop();
-    this.fx.clear();
+    this.fx.clear(this.wardSign?.live); // the ward outlasts the move
     this.debugTools.xray.clear();
   }
   /** Debug mode: brings the move to a point of its clip (0-1), replaying it from its start when it is already past, or afresh. */
@@ -2774,23 +2800,7 @@ export class Game {
         sfx.boom(0.4);
         this.shake(0.08);
         this.run(0.65, () => fx.torch(hero.weaponTip(tip) ?? top, t, 0.22));
-        this.wardSign?.end();
-        this.parries = n;
-        const id = ++this.ids;
-        this.wardId = id;
-        this.wardSign = fx.shieldSign(
-          () => this.chest().setY(this.heroPos.y + 2.15),
-          (s.dur ?? 30) + 1,
-        );
-        this.detach(() =>
-          this.after(s.dur ?? 30, () => {
-            if (this.wardId === id && this.parries) {
-              this.parries = 0;
-              this.wardSign?.end();
-              this.wardSign = null;
-            }
-          }),
-        ); // the ward outlasts the cast
+        this.raiseWard(n, s.dur ?? 30);
         break;
       }
       case "beacon": {
@@ -2867,6 +2877,7 @@ export class Game {
             },
             () => {
               hero.scrub(1);
+              this.castId = 0;
               this.rooted = false;
               this.busy = 0;
               this.attackLock = 0;
@@ -3546,6 +3557,8 @@ export class Game {
     if (this.busy <= 0) this.swingId = 0;
     this.safe -= move;
     this.parryCd -= dt;
+    if (this.parries && !this.debugTools.lab && (this.wardT -= dt) <= 0)
+      this.endWard();
     if (this.guardT > 0) {
       this.guardT -= dt;
       if (this.guardT <= 0) this.endGuard();

@@ -348,7 +348,7 @@ const LANE = withLayer(
     .rotateY(Math.PI),
 );
 
-interface Live {
+export interface Live {
   obj: THREE.Object3D;
   t: number;
   life: number;
@@ -655,9 +655,12 @@ export class Fx {
     });
   }
 
-  clear() {
-    for (const l of this.live) this.drop(l);
+  /** keep: one effect to leave as it is. */
+  clear(keep?: Live) {
+    const kept = this.live.filter((l) => l === keep);
+    for (const l of this.live) if (l !== keep) this.drop(l);
     this.live.length = 0;
+    this.live.push(...kept);
     this.dust.clear();
     this.fire.clear();
     this.glow.clear();
@@ -1397,7 +1400,7 @@ export class Fx {
    * A shield sign floating over p() (over the head) while a ward lasts: a blue heater shield in a gold rim with a gold
    * cross, always facing the camera, bobbing gently. pulse() flashes it on a parry; end() fades it out.
    */
-  shieldSign(p: () => THREE.Vector3, life = 60) {
+  shieldSign(p: () => THREE.Vector3) {
     const sh = (k: number) => {
       const s = new THREE.Shape();
       s.moveTo(-0.2 * k, 0.22 * k);
@@ -1435,7 +1438,7 @@ export class Fx {
       t = 0;
     const l = this.add(
       g,
-      life,
+      Infinity, // until end()
       (_k, dt) => {
         t += dt;
         pulse = Math.max(0, pulse - dt * 3);
@@ -1453,6 +1456,7 @@ export class Fx {
       mats,
     );
     return {
+      live: l,
       pulse: () => {
         pulse = 1;
       },
