@@ -1,6 +1,7 @@
 import { CLIP_FPS } from "@/constants";
-import type { Rhythm, Tempo, Warp } from "@/types";
-import { debug, emptyRhythm, firstWindows, put } from "./debug-store";
+import type { BodyKind, Rhythm, Tempo, Warp } from "@/types";
+import { emptyTuning, firstWindows } from "./debug-saves";
+import { debug, put, same } from "./debug-store";
 import { baseClip, steps, stepsAfter, stepsLength, stepsSpeed } from "./rhythm";
 
 const state = () => debug.get();
@@ -29,20 +30,18 @@ const withMove = (r: Rhythm, key: string, m: MoveSettings): Rhythm => ({
   warp: put(r.warp, key, m.warp),
 });
 
-/** The fight plays the move differently: a set timing, hits of its own, or another effect. */
+/** The fight plays the move differently from how it was made. */
 export function isSet(key: string) {
   const m = moveOf(state().live, key);
-  return !!(
-    m.speed ||
-    m.warp ||
-    state().hits[key]?.length ||
-    state().effects[key]
-  );
+  return !!(m.speed || m.warp || state().live.hits[key]);
 }
-const same = (a: unknown, b: unknown) =>
-  a === b || JSON.stringify(a) === JSON.stringify(b);
-/** The draft timing differs from what the fight plays. */
-export function isDirty(key: string) {
+/** The draft timing, hits or body differs from what the fight plays. */
+export const areHitsDirty = (key: string) =>
+  !same(state().hits[key], state().live.hits[key]) ||
+  state().rides[key] !== state().live.rides[key];
+export const isBodyDirty = (kind: BodyKind) =>
+  !same(state().bodies[kind], state().live.bodies[kind]);
+export function isTimingDirty(key: string) {
   const d = moveOf(state(), key),
     l = moveOf(state().live, key);
   return d.speed !== l.speed || !same(d.warp, l.warp);
@@ -63,18 +62,31 @@ export function openDraft(key: string) {
   if (moveOf(s.live, key).speed || moveOf(s.live, key).warp)
     debug.set(withMove(s, key, moveOf(s.live, key)));
 }
-/** Hand the move's draft timing to the fight. */
-export function commitDraft(key: string) {
+/** Hand the draft to the fight: a move's timing, its hits, or a body. */
+export function setTiming(key: string) {
   const s = state();
-  debug.set({ live: withMove(s.live, key, moveOf(s, key)) });
+  debug.set({ live: { ...s.live, ...withMove(s.live, key, moveOf(s, key)) } });
+}
+export function setHitsLive(key: string) {
+  const { live, hits, rides } = state();
+  debug.set({
+    live: {
+      ...live,
+      hits: put(live.hits, key, hits[key]),
+      rides: put(live.rides, key, rides[key]),
+    },
+  });
+}
+export function setBodyLive(kind: BodyKind) {
+  const { live, bodies } = state();
+  debug.set({
+    live: { ...live, bodies: { ...live.bodies, [kind]: bodies[kind] } },
+  });
 }
 export const resetDebug = () =>
   debug.set({
-    ...emptyRhythm(),
-    live: emptyRhythm(),
-    hits: {},
-    effects: {},
-    bodies: {},
+    ...emptyTuning(),
+    live: emptyTuning(),
     windows: firstWindows(),
     brightness: 1,
   });

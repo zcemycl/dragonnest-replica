@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Box, Contact, Round, Shape } from "@/types";
+import type { Box, Contact, Round, Shape, Solid } from "@/types";
+import { onFloor } from "./floor";
 import { middle } from "./shapes";
 
 const EPS = 1e-9;
@@ -135,7 +136,7 @@ function boxBox(A: Box, B: Box): Contact | null {
 }
 
 /** Whether, and how deep, two shapes overlap. */
-export function contact(a: Shape, b: Shape): Contact | null {
+export function contact(a: Solid, b: Solid): Contact | null {
   if (a.kind === "round")
     return b.kind === "round" ? roundRound(a, b) : roundBox(a, b);
   if (b.kind === "round") {
@@ -145,4 +146,6 @@ export function contact(a: Shape, b: Shape): Contact | null {
   return boxBox(a, b);
 }
 
-export const overlaps = (a: Shape, b: Shape) => contact(a, b) !== null;
+/** Whether a blow reaches a body. */
+export const overlaps = (blow: Shape, body: Solid) =>
+  blow.kind === "floor" ? onFloor(blow, body) : contact(blow, body) !== null;

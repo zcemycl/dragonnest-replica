@@ -5,14 +5,13 @@ export {
   BODY_NAMES,
   FOE_MOVE_NAMES,
   HIT_ANCHORS,
+  HIT_SHAPES,
   NEW_HIT_SHAPE,
   NEW_HURT_SHAPE,
   SHAPE_FIELDS,
   SHAPE_KINDS,
   SHAPE_STEP,
   SHOT_RADIUS,
-  WEAPON_RANGE,
-  WEAPON_SWING,
 } from "./collision";
 export {
   BRIGHTNESS_RANGE,
@@ -32,11 +31,42 @@ export {
   SKILL_GROUP_AT,
   SPEED_RANGE,
   THROW_FIELDS,
+  TICK_FIELDS,
   TIMELINE,
   WINDOW_MARGIN,
   WINDOWS,
   XRAY_COLORS,
 } from "./debug";
+export {
+  FLOOR_CORNERS,
+  FLOOR_PAD,
+  FLOOR_PRESETS,
+  FLOOR_REACH,
+  FLOOR_SIZE,
+  NEW_TICK,
+  ZONE_EFFECTS,
+  ZONE_LOOKS,
+  ZONE_PACE,
+  ZONE_PULL,
+  floorCircle,
+  reachBand,
+} from "./floor";
+export {
+  AIR_FRAMES,
+  AIR_LEAD,
+  FLIGHT,
+  FLIGHT_ARC,
+  HIM_MARK,
+  HIT_TYPES,
+  HIT_TYPE_LIST,
+  NEW_LANDING,
+  NEW_SPELL,
+  PROJECTILES,
+  REACH,
+  SKY,
+  SPOT_MARK,
+} from "./hit-types";
+export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
 export {
   CHRISTMAS_MODELS_PREFIX,

@@ -32,7 +32,23 @@ export interface Box {
   axes: [Vector3, Vector3, Vector3];
 }
 
-export type Shape = Round | Box;
+export type Solid = Round | Box;
+
+/** A flat outline on the ground, drawn from above: points [right, ahead] (m) of what it is laid from, facing ahead. */
+export interface FloorDef {
+  kind: "floor";
+  points: readonly FloorPoint[];
+}
+export type FloorPoint = readonly [right: number, ahead: number];
+
+/** A floor outline in the world. */
+export interface Floor {
+  kind: "floor";
+  points: Vector3[];
+  y: number;
+}
+
+export type Shape = Solid | Floor;
 
 /** Two shapes overlapping: push B along n (unit, from A to B) by depth to part them. */
 export interface Contact {
@@ -43,15 +59,11 @@ export interface Contact {
 export type BodyKind = "hero" | FoeKind;
 export type FoeMove = "slash" | "slam" | "charge";
 
-/**
- * solid: what bumps into other bodies; hurt: where blows land; attacks: a monster's blows, placed at it; weapon: the
- * hero's, the radius round the weapon head that his plain attacks sweep.
- */
+/** solid: what bumps into other bodies; hurt: where blows land; attacks: a monster's blows, placed at it. */
 export interface BodyDef {
   solid: ShapeDef;
   hurt: ShapeDef[];
   attacks?: Partial<Record<FoeMove, ShapeDef>>;
-  weapon?: number;
 }
 
 /** A shape in the world and how X-ray draws it. */

@@ -1,52 +1,89 @@
-import { NEW_HIT } from "@/constants";
-import { chooseEffect, debug, hitsOf, setHits } from "@/game";
+import { HIT_ANCHORS, HIT_TYPES, HIT_TYPE_LIST } from "@/constants";
+import {
+  areHitsDirty,
+  debug,
+  hitsChanged,
+  hitsOf,
+  newHit,
+  resetHits,
+  rideOf,
+  setHits,
+  setHitsLive,
+  setRide,
+} from "@/game";
 import { useDebug, usePlayhead } from "@/hooks";
-import type { MoveKeyProps } from "@/types";
+import type { HitType, MoveKeyProps } from "@/types";
+import { Choice } from "./Choice";
 import { PanelButton, Section } from "./controls";
-import { EffectPicker } from "./EffectPicker";
 import { HitRow } from "./HitRow";
 import { HitTimeline } from "./HitTimeline";
+import { SetButton } from "./SetButton";
 import { Transport } from "./Transport";
 
-/** The move's own hits on its frame timeline, each a shape on a weapon; any at all replace the move's damage. */
+const RIDES = HIT_ANCHORS.filter(([, on]) => on !== "spot");
+
+/** The move's hits on its frame timeline, each a shape on what deals it: all the damage it does. Set hands them to the fight. */
 export function Hits({ moveKey }: MoveKeyProps) {
   const hits = useDebug(() => hitsOf(moveKey)),
-    effect = useDebug((s) => s.effects[moveKey] ?? null),
+    ride = useDebug(() => rideOf(moveKey)),
+    changed = useDebug(() => hitsChanged(moveKey)),
+    dirty = useDebug(() => areHitsDirty(moveKey)),
+    name = useDebug((s) => s.pick?.[0] ?? moveKey),
     { frame } = usePlayhead(moveKey);
-  const add = () => {
-    const hit = { ...(hits.at(-1) ?? NEW_HIT), f: frame },
-      at = hits.findIndex((h) => h.f > frame),
+  const add = (type: HitType) => {
+    const at = hits.findIndex((h) => h.f > frame),
       i = at < 0 ? hits.length : at;
-    setHits(moveKey, [...hits.slice(0, i), hit, ...hits.slice(i)]);
+    setHits(moveKey, [
+      ...hits.slice(0, i),
+      newHit(moveKey, frame, type),
+      ...hits.slice(i),
+    ]);
     debug.set({ focus: `hit:${i}` });
   };
   return (
     <Section
       label="Hits"
       action={
-        <PanelButton className="text-cyan-300" onClick={add}>
-          + Hit at frame {frame}
+        <PanelButton disabled={!changed} onClick={() => resetHits(moveKey)}>
+          ↺ As made
         </PanelButton>
       }
     >
+      <Choice
+        label="Default"
+        value={ride}
+        options={RIDES}
+        hint="What this move hits with: physical hits and projectiles."
+        onChange={(on) => setRide(moveKey, on)}
+      />
       <HitTimeline moveKey={moveKey} />
       <Transport moveKey={moveKey} />
-      <div className="text-[10px] text-bone/45">
-        Click a frame to mark a hit · drag a mark · double-click removes.{" "}
-        {hits.length
-          ? "These replace the move's own damage, here and in the fight."
-          : "None yet: the move deals its own damage, with this effect:"}
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="text-bone/60">At frame {frame}</span>
+        {HIT_TYPE_LIST.map((t) => (
+          <PanelButton
+            key={t}
+            style={{ color: HIT_TYPES[t].css }}
+            title={HIT_TYPES[t].hint}
+            onClick={() => add(t)}
+          >
+            + {HIT_TYPES[t].name}
+          </PanelButton>
+        ))}
       </div>
-      {!hits.length && (
-        <EffectPicker
-          value={effect}
-          onChange={(e) => chooseEffect(moveKey, e)}
-          onReset={() => chooseEffect(moveKey, undefined)}
-        />
-      )}
+      <div className="text-[10px] text-bone/45">
+        {hits.length
+          ? "Click a lane to add a hit there · drag a mark · double-click removes."
+          : "This move does no damage yet. Click a lane to add a hit."}
+      </div>
       {hits.map((hit, i) => (
         <HitRow key={i} moveKey={moveKey} index={i} hit={hit} />
       ))}
+      <SetButton
+        name={name}
+        dirty={dirty}
+        commit={() => setHitsLive(moveKey)}
+      />
     </Section>
   );
 }

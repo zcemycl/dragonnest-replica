@@ -3,26 +3,32 @@ import type {
   BodyKind,
   FoeMove,
   HitAnchor,
+  HitShape,
   ShapeDef,
   ShapeField,
   ShapeKind,
 } from "@/types";
 
-const sphere = (r: number, up: number, ahead = 0): ShapeDef => ({
+export const sphere = (r: number, up: number, ahead = 0): ShapeDef => ({
   kind: "sphere",
   at: [0, up, ahead],
   size: [r, 0, 0],
   yaw: 0,
   pitch: 0,
 });
-const capsule = (r: number, len: number, up: number, ahead = 0): ShapeDef => ({
+export const capsule = (
+  r: number,
+  len: number,
+  up: number,
+  ahead = 0,
+): ShapeDef => ({
   kind: "capsule",
   at: [0, up, ahead],
   size: [r, len, 0],
   yaw: 0,
   pitch: 0,
 });
-const box = (
+export const box = (
   w: number,
   h: number,
   d: number,
@@ -41,7 +47,6 @@ export const BODIES: Record<BodyKind, BodyDef> = {
   hero: {
     solid: capsule(0.32, 1.7, 0.85),
     hurt: [capsule(0.38, 1.8, 0.9)],
-    weapon: 0.45,
   },
   grunt: {
     solid: capsule(0.4, 1.3, 0.65),
@@ -90,29 +95,32 @@ export const SHOT_RADIUS = { hero: 0.55, foe: 0.4 };
 
 /** A new hit: a ball round the mace head. */
 export const NEW_HIT_SHAPE: ShapeDef = sphere(0.5, 0);
-/** Plain attacks 1-3: the weapon head sweeps from this long before the hit moment to this long after (s). */
-export const WEAPON_SWING = { before: 0.08, after: 0.08 };
-export const WEAPON_RANGE = { min: 0.1, max: 2 };
 export const NEW_HURT_SHAPE: ShapeDef = sphere(0.4, 1);
 export const HIT_ANCHORS: readonly (readonly [string, HitAnchor])[] = [
-  ["Right · mace", "right"],
-  ["Left · shield", "left"],
+  ["Mace", "right"],
+  ["Shield", "left"],
   ["Body", "body"],
+  ["Landing", "spot"],
 ];
 /** How a hit's place reads on what it rides. */
 export const ANCHOR_HINTS: Record<HitAnchor, string> = {
   right: "From the mace head; Up runs along the handle.",
   left: "From the shield's face; Up points out of it.",
   body: "From your feet, facing ahead.",
+  spot: "Where the skill lands, or where you aim (up to 8 m).",
 };
 export const SHAPE_KINDS: readonly (readonly [string, ShapeKind])[] = [
   ["Sphere", "sphere"],
   ["Capsule", "capsule"],
   ["Box", "box"],
 ];
+export const HIT_SHAPES: readonly (readonly [string, HitShape["kind"]])[] = [
+  ...SHAPE_KINDS,
+  ["Floor", "floor"],
+];
 
 const AT: readonly ShapeField[] = [
-  { label: "Ahead", of: "at", i: 2, min: -4, max: 8 },
+  { label: "Ahead", of: "at", i: 2, min: -4, max: 12 },
   { label: "Up", of: "at", i: 1, min: -1, max: 6 },
   { label: "Right", of: "at", i: 0, min: -4, max: 4 },
 ];
@@ -122,7 +130,7 @@ export const SHAPE_FIELDS: Record<ShapeKind, readonly ShapeField[]> = {
   capsule: [
     ...AT,
     { label: "Radius", of: "size", i: 0, min: 0.1, max: 6 },
-    { label: "Length", of: "size", i: 1, min: 0.2, max: 12 },
+    { label: "Length", of: "size", i: 1, min: 0.2, max: 24 },
   ],
   box: [
     ...AT,

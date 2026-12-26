@@ -8,8 +8,8 @@ export const LOBBY = {
   },
   fog: [0xa9d2e4, 24, 110] as const,
   hemi: [0xbfdcff, 0x6a8a3c, 0.95] as const,
-  /** Behind and above the tree: it lights the leaves from behind and lays their shade at his feet. */
-  sun: { color: 0xffedc4, power: 2.7, at: [1.6, 11, -7.6] as const },
+  /** Behind and above the tree: it lights the leaves from behind and lays their shade over him. */
+  sun: { color: 0xffedc4, power: 2.7, at: [1.2, 9, -9] as const },
   /** From the camera's side, so his face is never dark. */
   fill: { color: 0xfff4e4, power: 0.6, at: [-3, 4, 7] as const },
   rim: 0xffe9b0,
@@ -22,7 +22,7 @@ export const LOBBY = {
   },
   bark: [0x4a3626, 0x8a6a48] as const,
   leaves: [0x2a5220, 0x4f8c28, 0x9acc3a, 0xf4ee86] as const,
-  tree: [-1.15, 0, -3.4] as const,
+  tree: [-1.1, 0, -2.5] as const,
 } as const;
 
 /** Wind fronts cross the meadow this way; each is span m behind the last and runs at speed m/s. */

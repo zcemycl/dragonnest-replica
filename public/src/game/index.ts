@@ -1,25 +1,36 @@
 export { ARENAS } from "./arenas";
 export { sfx } from "./audio";
 export { CLASSES, classById, costumeOf } from "./classes";
+export { bodyChanged, bodyDef, resetBody, setBody } from "./bodies";
+export { outlineBox, smoothOutline, stretch } from "./outline";
 export {
-  bodyChanged,
-  bodyDef,
-  bodyShape,
-  chooseEffect,
+  asKind,
+  hitAt,
+  hitsChanged,
   hitsOf,
-  resetBody,
-  setBody,
+  newHit,
+  rehang,
+  resetHits,
+  retype,
+  rideOf,
   setHits,
-} from "./bodies";
+  setRide,
+  strikesAt,
+} from "./hits";
 export {
+  areHitsDirty,
   clipFrames,
   flattenDraft,
-  isDirty,
+  isBodyDirty,
   isSet,
+  isTimingDirty,
   playedSeconds,
   resetDebug,
+  setBodyLive,
   setDraftCurve,
   setDraftSpeed,
+  setHitsLive,
+  setTiming,
 } from "./debug";
 export { debug, foldWindow, moveWindow } from "./debug-store";
 export type { DebugTools } from "./debug-tools";

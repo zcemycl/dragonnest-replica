@@ -9,7 +9,7 @@ import { damp } from "./util";
 
 /** Camera: in the lobby, and closer in while he draws. x, y: its place; at: the height it looks at. */
 const VIEW = {
-  lobby: { d: 6.5, x: 0, y: 0.95, at: 1.24 },
+  lobby: { d: 6.9, x: 0, y: 0.95, at: 1.24 },
   narrow: { d: 7.2, x: -0.5, y: 1, at: 0.2 },
   start: { d: 4.1, x: 0, y: 1, at: 0.98 },
 };
@@ -44,6 +44,9 @@ export class Stage {
       this.rig = new Rig(spec);
       this.rig.glow.uRim.value.set(LOBBY.rim).multiplyScalar(0.3);
       this.rig.sheathed = this.rig.hasClip("IdleUnarmed");
+      this.rig.root.traverse((o) => {
+        if (o instanceof THREE.SkinnedMesh) o.receiveShadow = true; // the tree's shade falls on him too
+      });
       this.scene.add(this.rig.root);
       if (this.starting) this.draw();
     };

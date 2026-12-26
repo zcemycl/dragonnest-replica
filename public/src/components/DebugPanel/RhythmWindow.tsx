@@ -2,22 +2,23 @@ import { SPEED_RANGE, WINDOWS } from "@/constants";
 import {
   baseClip,
   flattenDraft,
-  isDirty,
+  isTimingDirty,
   playedSeconds,
   setDraftSpeed,
+  setTiming,
 } from "@/game";
-import { useDebug, useDebugPanel, usePlayhead } from "@/hooks";
+import { useDebug, usePlayhead } from "@/hooks";
 import type { MoveKeyProps } from "@/types";
 import { PanelButton, SpeedSlider } from "./controls";
+import { SetButton } from "./SetButton";
 import { SpeedGraph } from "./SpeedGraph";
 import { Transport } from "./Transport";
 import { DebugWindow } from "./Window";
 
 function RhythmEditor({ moveKey: key }: MoveKeyProps) {
-  const { game } = useDebugPanel(),
-    name = useDebug((s) => s.pick?.[0] ?? key),
+  const name = useDebug((s) => s.pick?.[0] ?? key),
     speed = useDebug((s) => s.speed[key] ?? 1),
-    dirty = useDebug(() => isDirty(key)),
+    dirty = useDebug(() => isTimingDirty(key)),
     { n, frame } = usePlayhead(key);
   return (
     <>
@@ -34,14 +35,7 @@ function RhythmEditor({ moveKey: key }: MoveKeyProps) {
       <Transport moveKey={key}>
         <PanelButton onClick={() => flattenDraft(key)}>Flat speed</PanelButton>
       </Transport>
-      <button
-        type="button"
-        className="bg-gold px-3 py-1.5 font-semibold text-ink hover:brightness-110 disabled:opacity-40"
-        disabled={!dirty}
-        onClick={() => game.debugTools.commit(key, name)}
-      >
-        {dirty ? "✓ Set" : "Set"}
-      </button>
+      <SetButton name={name} dirty={dirty} commit={() => setTiming(key)} />
     </>
   );
 }

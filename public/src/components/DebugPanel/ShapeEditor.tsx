@@ -1,9 +1,8 @@
-import { SHAPE_FIELDS, SHAPE_KINDS, SHAPE_STEP } from "@/constants";
-import { reshape } from "@/game";
+import { SHAPE_FIELDS, SHAPE_STEP } from "@/constants";
 import type { ShapeDef, ShapeEditorProps } from "@/types";
-import { NumSlider, PanelButton } from "./controls";
+import { NumSlider } from "./controls";
 
-/** A primitive's kind, place (from its owner's feet, facing ahead), size and turn. */
+/** A primitive's place (from its owner's feet, facing ahead), size and turn. */
 export function ShapeEditor({ def, onChange }: ShapeEditorProps) {
   const set = (of: "at" | "size", i: number, v: number) => {
     const next = [...def[of]] as ShapeDef["at"];
@@ -12,17 +11,6 @@ export function ShapeEditor({ def, onChange }: ShapeEditorProps) {
   };
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex gap-1">
-        {SHAPE_KINDS.map(([name, kind]) => (
-          <PanelButton
-            key={kind}
-            active={def.kind === kind}
-            onClick={() => onChange(reshape(def, kind))}
-          >
-            {name}
-          </PanelButton>
-        ))}
-      </div>
       {SHAPE_FIELDS[def.kind].map((f) => (
         <NumSlider
           key={f.label}

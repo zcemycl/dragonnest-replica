@@ -7,10 +7,10 @@ import type {
   Phases,
   Range,
   Throw,
+  TickField,
   WindowId,
   WindowPos,
 } from "@/types";
-import { NEW_HIT_SHAPE } from "./collision";
 
 export const CLIP_FPS = 30;
 /** Pause between two goes of the looping move (s). */
@@ -125,17 +125,21 @@ export const HIT_EFFECTS: Record<
   },
 };
 
-export const NEW_HIT: Omit<Hit, "f"> = {
+/** A hit marked on a move that has none; what the move hits with gives it a shape (ANCHOR_SHAPES). */
+export const NEW_HIT: Omit<Hit, "type" | "f" | "on" | "shape"> = {
   dmg: 60,
   ...HIT_EFFECTS.stagger.made,
-  on: "right",
-  shape: NEW_HIT_SHAPE,
 };
 /** A hit this hard lands with the heavy hit's sound and shake. */
 export const HEAVY_HIT_DMG = 120;
 
 export const HIT_FIELDS: readonly HitField[] = [
   { key: "dmg", label: "Damage", range: { min: 0, max: 400, step: 5 } },
+];
+/** For a hit that keeps striking. */
+export const TICK_FIELDS: readonly TickField[] = [
+  { key: "every", label: "Every", range: { min: 0.05, max: 1, step: 0.01 } },
+  { key: "secs", label: "Duration", range: { min: 0.2, max: 10, step: 0.1 } },
 ];
 /** For the effects that throw the monster. */
 export const THROW_FIELDS: readonly HitField[] = [
@@ -159,13 +163,10 @@ export const GRAPH = {
 } as const;
 
 /** The hit timeline: its height in the speed graph's units (it shares the graph's width and side padding). */
-export const TIMELINE = { h: 64, mark: 24 } as const;
+/** The hit timeline: its height, where its lanes start, and how tall each is, one per type. */
+export const TIMELINE = { h: 98, top: 14, lane: 21 } as const;
 
 export const XRAY_COLORS = {
-  /** Blows: the game's own, yours, and the game's while yours replace them. */
-  game: 0xffb040,
-  mine: 0x40e0ff,
-  muted: 0x8a8a8a,
   /** A body a blow landed on. */
   struck: 0xff3b3b,
   hero: 0x5cff7a,

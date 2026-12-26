@@ -1,6 +1,8 @@
-import { debug } from "@/game";
+import { SHAPE_KINDS } from "@/constants";
+import { debug, reshape } from "@/game";
 import { useDebug } from "@/hooks";
 import type { ShapeDef, ShapeRowProps } from "@/types";
+import { Choice } from "./Choice";
 import { ShapeEditor } from "./ShapeEditor";
 
 const m = (v: number) => v.toFixed(2);
@@ -43,7 +45,13 @@ export function ShapeRow({
         )}
       </div>
       {open && (
-        <div className="px-2 pb-2">
+        <div className="flex flex-col gap-1.5 px-2 pb-2">
+          <Choice
+            label="Shape"
+            value={def.kind}
+            options={SHAPE_KINDS}
+            onChange={(kind) => onChange(reshape(def, kind))}
+          />
           <ShapeEditor def={def} onChange={onChange} />
         </div>
       )}

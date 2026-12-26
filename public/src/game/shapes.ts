@@ -1,6 +1,15 @@
 import * as THREE from "three";
 import { AREA_SPAN } from "@/constants";
-import type { Box, Round, ShapeDef, ShapeKind, Shape } from "@/types";
+import type {
+  Box,
+  HitShape,
+  Round,
+  Shape,
+  ShapeDef,
+  ShapeKind,
+  Solid,
+} from "@/types";
+import { floorAt } from "./floor";
 
 const DEG = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -59,7 +68,7 @@ export function placeOn(
   def: ShapeDef,
   pos: THREE.Vector3,
   q: THREE.Quaternion,
-): Shape {
+): Solid {
   const [right, up, ahead] = def.at,
     c = new THREE.Vector3(-right, up, ahead) // a figure facing +Z has its right toward -X
       .applyQuaternion(q)
@@ -82,10 +91,22 @@ export function placeOn(
 /** A shape as authored, put on an owner standing at pos and facing yaw. */
 export const place = (def: ShapeDef, pos: THREE.Vector3, yaw: number) =>
   placeOn(def, pos, new THREE.Quaternion().setFromAxisAngle(UP, yaw));
+/** A hit's shape from a point on the ground or in the air, facing yaw; a floor outline is laid flat under it. */
+export const lay = (def: HitShape, pos: THREE.Vector3, yaw: number): Shape =>
+  def.kind === "floor" ? floorAt(def, pos, yaw) : place(def, pos, yaw);
 
 /** The shape's middle. */
-export const middle = (s: Shape, out = new THREE.Vector3()) =>
-  s.kind === "box" ? out.copy(s.c) : out.copy(s.a).add(s.b).multiplyScalar(0.5);
+export function middle(s: Shape, out = new THREE.Vector3()) {
+  if (s.kind === "box") return out.copy(s.c);
+  if (s.kind === "round") return out.copy(s.a).add(s.b).multiplyScalar(0.5);
+  return new THREE.Box3().setFromPoints(s.points).getCenter(out);
+}
+
+/** A solid moved by this much. */
+export const moved = (s: Solid, by: THREE.Vector3): Solid =>
+  s.kind === "box"
+    ? { ...s, c: s.c.clone().add(by) }
+    : { ...s, a: s.a.clone().add(by), b: s.b.clone().add(by) };
 
 /** The same shape as another kind, about as big. */
 export function reshape(def: ShapeDef, kind: ShapeKind): ShapeDef {

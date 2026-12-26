@@ -1,22 +1,26 @@
+import { BODY_NAMES, FOE_MOVE_NAMES, NEW_HURT_SHAPE } from "@/constants";
 import {
-  BODY_NAMES,
-  FOE_MOVE_NAMES,
-  NEW_HURT_SHAPE,
-  SHAPE_STEP,
-  WEAPON_RANGE,
-} from "@/constants";
-import { bodyChanged, bodyDef, debug, resetBody, setBody } from "@/game";
+  bodyChanged,
+  bodyDef,
+  debug,
+  isBodyDirty,
+  resetBody,
+  setBody,
+  setBodyLive,
+} from "@/game";
 import { useDebug } from "@/hooks";
 import type { BodyDef, FoeMove } from "@/types";
-import { NumSlider, PanelButton, Section } from "./controls";
+import { PanelButton, Section } from "./controls";
+import { SetButton } from "./SetButton";
 import { ShapeRow } from "./ShapeRow";
 
-/** A body's shapes: the one it bumps with, the ones blows land on, and a monster's own blows. They work at once. */
+/** A body's shapes: the one it bumps with, the ones blows land on, and a monster's own blows. */
 export function BodiesTab() {
   const kind = useDebug((s) => s.body),
     def = useDebug(() => bodyDef(kind)),
     changed = useDebug(() => bodyChanged(kind)),
-    focus = useDebug((s) => s.focus);
+    dirty = useDebug(() => isBodyDirty(kind)),
+    [name] = BODY_NAMES.find(([, k]) => k === kind)!;
   const edit = (next: BodyDef) => setBody(kind, next);
   const hurt = (i: number, d: BodyDef["hurt"][number] | null) =>
     edit({
@@ -69,32 +73,6 @@ export function BodiesTab() {
           />
         ))}
       </Section>
-      {def.weapon !== undefined && (
-        <Section label="Weapon: attacks 1-3 hit along the mace head's swing">
-          <button
-            type="button"
-            className="text-left text-[10px] text-bone/45 hover:text-bone"
-            onClick={() =>
-              debug.set({ focus: focus === "weapon" ? null : "weapon" })
-            }
-          >
-            {focus === "weapon"
-              ? "Shown white on the mace"
-              : "Show it on the mace"}
-          </button>
-          <NumSlider
-            label="Radius"
-            value={def.weapon}
-            {...WEAPON_RANGE}
-            step={SHAPE_STEP}
-            unit="m"
-            onChange={(weapon) => {
-              edit({ ...def, weapon });
-              debug.set({ focus: "weapon" });
-            }}
-          />
-        </Section>
-      )}
       {def.attacks && (
         <Section label="Its blows: what hurts you">
           {Object.entries(def.attacks).map(
@@ -124,9 +102,10 @@ export function BodiesTab() {
           disabled={!changed}
           onClick={() => resetBody(kind)}
         >
-          Reset
+          ↺ As made
         </PanelButton>
       </div>
+      <SetButton name={name} dirty={dirty} commit={() => setBodyLive(kind)} />
     </div>
   );
 }

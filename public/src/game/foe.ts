@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { Throw } from "@/types";
+import { ZONE_PACE, ZONE_PULL } from "@/constants";
+import type { Throw, ZoneEffect } from "@/types";
 import type { FoeKind } from "./models";
 import type { RigSpec } from "./models";
 import type { Game } from "./game";
@@ -106,6 +107,11 @@ export class Foe {
   immortal = false;
   /** Debug mode: it stands where it landed, never walking or attacking, but still takes the hits and their reactions. */
   still = false;
+  /** Held in front of the hero: it reels, and goes where he puts it (see Carried). */
+  held = false;
+  /** What the floor area it stands in does to it, and for how much longer. */
+  private spell: ZoneEffect | null = null;
+  private spellT = 0;
   private readonly spot = new THREE.Vector3();
   state: State = "enter";
   gone = false;
@@ -186,10 +192,45 @@ export class Foe {
     this.yaw = yaw;
     this.rise.set(0, 0, 0);
     this.landed = true;
+    this.held = false;
+    this.spellT = 0;
     this.go("move");
     this.rig.stop();
     this.rig.update(1 / 60, 0);
     this.sync();
+  }
+
+  /** Whether a hit of this power can carry it along: small foes always, big ones only a crushing hit, the boss never. */
+  carriable(power: number) {
+    return (
+      this.alive &&
+      (this.weight === "small" || (this.weight === "big" && power >= 3))
+    );
+  }
+  hold(on: boolean, secs = 0) {
+    this.held = on;
+    this.vel.set(0, 0, 0);
+    this.rise.set(0, 0, 0);
+    if (!this.alive) return;
+    if (!on && this.pos.y > 0.15) return this.fly(this.vel);
+    this.go("stagger");
+    if (on) this.rig.play("hurt", Math.max(0.45, secs), true);
+  }
+
+  /** One step in a floor area; it wears off a moment after the last. */
+  suffer(effect: ZoneEffect, middle: THREE.Vector3, dt: number) {
+    if (!this.alive || this.held) return;
+    if (effect === "pull") this.drag(middle, ZONE_PULL, dt);
+    this.spell = effect;
+    this.spellT = 0.1;
+  }
+  /** How fast it acts now: 1 unless the area it stands in slows it. The boss shrugs off half. */
+  private get pace() {
+    if (this.spellT <= 0 || !this.spell) return 1;
+    if (!["move", "windup", "strike", "charge", "stagger"].includes(this.state))
+      return 1;
+    const k = ZONE_PACE[this.spell];
+    return this.kind === "boss" ? (1 + k) / 2 : k;
   }
 
   /** Off the ground at this speed. */
@@ -228,7 +269,7 @@ export class Foe {
                 : 2
               : Math.max(6, launch);
       this.go("dead");
-      this.landed = false;
+      this.held = this.landed = false;
       this.vel.set((dx / l) * p, up, (dz / l) * p);
       glow.value = 0.5;
       this.rig.play(w === "boss" ? "down" : "air", 1.1, true);
@@ -304,9 +345,18 @@ export class Foe {
     }
   }
 
-  update(dt: number, g: Game) {
+  update(real: number, g: Game) {
+    this.hpShown -= real;
+    this.spellT -= real;
+    if (this.held) {
+      this.keepIn();
+      this.rig.update(real, 0, this.pos.y);
+      this.sync();
+      return;
+    }
+    const dt = real * this.pace;
+    this.rig.glow.uFlash.value *= Math.exp(-14 * (real - dt)); // the flash of a hit goes out at its own pace
     this.t += dt;
-    this.hpShown -= dt;
     const S = STATS[this.kind],
       h = g.heroPos,
       dx = h.x - this.pos.x,
@@ -472,29 +522,25 @@ export class Foe {
     // juggled foes hang: lighter gravity and some air drag while alive and floating, so hits can keep them up
     const floating = this.alive && this.state === "air";
     if (airborne) {
-      this.vel.y -= (floating ? 15 : 22) * dt;
+      this.vel.y -= (floating ? 15 : 22) * real;
       if (floating) {
-        const k = Math.exp(-1.6 * dt);
+        const k = Math.exp(-1.6 * real);
         this.vel.x *= k;
         this.vel.z *= k;
       }
     }
-    if (floating) this.airT += dt;
-    this.pos.addScaledVector(this.vel, dt);
+    if (floating) this.airT += real;
+    this.pos.addScaledVector(this.vel, real);
     if (this.pos.y <= 0) {
       this.pos.y = 0;
       if (this.vel.y < 0) this.vel.y = 0;
-      const k = Math.exp(-7 * dt);
+      const k = Math.exp(-7 * real);
       this.vel.x *= k;
       this.vel.z *= k;
     }
-    const r = Math.hypot(this.pos.x, this.pos.z),
-      lim = ARENA_RADIUS - this.radius;
-    if (r > lim && this.state !== "enter") {
-      this.pos.x *= lim / r;
-      this.pos.z *= lim / r;
-    }
-    if (this.attacking) this.rig.glow.uRim.value.setRGB(1.1, 0.16, 0.06);
+    if (this.state !== "enter") this.keepIn();
+    if (this.spellT > 0) this.rig.glow.uRim.value.setRGB(0.25, 0.7, 1.3);
+    else if (this.attacking) this.rig.glow.uRim.value.setRGB(1.1, 0.16, 0.06);
     else this.rig.glow.uRim.value.setRGB(0.2, 0.2, 0.24);
     // which way it is stepping, in its own terms (x to its left, z ahead), from where its feet took it this frame
     if (this.state === "move" && speed) {
@@ -511,6 +557,14 @@ export class Foe {
     }
     this.rig.update(dt, Math.abs(speed), this.pos.y, this.steps);
     this.sync();
+  }
+
+  private keepIn() {
+    const r = Math.hypot(this.pos.x, this.pos.z),
+      lim = ARENA_RADIUS - this.radius;
+    if (r <= lim) return;
+    this.pos.x *= lim / r;
+    this.pos.z *= lim / r;
   }
 
   /** Next way of closing in, held for a moment. Close to the hero it darts more and dawdles less. */

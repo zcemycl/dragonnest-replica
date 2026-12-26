@@ -17,6 +17,9 @@ export const CHRISTMAS_VFX_FILES = {
   warn: "warn-dZFM9l_X.webp",
 } as const;
 
+/** Raise it when a model changes, so browsers drop their old copy. */
+const MODELS_VERSION = 2;
+
 const LOCAL_MODELS_BASE = "/models/";
 const LOCAL_ASSETS_BASE = "/s3-assets/";
 
@@ -29,7 +32,7 @@ function isLocalHost() {
 
 /** Resolve a `models/*.glb` path to the Christmas bucket, or the local Vite proxy. */
 export function modelUrl(path: string): string {
-  const file = path.replace(/^models\//, "");
+  const file = `${path.replace(/^models\//, "")}?v=${MODELS_VERSION}`;
   if (isLocalHost()) return `${LOCAL_MODELS_BASE}${file}`;
   return `${CHRISTMAS_S3_ORIGIN}/${CHRISTMAS_MODELS_PREFIX}${file}`;
 }

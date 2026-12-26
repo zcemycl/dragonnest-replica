@@ -1,4 +1,4 @@
-import { debug, isDirty, isSet } from "@/game";
+import { areHitsDirty, debug, isSet, isTimingDirty } from "@/game";
 import { useDebug, useDebugPanel, useMoveGroups } from "@/hooks";
 import type { MoveChipProps, MoveTabProps } from "@/types";
 import { PanelButton, TabButton } from "./controls";
@@ -8,7 +8,7 @@ function MoveChip({ move }: MoveChipProps) {
     { game } = useDebugPanel(),
     picked = useDebug((s) => s.pick?.[1] === key),
     set = useDebug(() => isSet(key)),
-    dirty = useDebug(() => isDirty(key));
+    dirty = useDebug(() => isTimingDirty(key) || areHitsDirty(key));
   return (
     <PanelButton active={picked} onClick={() => game.debugTools.pick(move)}>
       {name}
@@ -66,7 +66,7 @@ export function MovePicker() {
         )}
       </div>
       <div className="text-[10px] text-bone/45">
-        ✓ changed from the original · ● timing not set yet
+        ✓ changed from the original · ● not set yet
       </div>
     </div>
   );

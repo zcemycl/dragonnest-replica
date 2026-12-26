@@ -1,10 +1,8 @@
+import { HIT_TYPES, HIT_TYPE_LIST } from "@/constants";
 import { debug } from "@/game";
 import { useDebug } from "@/hooks";
 
 const LEGEND: [string, string][] = [
-  ["text-amber-300", "■ game's blow"],
-  ["text-cyan-300", "■ your hit"],
-  ["text-neutral-400", "■ replaced"],
   ["text-pink-400", "■ monster blow"],
   ["text-red-400", "■ struck"],
   ["text-green-400", "□ you"],
@@ -35,6 +33,11 @@ export function XrayLegend() {
   if (!on) return null;
   return (
     <div className="flex flex-wrap gap-x-2 text-[10px]">
+      {HIT_TYPE_LIST.map((t) => (
+        <span key={t} style={{ color: HIT_TYPES[t].css }}>
+          ■ {HIT_TYPES[t].name.toLowerCase()}
+        </span>
+      ))}
       {LEGEND.map(([color, label]) => (
         <span key={label} className={color}>
           {label}

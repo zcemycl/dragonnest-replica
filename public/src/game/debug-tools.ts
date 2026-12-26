@@ -1,36 +1,13 @@
-import type * as THREE from "three";
 import { LOOP_GAP } from "@/constants";
-import type { Drawn, Hit, Move, Shape } from "@/types";
-import { commitDraft, openDraft, tempo } from "./debug";
-import { editedShapes } from "./debug-ghosts";
+import type { Hit, Move } from "@/types";
+import { openDraft, tempo } from "./debug";
+import { editedShapes, himFrom } from "./debug-ghosts";
+import type { DebugHost } from "./debug-host";
 import { debug } from "./debug-store";
-import type { Foe } from "./foe";
+import { hitsOf } from "./hits";
 import type { FoeKind } from "./models";
 import type { Rig } from "./rig";
 import { Xray } from "./xray";
-
-/** What debug mode needs from the game. */
-export interface DebugHost {
-  hero(): Rig | null;
-  heroAt(): { pos: THREE.Vector3; yaw: number } | null;
-  foes(): readonly Foe[];
-  /** Every body's shapes, and the shots in flight. */
-  bodies(): Drawn[];
-  /** Where a hit's shape is now, on what it rides. */
-  hitShape(h: Pick<Hit, "on" | "shape">): Shape;
-  /** Do the move for real, from its start and its spot. */
-  perform(key: string): void;
-  /** Ready for another go. */
-  settled(): boolean;
-  clearMove(): void;
-  /** Bring the move to a point of its clip (0-1). */
-  seek(key: string, frac: number): void;
-  /** The windows opened (the mouse is theirs) or closed (it aims again). */
-  showLab(on: boolean): void;
-  dropFoe(kind: FoeKind, still: boolean): void;
-  clearFoes(): void;
-  notice(text: string, sub: string): void;
-}
 
 /** Debug mode: the picked move's loop, hold and scrub, Set, monsters and X-ray. */
 export class DebugTools {
@@ -127,9 +104,8 @@ export class DebugTools {
     this.host.clearMove();
   }
 
-  /** The fight plays the move's draft timing from now on. */
-  commit(key: string, name: string) {
-    commitDraft(key);
+  /** What was edited is handed to the fight: out of the loop, ready to try it. */
+  saidSet(name: string) {
     this.stop();
     this.host.notice(`${name}: set`, "Click the ground to play it");
   }
@@ -169,8 +145,12 @@ export class DebugTools {
       this.on
         ? [
             ...(d.xray ? this.host.bodies() : []),
-            ...editedShapes(d, this.host.heroAt(), this.host.foes(), (h) =>
-              this.host.hitShape(h),
+            ...editedShapes(
+              d,
+              this.host.heroAt(),
+              this.host.foes(),
+              this.host.hitGhosts,
+              this.host.laidFrom,
             ),
           ]
         : [],
@@ -180,6 +160,14 @@ export class DebugTools {
       at = hero.currentAt;
     if (current !== d.current || Math.abs(at - d.at) > 1e-3)
       debug.set({ current, at });
+    const open = this.only && hitsOf(this.only)[Number(d.focus?.slice(4))],
+      him = open ? this.him(open) : d.him;
+    if (him !== d.him) debug.set({ him });
+  }
+  /** Where he stands from what a hit is laid from, as the drawing pad reads it. */
+  him(h: Hit) {
+    const hero = this.host.heroAt();
+    return hero ? himFrom(this.host.laidFrom(h), hero).join() : "0,0";
   }
 
   /** Before the scene moves on: does a pending scrub; true while the scene is held. */

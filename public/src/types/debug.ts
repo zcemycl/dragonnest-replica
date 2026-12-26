@@ -1,35 +1,24 @@
 import type { FoeKind } from "@/game";
-import type { BodyDef, BodyKind, CollideTab, ShapeDef } from "./collision";
+import type { BodyDef, BodyKind, CollideTab } from "./collision";
+import type { Hit, HitAnchor } from "./hits";
 
 /** A move's speed along its length: [clip frame at 30 fps, speed] points joined by straight lines. */
 export interface Warp {
   points: [frame: number, speed: number][];
 }
 
-/** What a hit's shape rides on: the right hand's weapon (the mace head), the left's (the shield's face), or the body. */
-export type HitAnchor = "right" | "left" | "body";
-
-/** What a blow does to a monster: it reels on the spot, reels then floats up, or flies far back. */
-export type HitEffect = "stagger" | "float" | "blow";
-/** An effect with its speeds (m/s): up, and away from the hero. */
-export interface Throw {
-  effect: HitEffect;
-  launch: number;
-  push: number;
-}
-
-/** One blow of a move: the clip frame it lands on, what it does, and the shape it fills where it rides. */
-export interface Hit extends Throw {
-  f: number;
-  dmg: number;
-  on: HitAnchor;
-  shape: ShapeDef;
-}
-
 /** Speed and curve per move key (a clip name, or "clip@Skill name"). */
 export interface Rhythm {
   speed: Record<string, number>;
   warp: Record<string, Warp>;
+}
+
+/** What the windows change: moves' timing and hits, and bodies, each only where it differs from how it was made. */
+export interface Tuning extends Rhythm {
+  /** What a move hits with, for its new hits. */
+  rides: Record<string, HitAnchor>;
+  hits: Record<string, readonly Hit[]>;
+  bodies: Partial<Record<BodyKind, BodyDef>>;
 }
 
 export type WindowId = "moves" | "rhythm" | "collide";
@@ -44,17 +33,11 @@ export interface WindowPos {
 }
 
 /**
- * The Rhythm window edits the draft (the top-level Rhythm), which the picked move plays; Set copies it into `live`, which
- * every move plays once none is picked.
- * Hits and bodies work at once.
+ * The windows edit the draft (the top-level Tuning): the picked move plays it, and bodies follow it while the windows are
+ * open. Set copies it into `live`, which the fight plays.
  */
-export interface DebugState extends Rhythm {
-  live: Rhythm;
-  hits: Record<string, Hit[]>;
-  /** The effect chosen for a move's own damage; a move left out keeps the one it was made with. */
-  effects: Record<string, HitEffect>;
-  /** Bodies changed from how they were made. */
-  bodies: Partial<Record<BodyKind, BodyDef>>;
+export interface DebugState extends Tuning {
+  live: Tuning;
   windows: Record<WindowId, WindowPos>;
   open: boolean;
   xray: boolean;
@@ -76,18 +59,13 @@ export interface DebugState extends Rhythm {
   current: string;
   at: number;
   paused: boolean;
+  /** Where the hero stands from what the open hit is laid from ("right,ahead", m): the drawing pad follows it. */
+  him: string;
 }
 
 export type PersistedDebug = Pick<
   DebugState,
-  | "speed"
-  | "warp"
-  | "hits"
-  | "effects"
-  | "live"
-  | "bodies"
-  | "windows"
-  | "brightness"
+  keyof Tuning | "live" | "windows" | "brightness"
 >;
 
 /** How a rhythm re-times a move, by key; points in the clip are 0-1. */
@@ -104,13 +82,6 @@ export type Steps = readonly (readonly [number, number, number])[];
 export type Move = readonly [name: string, key: string];
 export type MoveGroup = readonly [group: string, moves: readonly Move[]];
 export type Monster = readonly [name: string, kind: FoeKind];
-
-export interface HitField {
-  key: "dmg" | "launch" | "push";
-  label: string;
-  range: Range;
-  unit?: string;
-}
 
 export interface Phases {
   cuts: number[];

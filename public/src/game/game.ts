@@ -33,29 +33,39 @@ import { Stage } from "./stage";
 import { ARENA_RADIUS, World } from "./world";
 import { hud, setMouse } from "./store";
 import {
-  BODIES,
+  CLIP_FPS,
   HEAVY_HIT_DMG,
   LOBBY_START,
   SHOT_RADIUS,
-  WEAPON_SWING,
+  HIT_TYPES,
   XRAY_COLORS,
 } from "@/constants";
-import type { Drawn, Hit, RunMode, Shape, Throw } from "@/types";
-import {
-  bodyDef,
-  chosenThrow,
-  hitsOf,
-  hurtOf,
-  solidOf,
-  touches,
-} from "./bodies";
+import type {
+  Drawn,
+  Hit,
+  HitAnchor,
+  HitType,
+  Landing,
+  Reach,
+  RunMode,
+  Shape,
+  Solid,
+  Throw,
+  Tick,
+} from "@/types";
+import { hurtOf, solidOf, touches } from "./bodies";
+import { Carried } from "./carried";
 import { contact } from "./contact";
 import { clipFrames, tempo } from "./debug";
 import { debug } from "./debug-store";
 import { throwOf } from "./effects";
-import { ball, beam, front, middle, pillar, place, placeOn } from "./shapes";
+import { hitsInPlay, madeHits, onWeapon } from "./hits";
+import { ball, beam, front, lay, middle, pillar, placeOn } from "./shapes";
 import { DebugTools } from "./debug-tools";
 import { MoveClock } from "./move-clock";
+import { Flying, flightGhosts, trailFlight } from "./flight";
+import { covered, floorSize } from "./floor";
+import { openZone, tintOf } from "./zone";
 import { baseClip, skillKey, skillMove } from "./rhythm";
 import { sfx } from "./audio";
 import {
@@ -89,10 +99,18 @@ interface Blow {
   heavy?: boolean;
   power?: 1 | 2 | 3;
   from: THREE.Vector3;
-  /** Debug mode: the effect set for this hit; without one it follows from launch and push. */
-  set?: Throw;
+  /** Its effect; without one it follows from launch and push. */
+  throw?: Throw;
   /** Foes it strikes wherever its shape is, while they are in the hero's reach. */
   follow?: ReadonlySet<Foe>;
+  /** Foes it has struck already: it leaves them alone, and adds the ones it strikes. */
+  seen?: Set<Foe>;
+  /** Seconds its shape shows in X-ray. */
+  life?: number;
+  /** The kind of hit it comes from, for X-ray. */
+  type?: HitType;
+  /** Holds the foes it strikes (carry), leaves those held where they are (keep), or without it takes them off him. */
+  grip?: "keep" | { hit: Hit; secs: number };
 }
 
 interface Shot {
@@ -118,10 +136,23 @@ const POP = {
   amber: ["#ffa53a", "#4a1800"],
   gold: ["#ffe066", "#4a3000"],
 } as const;
-/** Debug mode: one go of a move with its own hits: those still to come, and the foes its shapes have touched. */
+/** One go of a move: its hits still to come, the foes their shapes have touched. */
+/** For a skill that lands on foes: how near straight ahead they are (cosine), and how close together make a crowd (m). */
+const LAND = { cone: 0.8, crowd: 3.4 };
+
 interface Go {
   left: Hit[];
   touched: Set<Foe>;
+  /** The move's own time: a projectile keeps to it, and flies on when he is cut short. */
+  origin: Origin;
+  /** Seconds between two of its frames. */
+  span(from: number, to: number): number;
+  /** A plain attack: the first foe struck draws him in after it. */
+  press: boolean;
+  /** A held skill was let go: its hit stops striking. */
+  over?: boolean;
+  /** Light on each foe struck. */
+  each?: (f: Foe) => void;
 }
 interface Pop {
   p: THREE.Vector3;
@@ -179,10 +210,10 @@ const CHANNEL_HOLD = 1,
   CHANNEL_END = 0.3;
 /** Debug mode: the longest step of a move's time (s) while skipping to a frame, and the most steps taken. */
 const SEEK = { step: 1 / 60, max: 900 };
-/** Running into small foes behind the shield jostles them aside. */
-const SHOVE: Throw = { effect: "stagger", launch: 0, push: 6 };
 /** Damage numbers: hits closer than gap (s) stack, up to max lines of height px. */
 const POP_ROWS = { gap: 0.6, max: 6, height: 30 };
+/** What a hit that carries does as it strikes; its own effect comes when it lets go. */
+const HELD: Throw = { effect: "stagger", launch: 0, push: 0 };
 /** How far from the hero (m) a foe his move has touched can still be struck by the rest of its hits. */
 const FOLLOW_REACH = 3;
 const EMBER: Tint = [0xfff0c0, 0xff7a20, 0x901800];
@@ -225,8 +256,6 @@ const EXPOSURE = 1.12;
 /** Tab: putting the mace on the hip and taking it back (s; clips IdleSheathe and IdleDraw). */
 const SHEATHE_TIME = 1,
   DRAW_TIME = 0.8;
-/** Debug mode: the game's own damage stays off this long after a move with set hits. */
-const MUTE_TAIL = 0.15;
 /** Too many hits: this many landing within STAGGER_WINDOW seconds knock him off balance into the Stagger clip. */
 const STAGGER_HITS = 3,
   STAGGER_WINDOW = 2.5,
@@ -289,6 +318,7 @@ export class Game {
   /** The cast in progress (0: none), and what to undo if a parry cuts it short. */
   private castId = 0;
   private onInterrupt: (() => void)[] = [];
+  private readonly carried = new Carried();
   private wardSign: { pulse(): void; end(): void } | null = null;
   // run
   private wave = -1;
@@ -309,16 +339,17 @@ export class Game {
   private dim = 0;
   private dimT = 0;
   private ids = 0;
-  /** Debug mode: while > 0 a move with set hits plays and the game's own damage is off; setHitsLanding: those hits are landing. */
-  private muteT = 0;
-  private setHitsLanding = false;
   /** Debug mode: the clocks of the moves under way, the latest move's, and the jump's while he is up. */
   private clocks: MoveClock[] = [];
   private move: MoveClock | null = null;
   private rise: MoveClock | null = null;
-  /** The move's own hits whose frame this step reaches: they land once the clip is there. */
-  private due: { hit: Hit; go: Go }[] = [];
+  /** The hits striking this step, once the clip is there; at: a shape that stays where it landed. */
+  private due: { hit: Hit; go: Go; seen: Set<Foe>; at?: Shape }[] = [];
   private go: Go | null = null;
+  /** Where the skill under way lands on the ground, when it aims at a spot. */
+  private landing: THREE.Vector3 | null = null;
+  /** Where the move's hits out of the sky come down, settled as it starts. */
+  private falls = new Map<Hit, THREE.Vector3>();
   /** Debug mode: where the picked move starts each time; walking moves it. */
   private readonly home = new THREE.Vector3();
   private strayed = true;
@@ -330,7 +361,8 @@ export class Game {
       this.hero && this.heroAlive ? { pos: this.heroPos, yaw: this.yaw } : null,
     foes: () => this.foes,
     bodies: () => this.xrayBodies(),
-    hitShape: (h) => this.hitShape(h),
+    hitGhosts: (h, frame) => this.hitGhosts(h, frame),
+    laidFrom: (h) => this.laidFrom(h),
     perform: (key) => this.perform(key),
     settled: () => this.settled(),
     clearMove: () => this.clearMove(),
@@ -481,7 +513,6 @@ export class Game {
       });
     this.hero = new Rig(spec);
     this.sheathed = false;
-    this.muteT = 0;
     this.debugTools.attach(this.hero);
     this.world.scene.add(
       this.hero.root,
@@ -778,70 +809,283 @@ export class Game {
     this.clocks.push(this.move);
     return this.move;
   }
-  /** Where a hit's shape is now: on the weapon it rides, or at the hero's feet (and there too without that weapon). */
-  private hitShape(h: Pick<Hit, "on" | "shape">) {
+  /** What a hit is laid out from: him, where the skill lands, or a weapon, turned by q (null: he holds none there). */
+  private hitFrom(on: HitAnchor) {
+    if (on === "body") return { p: this.heroPos.clone(), q: null };
+    if (on === "spot")
+      return { p: (this.landing ?? this.landingSpot([0, 8])).clone(), q: null };
     const p = new THREE.Vector3(),
-      q = new THREE.Quaternion();
-    return h.on !== "body" && this.hero?.weaponFrame(h.on, p, q)
-      ? placeOn(h.shape, p, q)
-      : place(h.shape, this.heroPos, this.yaw);
+      q = new THREE.Quaternion(),
+      held = this.hero?.weaponFrame(on, p, q);
+    if (!p.lengthSq()) this.chest(p).add(forward(this.yaw, 0.9)); // no such weapon: at arm's length
+    return { p, q: held ? q : null };
   }
-  /** One of the move's own hits, landing where its shape is now. */
-  private landHit(h: Hit, go: Go) {
-    if (!this.heroAlive || !this.world) return;
-    this.setHitsLanding = true;
-    try {
-      this.strike(this.hitShape(h), h.dmg, {
-        set: h,
-        follow: go.touched,
-        tint: this.def.tint,
-        heavy: h.dmg >= HEAVY_HIT_DMG,
-        from: this.heroPos.clone(),
+  /** Where a hit's shape is now. A weapon's own turns with it; anything else faces the way he does. */
+  private hitShape({ type, on, shape }: Hit): Shape {
+    const { p, q } = this.hitFrom(on);
+    return q && type === "physical" && shape.kind !== "floor"
+      ? placeOn(shape, p, q)
+      : lay(shape, p, this.yaw);
+  }
+  /** A hit that flies, about to leave from where its shape is now. */
+  private flying(h: Hit) {
+    const { reach } = h.fly!,
+      s = this.hitShape(h);
+    return new Flying(
+      h,
+      s.kind === "floor" ? ball(middle(s), 0.25) : s,
+      { pos: this.heroPos, yaw: this.yaw },
+      h.on === "spot"
+        ? (this.falls.get(h) ?? this.landingAt(reach))
+        : typeof reach === "number"
+          ? null
+          : this.landingSpot(reach),
+    );
+  }
+  /** For the Collision window: a hit's shape now, and for one that flies its way and the area it strikes, at a frame. */
+  private hitGhosts(h: Hit, frame: number) {
+    if (!h.fly) return [{ shape: this.hitShape(h), fill: true }];
+    const k = clamp((frame - h.f) / Math.max(1, (h.to ?? h.f) - h.f), 0, 1);
+    return flightGhosts(
+      () => this.flying(h),
+      h.fly,
+      k,
+      (at) => this.foes.some((f) => f.alive && this.reaches(at, f)),
+    );
+  }
+  /** What a hit's area is laid from: where a projectile lands, or what the hit is on. */
+  private laidFrom(h: Hit) {
+    return h.fly ? this.flying(h).end : this.hitFrom(h.on).p;
+  }
+  /** A projectile leaves. On its way it strikes what its shape touches; where it ends, all of its landing area. */
+  private launch(h: Hit, go: Go) {
+    const { fx } = this,
+      shot = this.flying(h),
+      { land, way } = h.fly!,
+      tint = h.look ? tintOf(h.look, this.def.tint) : this.def.tint,
+      seen = new Set<Foe>(),
+      r =
+        shot.shape.kind === "round"
+          ? shot.shape.r
+          : shot.shape.half.length() / 2;
+    const touches = (s: Solid) =>
+      this.foes.some((f) => f.alive && !seen.has(f) && this.reaches(s, f));
+    const strikes = (s: Solid) =>
+      this.strike(s, h.dmg, { ...this.blowOfHit(h, shot.behind), seen });
+    this.run(go.span(h.f, h.to ?? h.f), (k) => {
+      if (shot.over) return;
+      shot.to(k, touches, strikes);
+      if (way) this.shown(shot.shape, 0.05, h.type);
+      if (!shot.over) {
+        if (h.look) trailFlight(fx, h.look, tint, shot.at, r);
+        return;
+      }
+      const area = shot.area();
+      if (h.look) fx.flash(shot.at, tint, seen.size || land ? 1.6 : 0.8);
+      if (!land || !area) return;
+      // whoever stopped it has been struck; one that goes through lands as a blow of its own
+      this.landArea(h, land, area, go, h.fly!.pierce ? new Set() : seen);
+    });
+  }
+  /** What a projectile strikes where it ends: at once, or for as long as its area stays. */
+  private landArea(
+    h: Hit,
+    { shape, tick, inside }: Landing,
+    area: Shape,
+    go: Go,
+    seen: Set<Foe>,
+  ) {
+    const hit: Hit = {
+      ...h,
+      fly: undefined,
+      to: undefined,
+      shape,
+      tick,
+      inside,
+    };
+    if (h.look) {
+      const r = Math.sqrt(floorSize(covered(area)) / Math.PI);
+      this.fx.boom(
+        middle(area).setY(0),
+        r * 0.55,
+        tintOf(h.look, this.def.tint),
+      );
+      sfx.boom(Math.min(1, r * 0.25));
+      this.shake(Math.min(0.4, r * 0.1));
+    }
+    if (tick) return this.keepStriking(hit, tick, go, area, seen);
+    if (h.look)
+      openZone(this.fx, hit, () => area, this.def.tint, 0.35).step(0.3, []);
+    this.due.push({ hit, go, seen, at: area });
+  }
+  /** What a hit does as a blow, pushing away from a point. */
+  private blowOfHit(h: Hit, from: THREE.Vector3): Blow {
+    return {
+      type: h.type,
+      throw: h,
+      power: h.power ?? 3,
+      life: h.tick?.every ?? (h.to ? 0.04 : 0.45),
+      tint: this.def.tint,
+      heavy: h.effect === "blow" || h.dmg >= HEAVY_HIT_DMG,
+      from,
+    };
+  }
+  /** The hits due this step, landing where their shapes are now. */
+  private landHits() {
+    for (const { hit: h, go, seen, at } of this.due.splice(0)) {
+      if (!this.heroAlive || !this.world) continue;
+      if (h.fly) {
+        this.as(go.origin, () => this.launch(h, go));
+        continue;
+      }
+      const before = seen.size,
+        shape = at ?? this.hitShape(h);
+      const away = at || h.on === "spot" ? middle(shape) : this.heroPos.clone(),
+        swung = h.type === "physical" && onWeapon(h) && !h.to && !h.tick;
+      this.strike(shape, h.dmg, {
+        ...this.blowOfHit(h, away),
+        follow: swung ? go.touched : undefined,
+        seen,
+        grip:
+          h.carry !== undefined
+            ? { hit: h, secs: h.tick?.secs ?? go.span(h.f, h.carry) }
+            : at && h.effect === "stagger"
+              ? "keep"
+              : undefined,
       });
-    } finally {
-      this.setHitsLanding = false;
+      if (seen.size === before) continue;
+      if (go.each) [...seen].slice(before).forEach(go.each);
+      if (go.press) this.pressIn();
+      go.press = false;
     }
   }
   /**
-   * Debug mode: a move with set hits lands them on their frames in place of its own damage. len: its clip's seconds;
-   * null for a move that paces its own clip, whose hits land as the clip reaches them.
+   * Lands a move's hits on their frames. len: its clip's seconds; null for a move that paces its own clip, whose hits
+   * land as the clip reaches them.
    */
-  private scheduleSetHits(key: string, len: number | null) {
-    const hits = this.debugMode ? hitsOf(key) : [],
+  private scheduleHits(key: string, len: number | null, press = false) {
+    const hits = this.debugMode ? hitsInPlay(key) : madeHits(key),
       n = clipFrames(key);
+    this.go = null;
+    this.falls = new Map(
+      hits
+        .filter((h) => h.fly && h.on === "spot")
+        .map((h) => [h, this.landingAt(h.fly!.reach)]),
+    );
     if (!hits.length) return;
-    this.muteT = Math.max(this.muteT, this.busy + MUTE_TAIL);
+    const [fall] = this.falls.values();
+    if (fall && this.landing) this.landing = fall.clone(); // what the skill draws comes down with it
     const go: Go = {
       left: [...hits].sort((a, b) => a.f - b.f),
       touched: new Set(),
+      origin: { owner: 0, clock: this.clock },
+      span: (a, b) => ((b - a) / n) * (len ?? n / CLIP_FPS),
+      press,
     };
     this.go = go;
     const land = (hit: Hit) => {
       go.left = go.left.filter((h) => h !== hit);
-      this.due.push({ hit, go });
+      const { f, to = f, tick } = hit,
+        seen = new Set<Foe>();
+      if (tick) return this.keepStriking(hit, tick, go);
+      if (hit.fly) return void this.due.push({ hit, go, seen });
+      const area = this.hitShape(hit),
+        secs = go.span(f, to);
+      if (hit.look)
+        openZone(
+          this.fx,
+          hit,
+          () => area,
+          this.def.tint,
+          Math.max(0.35, secs),
+        ).step(0.3, []);
+      if (to > f) this.run(secs, () => this.due.push({ hit, go, seen }));
+      else this.due.push({ hit, go, seen });
     };
+    let held = hits.filter((h) => h.carry !== undefined && !h.tick);
+    const until = (h: Hit) => Math.max(h.carry!, h.to ?? h.f) / n;
     if (len === null)
-      this.run(this.busy, () => {
-        const at = this.hero!.currentAt;
-        go.left.filter((h) => h.f / n <= at).forEach(land);
-      });
-    else
-      for (const h of hits)
-        this.timers.push({
-          t: (h.f / n) * len,
-          fn: () => land(h),
-          owner: this.owner,
-          clock: this.clock,
-        });
+      this.run(
+        this.busy,
+        () => {
+          const at = this.hero!.currentAt;
+          held.filter((h) => until(h) <= at).forEach((h) => this.letGo(h));
+          held = held.filter((h) => until(h) > at);
+          go.left.filter((h) => h.f / n <= at).forEach(land);
+        },
+        () => held.forEach((h) => this.letGo(h)),
+      );
+    else {
+      for (const h of hits) this.after((h.f / n) * len, () => land(h));
+      for (const h of held) this.after(until(h) * len, () => this.letGo(h));
+    }
+  }
+  /** The foes a hit has carried come off it, and only now does its effect send them off. */
+  private letGo(hit: Hit) {
+    const { x, z } = this.heroPos,
+      power = hit.power ?? 3;
+    for (const f of this.carried.release(hit)) {
+      if (this.quiet || hit.effect === "stagger") continue;
+      const re = f.hit(0, f.pos.x - x, f.pos.z - z, hit, power);
+      this.react(f, re, f.center(), this.def.tint, power);
+    }
   }
   /**
-   * Debug mode: the weapon crosses a foe between two frames, so the shape of the hit to come is followed all the way;
+   * A hit that moves with him stops when he is cut short; one that stays where it landed (at) lasts its time. seen: whom
+   * its first strike leaves alone.
+   */
+  private keepStriking(
+    hit: Hit,
+    { every, secs, moves }: Tick,
+    go: Go,
+    at = moves || hit.fly ? undefined : this.hitShape(hit),
+    seen = new Set<Foe>(),
+  ) {
+    const start = () => {
+      const zone =
+        !hit.fly && (hit.look || hit.inside)
+          ? openZone(
+              this.fx,
+              hit,
+              () => at ?? this.hitShape(hit),
+              this.def.tint,
+              secs,
+              moves,
+            )
+          : null;
+      const end = () => {
+        zone?.end();
+        this.letGo(hit);
+      };
+      if (moves && zone) this.onInterrupt.push(zone.end);
+      let t = every,
+        left = Math.ceil(secs / every - 1e-6);
+      this.run(
+        secs,
+        (_k, dt) => {
+          if (go.over && !at) return end();
+          zone?.step(dt, this.foes);
+          if ((t += dt) < every || !left) return;
+          t -= every;
+          left--;
+          this.due.push({ hit, go, seen, at });
+          seen = new Set();
+        },
+        end,
+      );
+    };
+    if (at) this.detach(start);
+    else start();
+  }
+  /**
+   * The weapon crosses a foe between two frames, so the shape of a single-frame hit to come is followed all the way;
    * whoever it touches, the hits that follow strike too.
    */
   private followHits() {
-    const go = this.go;
-    if (!go?.left.length) return;
-    const shape = this.hitShape(go.left[0]);
+    const go = this.go,
+      next = go?.left[0];
+    if (!next || next.type !== "physical" || !onWeapon(next)) return;
+    const shape = this.hitShape(next);
     for (const f of this.foes)
       if (f.alive && this.reaches(shape, f)) go.touched.add(f);
   }
@@ -989,6 +1233,48 @@ export class Game {
     const d = this.aimed.clone().sub(this.heroPos).setY(0);
     return this.inside(d.clampLength(0, range).add(this.heroPos).setY(0));
   }
+  /**
+   * Where he aims, no nearer than near and no further than far. Aimed past that, it is where the most foes stand in front
+   * of him within it (the nearest of equals) instead.
+   */
+  private landingSpot([near, far]: readonly [number, number]) {
+    const { heroPos: H } = this,
+      ahead = forward(this.yaw),
+      aim = this.aimed.clone().sub(H).setY(0),
+      at = (d: THREE.Vector3) => {
+        const way = d.length() > 0.05 ? d.clone().normalize() : ahead;
+        return this.inside(
+          H.clone()
+            .addScaledVector(way, clamp(d.length(), near, far))
+            .setY(0),
+        );
+      };
+    if (aim.length() <= far) return at(aim);
+    const foes = this.foes.filter((f) => f.alive);
+    let best: THREE.Vector3 | null = null,
+      most = 1,
+      nearest = Infinity;
+    for (const f of foes) {
+      const d = f.pos.clone().sub(H).setY(0),
+        away = d.length();
+      if (away > far || d.dot(ahead) < away * LAND.cone) continue;
+      const p = at(d),
+        n = foes.filter(
+          (o) => Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < LAND.crowd,
+        ).length;
+      if (n < most || (n === most && away >= nearest)) continue;
+      best = p;
+      most = n;
+      nearest = away;
+    }
+    return best ?? at(aim);
+  }
+  /** Where one with this reach comes down: always that far ahead, or where he aims between two distances. */
+  private landingAt(reach: Reach) {
+    return typeof reach === "number"
+      ? this.inside(forward(this.yaw, reach).add(this.heroPos).setY(0))
+      : this.landingSpot(reach);
+  }
   private inside(p: THREE.Vector3, pad = 0.6) {
     const r = Math.hypot(p.x, p.z),
       m = ARENA_RADIUS - pad;
@@ -1004,11 +1290,6 @@ export class Game {
     return launch >= 9 || push >= 8 ? 3 : launch > 2 || push >= 5 ? 2 : 1;
   }
 
-  /** Debug mode: the effect chosen for the damage of the move under way. */
-  private moveThrow() {
-    if (!this.debugMode) return null;
-    return chosenThrow(this.clock?.key ?? this.move?.key);
-  }
   /** Numbers off one foe in quick succession climb, so each can be read. */
   private popRow(f: Foe) {
     const was = this.popped.get(f),
@@ -1025,27 +1306,15 @@ export class Game {
     push: number,
     tint: Tint,
     power = this.powerOf(launch, push),
-    set = this.moveThrow(),
+    thrown = throwOf(launch, push),
   ): Reaction {
-    const muted = this.muteT > 0 && !this.setHitsLanding;
     for (const shape of hurtOf(f.kind, f.pos, f.yaw))
-      this.debugTools.xray.flash(
-        shape,
-        muted ? XRAY_COLORS.muted : XRAY_COLORS.struck,
-        0.3,
-      );
-    if (muted || this.quiet) return "armor";
+      this.debugTools.xray.flash(shape, XRAY_COLORS.struck, 0.3);
+    if (this.quiet) return "armor";
     const crit = Math.random() < 0.24,
       d = Math.round(dmg * rand(0.9, 1.12) * (crit ? 1.8 : 1)),
       wasAlive = f.alive;
-    if (set) power = 3; // an effect set by hand works on big foes too
-    const re = f.hit(
-      d,
-      f.pos.x - from.x,
-      f.pos.z - from.z,
-      set ?? throwOf(launch, push),
-      power,
-    );
+    const re = f.hit(d, f.pos.x - from.x, f.pos.z - from.z, thrown, power);
     const c = f.center();
     this.fx.hit(
       c
@@ -1174,10 +1443,14 @@ export class Game {
   }
   /** A blow filling a shape: every foe whose body it reaches is struck. Returns how many. */
   private strike(shape: Shape, dmg: number, o: Blow) {
-    this.shown(shape, 0.45);
+    this.shown(shape, o.life ?? 0.45, o.type);
     let n = 0;
     for (const f of this.foes) {
-      if (!f.alive || !(this.reaches(shape, f) || this.follows(o, f))) continue;
+      if (!f.alive || o.seen?.has(f)) continue;
+      if (!this.reaches(shape, f) && !this.follows(o, f)) continue;
+      o.seen?.add(f);
+      const carry = typeof o.grip === "object" ? o.grip : null;
+      if (!o.grip) this.carried.drop(f);
       this.strikeFoe(
         f,
         dmg,
@@ -1186,8 +1459,9 @@ export class Game {
         o.push ?? 3,
         o.tint,
         o.power ?? this.powerOf(o.launch ?? 0, o.push ?? 3),
-        o.set,
+        carry ? HELD : o.throw,
       );
+      if (carry) this.carried.take(f, carry.hit, carry.secs);
       n++;
     }
     if (n) {
@@ -1207,60 +1481,13 @@ export class Game {
     return touches(shape, f.kind, f.pos, f.yaw);
   }
   /** Debug mode: a blow's shape flashes in X-ray (a running sweep, every step). */
-  private shown<T extends Shape>(shape: T, life = 0.08) {
-    this.debugTools.xray.flash(
-      shape,
-      this.setHitsLanding
-        ? XRAY_COLORS.mine
-        : this.muteT > 0
-          ? XRAY_COLORS.muted
-          : XRAY_COLORS.game,
-      life,
-    );
+  private shown<T extends Shape>(
+    shape: T,
+    life = 0.08,
+    type: HitType = "physical",
+  ) {
+    this.debugTools.xray.flash(shape, HIT_TYPES[type].hex, life);
     return shape;
-  }
-  /**
-   * A plain attack dealt by the weapon itself: from a little before the hit moment to a little after, the path the
-   * weapon head takes each step (a capsule of the hero's weapon radius) strikes each foe it passes through, once.
-   * The first one struck draws him in after it.
-   */
-  private swingWeapon(at: number, dmg: number, blow: Blow) {
-    const hero = this.hero!,
-      start = Math.max(0, at - WEAPON_SWING.before),
-      end = at + WEAPON_SWING.after,
-      seen = new Set<Foe>(),
-      was = new THREE.Vector3(),
-      head = new THREE.Vector3();
-    let first = true;
-    this.after(start, () =>
-      this.run(end - start, () => {
-        const r = bodyDef("hero").weapon ?? BODIES.hero.weapon ?? 0.45;
-        if (!hero.weaponTip(head)) this.chest(head).add(forward(this.yaw, 1.1));
-        const path = this.shown(beam(first ? head : was, head, r), 0.25);
-        was.copy(head);
-        first = false;
-        let n = 0;
-        for (const f of this.foes) {
-          if (!f.alive || seen.has(f) || !this.reaches(path, f)) continue;
-          if (!seen.size) this.pressIn();
-          seen.add(f);
-          this.strikeFoe(
-            f,
-            dmg,
-            blow.from,
-            blow.launch ?? 0,
-            blow.push ?? 3,
-            blow.tint,
-            blow.power,
-          );
-          n++;
-        }
-        if (n) {
-          sfx.hit();
-          this.post.kick(0.035);
-        }
-      }),
-    );
   }
   /** As a plain attack lands he presses in after it, keeping the foe in reach. */
   private pressIn() {
@@ -1291,9 +1518,9 @@ export class Game {
     this.busy = 0;
     this.attackLock = 0;
     this.airCast = false;
-    this.muteT = 0;
     this.move = null;
     this.go = null;
+    this.carried.release();
   }
 
   private endGuard() {
@@ -1384,7 +1611,7 @@ export class Game {
     this.inside(H);
   }
   /** How far, along the ground, b must move away from a to stop touching it; null when apart. */
-  private part(a: Shape, b: Shape) {
+  private part(a: Solid, b: Solid) {
     const c = contact(a, b);
     if (!c) return null;
     let x = c.n.x,
@@ -1724,11 +1951,12 @@ export class Game {
       key = this.hero!.clipOf(act);
     this.hero!.play(act, len);
     this.as({ owner: 0, clock: this.startClock(key, len) }, () => {
-      this.scheduleSetHits(key, len);
+      this.landing = null;
+      this.scheduleHits(key || `Combo${i + 1}`, len, !last);
       this.swingAttack(i, r, mace ? M : null);
     });
   }
-  /** One swing's lunge, blow and light; mace: the mace throw's hit and lunge times. */
+  /** One swing's lunge and light; mace: the mace throw's hit and lunge times. */
   private swingAttack(
     i: number,
     r: number,
@@ -1750,13 +1978,6 @@ export class Game {
       }),
     );
     const hitAt = mace ? mace.hit : last ? 0.17 : 0.08;
-    if (!last)
-      this.swingWeapon(hitAt, 50, {
-        push: 3.5,
-        tint: t,
-        power: 1,
-        from: this.heroPos,
-      });
     this.after(hitAt, () => {
       this.fx.slash(this.heroPos, this.yaw, t, {
         r,
@@ -1771,23 +1992,7 @@ export class Game {
           flip: i !== 1,
           dur: 0.3,
         });
-      const heavy = mace && last; // the swirling lunge lands harder, wider and shakes the screen
-      if (last) {
-        // the finisher fills the ground in front of him, knocking foes straight back
-        const R = r * 0.85;
-        this.strike(
-          front(this.heroPos, this.yaw, 2 * R, 1 + R, heavy ? R * 0.7 : 0.3),
-          heavy ? 150 : 105,
-          {
-            launch: heavy ? 10 : 8.5,
-            push: 5,
-            tint: t,
-            heavy: true,
-            power: heavy ? 3 : 2,
-            from: this.heroPos.clone(),
-          },
-        );
-      }
+      const heavy = mace && last; // the swirling lunge lands harder and shakes the screen
       if (last) {
         const q = forward(this.yaw, 2.2).add(this.heroPos);
         this.fx.ring(q, heavy ? 3.6 : 2.6, t);
@@ -1846,6 +2051,7 @@ export class Game {
     else void this.loadFoes([kind]).then(put, put);
   }
   private clearFoes() {
+    this.carried.release();
     for (const f of this.foes) {
       f.rig.root.removeFromParent();
       f.rig.dispose();
@@ -1888,8 +2094,9 @@ export class Game {
       const clip = baseClip(key),
         len = debug.get().lengths[clip] ?? 1;
       hero.skill(clip, len, key);
+      this.landing = null;
       this.as({ owner: 0, clock: this.startClock(key, len) }, () =>
-        this.scheduleSetHits(key, len),
+        this.scheduleHits(key, len),
       );
     }
   }
@@ -1927,6 +2134,7 @@ export class Game {
     this.clocks = [];
     this.due = [];
     this.go = null;
+    this.carried.release();
     this.move = this.rise = null;
     this.shots = this.shots.filter((s) => {
       if (!s.hostile) s.mesh.removeFromParent();
@@ -1937,7 +2145,7 @@ export class Game {
     this.parries = this.castId = 0;
     this.endGuard();
     this.rooted = this.airCast = this.queued = false;
-    this.busy = this.safe = this.attackLock = this.chainT = this.muteT = 0;
+    this.busy = this.safe = this.attackLock = this.chainT = 0;
     this.vy = this.heroPos.y = 0;
     this.knock.set(0, 0, 0);
     this.hero.stop();
@@ -1963,6 +2171,7 @@ export class Game {
       }
     } finally {
       this.quiet = false;
+      for (const f of this.foes) f.rig.root.position.copy(f.pos); // carried or pushed on the way here
       sfx.muted = muted;
       this.post.calm();
     }
@@ -2249,9 +2458,20 @@ export class Game {
         lead + (s.at ?? 0),
         () => this.heroAlive && this.step(s, s.tint ?? skill.tint),
       );
-    if (key) this.scheduleSetHits(key, channel ? null : lead + lock);
+    this.landing = this.landingOf(skill.steps[0]);
+    if (key) this.scheduleHits(key, channel ? null : lead + lock);
   }
 
+  /** Where a step comes down on the ground: the cross on the aimed spot, the circle ahead with its near edge at his feet. */
+  private landingOf({ kind, r = 2, len = 8 }: Step) {
+    if (kind === "cross") return this.landingSpot([0, len]);
+    if (kind !== "sanctum") return null;
+    return this.inside(
+      forward(this.yaw, r * 0.85)
+        .add(this.heroPos)
+        .setY(0),
+    );
+  }
   private step(s: Step, t: Tint) {
     const { fx, heroPos: H } = this,
       hero = this.hero!,
@@ -2313,7 +2533,7 @@ export class Game {
       }
       case "charge": {
         // dur, when given, is a run you can see (a shield rush) that ends in a spinning shield shove; otherwise a 0.26 s burst
-        // A shield rush (dur given) runs plain, with no trail or sparks: foes in the way are shoved aside and every effect waits for the smash.
+        // A shield rush (dur given) runs plain, with no trail or sparks: every effect waits for the smash.
         const len = s.len ?? 10,
           from = H.clone(),
           seen = new Set<Foe>(),
@@ -2329,22 +2549,15 @@ export class Game {
           fx.ghost(hero.root, t);
         }
         if (s.dur)
-          this.after(go + 0.15, () => {
+          this.after(go + 0.2, () => {
             if (!this.heroAlive) return;
-            const p = forward(this.yaw, 1.2).add(H); // the shove lands where the rush ended up facing
+            const p = forward(this.yaw, 1.2).add(H); // the shield comes round to where the rush ended up facing
             fx.burst(p, 2.6, t);
             fx.ring(H, 3.4, t);
             fx.puff(H, 10, 1.8);
             sfx.hit();
             this.shake(0.35);
             this.post.kick(0.2);
-            this.area(p, 3.2, s.dmg, {
-              launch: launch + 3,
-              push: 10,
-              tint: t,
-              heavy: true,
-              power: s.power,
-            });
           });
         this.run(
           go,
@@ -2356,7 +2569,8 @@ export class Game {
               this.yaw = dampAngle(was, this.yaw, RUSH_TURN, dt);
               this.anchor = this.yaw;
             }
-            H.add(forward(rush ? this.yaw : yaw, (len / go) * dt));
+            const by = forward(rush ? this.yaw : yaw, (len / go) * dt);
+            H.add(by);
             this.inside(H);
             if (rush) {
               g += dt;
@@ -2367,17 +2581,8 @@ export class Game {
                 fx.puff(p, 5, 1, 0xc8b898, 2.4, 0.55);
                 fx.spikes(p, 0.55, 4, t, true);
               }
-              const shove = this.shown(pillar(H, 1.6));
-              for (const f of this.foes)
-                if (f.alive && !seen.has(f) && this.reaches(shove, f)) {
-                  seen.add(f);
-                  // an effect set for the move, or its own hits, decide where foes go
-                  if (this.quiet || this.muteT > 0 || this.moveThrow())
-                    continue;
-                  f.hit(0, f.pos.x - H.x, f.pos.z - H.z, SHOVE);
-                }
               return;
-            } // shoved aside: small foes only
+            }
             fx.dashDust(H, yaw, t);
             g += dt;
             if (g > 0.05) {
@@ -2446,13 +2651,6 @@ export class Game {
             this.focusOn(this.chest());
             this.post.kick(0.24, 0.12, t[1]);
             this.shake(0.7);
-            this.area(H, r, s.dmg, {
-              launch,
-              push: 4,
-              tint: t,
-              heavy: true,
-              power: s.power,
-            });
           },
         );
         break;
@@ -2564,13 +2762,6 @@ export class Game {
         fx.redCrosses(() => this.chest().setY(H.y + 2.05), 7, 1.2);
         sfx.boom(0.4);
         this.shake(0.08);
-        this.area(H, r, s.dmg, {
-          launch,
-          push: 4,
-          tint: t,
-          heavy: true,
-          power: s.power,
-        });
         this.run(0.65, () => fx.torch(at(), t, 0.26));
         break;
       }
@@ -2595,13 +2786,19 @@ export class Game {
         hero.scrub(clipA);
         sfx.beam(dur);
         fx.flash(at().p, t, 1);
-        let lit = 0;
-        let g = 0,
+        let lit = 0,
           held = 0,
           over = false;
+        const go = this.go;
+        if (go)
+          go.each = (o) => {
+            this.shake(0.05);
+            if (Math.random() < 0.35) fx.bolt(o.pos.clone(), 4, t, 0.4);
+          };
         const finish = () => {
           if (over) return;
           over = true;
+          if (go) go.over = true;
           end();
           const from = clipB;
           let u = 0;
@@ -2655,28 +2852,6 @@ export class Game {
                 5,
                 0.6,
               );
-            }
-            if ((g += dt) < 0.12) return;
-            g = 0;
-            let any = false;
-            const bolt = this.shown(
-              beam(
-                a.p.clone().addScaledVector(f, -0.5),
-                a.p.clone().addScaledVector(f, len),
-                r + 0.3,
-              ),
-              0.15,
-            );
-            for (const o of this.foes) {
-              if (o.alive && this.reaches(bolt, o)) {
-                this.strikeFoe(o, s.dmg, H, 1.2, 2.5, t, s.power ?? 1);
-                if (Math.random() < 0.35) fx.bolt(o.pos.clone(), 4, t, 0.4);
-                any = true;
-              }
-            }
-            if (any) {
-              sfx.hit();
-              this.shake(0.05);
             }
           },
           finish,
@@ -2787,57 +2962,21 @@ export class Game {
         });
         break;
       case "sanctum": {
-        // Aegis Brace: the hand meets the ground, a holy circle opens in front of him and short beams of light keep rising
-        // out of it into the sky, hurting every foe inside, for `dur` seconds after he has stood up again.
-        const p = this.inside(
-            forward(yaw, r * 0.85)
-              .add(H)
-              .setY(0),
-          ),
-          dur = s.dur ?? 2.4,
-          tick = 0.3;
-        let beams = 0,
-          g = tick; // the circle opens ahead of him, its near edge at his feet
-        fx.sanctum(p, r, t, dur);
+        // Aegis Brace: the hand meets the ground. The holy circle that opens there is its hit's floor area (MADE_HITS).
+        const p = this.landing!.clone();
+        if (this.go)
+          this.go.each = (o) => fx.rise(o.pos.clone().setY(0), t, 1.6, 0.05, 9);
         fx.puff(p, 10, 1.4);
         fx.motes(p, t, 30, r, 3);
         sfx.boom(0.8);
         this.shake(0.35);
         this.post.kick(0.15, 0.1, t[1]);
         this.focusOn(this.chest());
-        this.detach(() =>
-          this.run(dur, (_k, dt) => {
-            for (beams += dt * 16; beams >= 1; beams--) {
-              const a = rand(TAU),
-                d = r * Math.sqrt(Math.random()) * 0.95;
-              fx.rise(
-                new THREE.Vector3(
-                  p.x + Math.sin(a) * d,
-                  0,
-                  p.z + Math.cos(a) * d,
-                ),
-                t,
-              );
-            }
-            if ((g += dt) < tick) return;
-            g = 0;
-            let any = false;
-            const ring = this.shown(pillar(p, r), tick);
-            for (const o of this.foes) {
-              if (o.alive && this.reaches(ring, o)) {
-                this.strikeFoe(o, s.dmg, p, launch, 0.5, t, s.power ?? 1);
-                fx.rise(o.pos.clone().setY(0), t, 1.6, 0.05, 9);
-                any = true;
-              }
-            }
-            if (any) sfx.hit();
-          }),
-        ); // once open, the circle burns on even if he is cut short
         break;
       }
       case "cross": {
         // Saint Cross: a great cross drops out of the sky onto the aimed spot all at once and the impact does the damage.
-        const p = this.spot(s.len ?? 8);
+        const p = this.landing!.clone();
         fx.cross(p, yaw, t);
         this.after(0.08, () => {
           // the ground bursts: slabs of rock thrown up round the blade, a white flash, blue-violet sparks off the gems
@@ -2858,13 +2997,6 @@ export class Game {
           this.shake(0.6);
           this.post.kick(0.22, 0.12, t[1]);
           this.focusOn(p.clone().setY(1));
-          this.area(p, r, s.dmg, {
-            launch,
-            push: 5,
-            tint: t,
-            heavy: true,
-            power: s.power,
-          });
         });
         break;
       }
@@ -3375,7 +3507,6 @@ export class Game {
       this.hp = 1000;
       if (this.cut <= 0 && !this.rooted) this.gauge = 100;
     } // try anything, again and again
-    this.muteT = Math.max(0, this.muteT - move);
     if (!this.quiet) this.debugTools.step(dt);
 
     if (
@@ -3429,6 +3560,8 @@ export class Game {
       }
     }
     this.inside(H);
+    if (this.heroAlive) this.carried.move(dt, H, this.yaw);
+    else this.carried.release();
 
     // Keep the close-up clear: shove the crowd back and hide whoever is still in the lens.
     for (const f of this.foes) {
@@ -3473,7 +3606,7 @@ export class Game {
     // a move begun in this step starts with its clock, on the next
     hero.update(dt, speed, H.y, steps, this.move === began ? dt : 0);
     this.followHits();
-    for (const { hit, go } of this.due.splice(0)) this.landHit(hit, go);
+    this.landHits();
     if (speed && Math.random() < dt * 7)
       this.fx.puff(H, 1, 0.5, 0xc8b898, 0.8, 0.3);
 

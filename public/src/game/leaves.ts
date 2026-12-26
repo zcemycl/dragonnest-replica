@@ -17,6 +17,8 @@ export const CROWN: readonly (readonly [number, number, number, number])[] = [
   [0.1, 3.2, -1.3, 1.05],
   [2.85, 2.3, 0.5, 0.5],
   [-0.35, 2.6, 0.8, 0.72],
+  [0.95, 2.8, 1.85, 0.8], // over his head
+  [-0.1, 2.85, 1.8, 0.7],
   [-3, 2.45, 0.5, 0.52],
 ];
 /** Cards of leaves in each round. */
@@ -126,7 +128,7 @@ export function leaves() {
       .replace("#include <common>", `#include <common>\n${GLSL_WIND}`)
       .replace(
         "#include <project_vertex>",
-        CARD.replace("*size;", "*size*.62;"),
+        CARD.replace("*size;", "*size*.55;"),
       );
   };
   im.customDepthMaterial = depth;
