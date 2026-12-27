@@ -12,6 +12,19 @@ export const LOBBY_AUDIO = {
   ],
 } as const;
 
+export const LOBBY_AUDIO_FILES = [
+  LOBBY_AUDIO.theme,
+  LOBBY_AUDIO.wind,
+  LOBBY_AUDIO.gust,
+  LOBBY_AUDIO.leaves,
+  ...LOBBY_AUDIO.birds,
+] as const;
+
+export const LOAD_FONTS = [
+  "16px Metamorphous",
+  '16px "Saira Variable"',
+] as const;
+
 export const LOBBY_GAIN = {
   theme: 0.4,
   wind: 0.3,

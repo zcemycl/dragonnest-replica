@@ -57,6 +57,8 @@ export interface Hud {
   costume: string;
   /** A touch screen (or ?touch in the address): on-screen controls instead of keyboard and mouse. */
   touch: boolean;
+  /** Arena, preview or debug load, 0 to 1, while the splash gate is up. */
+  load: number;
 }
 
 export const MOUSE_MAX = 20;
@@ -119,6 +121,7 @@ let state: Hud = {
   debug: false,
   costume: "",
   touch: isTouch(),
+  load: 0,
 };
 const subs = new Set<() => void>();
 

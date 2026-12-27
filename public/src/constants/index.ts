@@ -79,7 +79,12 @@ export {
 } from "./hit-types";
 export { IFRAME, MADE_IFRAMES } from "./iframes";
 export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
-export { LOBBY_AUDIO, LOBBY_GAIN } from "./audio";
+export {
+  LOAD_FONTS,
+  LOBBY_AUDIO,
+  LOBBY_AUDIO_FILES,
+  LOBBY_GAIN,
+} from "./audio";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
 export { MADE_RHYTHM } from "./rhythms";
 export {

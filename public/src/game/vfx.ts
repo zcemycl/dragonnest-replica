@@ -105,19 +105,38 @@ function projectile(root: THREE.Object3D) {
 }
 
 let loading: Promise<void> | undefined;
-export function loadVfx(): Promise<void> {
-  return (loading ??= load().catch((e) => {
+export function loadVfx(files?: Map<string, ArrayBuffer>): Promise<void> {
+  return (loading ??= load(files).catch((e) => {
     loading = undefined;
     throw e;
   }));
 }
 
-async function load() {
+function parseGltf(data: ArrayBuffer) {
+  return new Promise<Awaited<ReturnType<GLTFLoader["loadAsync"]>>>(
+    (resolve, reject) => {
+      new GLTFLoader().parse(data, "", resolve, reject);
+    },
+  );
+}
+
+async function textureFrom(data: ArrayBuffer) {
+  const url = URL.createObjectURL(new Blob([data]));
+  try {
+    return await new THREE.TextureLoader().loadAsync(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function load(files?: Map<string, ArrayBuffer>) {
   const loader = new THREE.TextureLoader();
+  const kitBuf = files?.get(kitUrl);
   const [kit] = await Promise.all([
-    new GLTFLoader().loadAsync(kitUrl),
+    kitBuf ? parseGltf(kitBuf) : new GLTFLoader().loadAsync(kitUrl),
     ...Object.entries(TEXTURES).map(async ([name, url]) => {
-      const t = await loader.loadAsync(url);
+      const buf = files?.get(url);
+      const t = buf ? await textureFrom(buf) : await loader.loadAsync(url);
       t.colorSpace = THREE.NoColorSpace;
       t.anisotropy = 8;
       if (TILING.has(name)) t.wrapS = t.wrapT = THREE.RepeatWrapping;

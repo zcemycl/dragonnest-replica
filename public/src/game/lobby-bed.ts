@@ -1,13 +1,10 @@
-import { christmasAudioUrl, LOBBY_AUDIO, LOBBY_GAIN } from "@/constants";
+import {
+  christmasAudioUrl,
+  LOBBY_AUDIO,
+  LOBBY_AUDIO_FILES,
+  LOBBY_GAIN,
+} from "@/constants";
 import { rand } from "./util";
-
-const FILES = [
-  LOBBY_AUDIO.theme,
-  LOBBY_AUDIO.wind,
-  LOBBY_AUDIO.gust,
-  LOBBY_AUDIO.leaves,
-  ...LOBBY_AUDIO.birds,
-] as const;
 
 /** Looping meadow music and wind, with birds, leaves and the start-of-run gust. */
 export class LobbyBed {
@@ -51,7 +48,7 @@ export class LobbyBed {
     if (this.loading || !this.ctx) return this.loading;
     const ctx = this.ctx;
     this.loading = Promise.all(
-      FILES.map(async (path) => {
+      LOBBY_AUDIO_FILES.map(async (path) => {
         try {
           const res = await fetch(this.asset(path));
           if (!res.ok) return;

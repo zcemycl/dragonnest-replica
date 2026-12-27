@@ -129,4 +129,7 @@ export class Game {
   tick(real: number) {
     return tick(this.host, real);
   }
+  whenLobbyReady() {
+    return this.host.stage.whenReady();
+  }
 }

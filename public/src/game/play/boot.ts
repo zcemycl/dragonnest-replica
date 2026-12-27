@@ -1,6 +1,4 @@
 import * as THREE from "three";
-import { GOBLIN_MODEL } from "../models";
-import { loadSkin } from "../skin";
 import { Post } from "../post";
 import { hud } from "../store";
 import type { GameHost } from "./host";
@@ -25,7 +23,6 @@ export function boot(self: GameHost, overlay: HTMLCanvasElement) {
   listen(self);
   resize(self);
   preview(self, hud.get().classId);
-  void loadSkin(GOBLIN_MODEL).catch(() => undefined); // the first foes, fetched while the class is being picked
   self.last = performance.now();
   self.raf = requestAnimationFrame(self.frame);
 }

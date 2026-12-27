@@ -29,6 +29,7 @@ export class Stage {
   /** Resolves once the weapon is out. */
   private onArmed: (() => void) | null = null;
   private starting = false;
+  private readonly readyWaiters: (() => void)[] = [];
 
   /** Show a class; model picks its costume (the class's own model when left out). */
   setHero(def: ClassDef, model = def.model) {
@@ -50,6 +51,7 @@ export class Stage {
       });
       this.scene.add(this.rig.root);
       if (this.starting) this.draw();
+      this.markReady();
     };
     if (!model) return show(heroSpec(def));
     if (!sameClass && this.rig) this.rig.root.visible = false; // a costume change keeps the old outfit up until the new one loads
@@ -62,6 +64,15 @@ export class Stage {
         this.loading = false;
         show(spec);
       });
+  }
+
+  /** Resolves once the lobby hero is in the scene. */
+  whenReady() {
+    if (this.rig && !this.loading) return Promise.resolve();
+    return new Promise<void>((done) => this.readyWaiters.push(done));
+  }
+  private markReady() {
+    this.readyWaiters.splice(0).forEach((done) => done());
   }
 
   /** He draws his weapon and stands ready; resolves when it is in his hand. */

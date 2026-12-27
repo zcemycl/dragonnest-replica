@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Game, loadVfx, sfx, useHud } from "@/game";
-import { ClassSelect, Hud, Pause, Results, Splash } from "@/ui";
+import { Game, loadRequired, sfx, useHud } from "@/game";
+import { ClassSelect, Hud, LoadBar, Pause, Results } from "@/ui";
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null),
     overlay = useRef<HTMLCanvasElement>(null);
   const [game, setGame] = useState<Game | null>(null);
+  const [shown, setShown] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [failed, setFailed] = useState<"webgl" | "files" | null>(null);
   const phase = useHud((s) => s.phase),
-    paused = useHud((s) => s.paused);
+    paused = useHud((s) => s.paused),
+    load = useHud((s) => s.load);
+  const gated = !shown || phase === "splash";
 
   useEffect(() => {
     sfx.lobby(phase === "select" || phase === "splash");
@@ -29,7 +33,9 @@ export function App() {
       gone = false;
     void (async () => {
       try {
-        await loadVfx();
+        await loadRequired((n) => {
+          if (!gone) setProgress(n);
+        });
       } catch (e) {
         console.error(e);
         if (!gone) setFailed("files");
@@ -38,12 +44,21 @@ export function App() {
       if (gone) return;
       try {
         g = new Game(canvas.current!, overlay.current!);
+        await g.whenLobbyReady();
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
       } catch (e) {
         console.error(e);
         setFailed("webgl");
         return;
       }
+      if (gone) {
+        g.dispose();
+        return;
+      }
+      setProgress(1);
       setGame(g);
+      setShown(true);
       if (import.meta.env.DEV) (window as unknown as { game: Game }).game = g;
     })();
     return () => {
@@ -54,28 +69,26 @@ export function App() {
 
   return (
     <main className="relative h-full w-full overflow-hidden font-sans">
-      <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+      <canvas
+        ref={canvas}
+        className={`absolute inset-0 h-full w-full ${gated ? "invisible" : ""}`}
+      />
       <canvas
         ref={overlay}
-        className="pointer-events-none absolute inset-0 h-full w-full"
+        className={`pointer-events-none absolute inset-0 h-full w-full ${gated ? "invisible" : ""}`}
       />
-      {!game && !failed && (
-        <p className="absolute inset-0 grid place-items-center text-sm text-white/60">
-          Loading effects…
-        </p>
-      )}
+      {gated && !failed && <LoadBar value={shown ? load : progress} />}
       {failed && (
-        <p className="absolute inset-0 grid place-items-center p-8 text-center text-lg">
+        <p className="absolute inset-0 z-20 grid place-items-center bg-ink p-8 text-center text-lg">
           {failed === "webgl"
             ? "This game needs WebGL 2. Turn on hardware acceleration in your browser settings, then reload."
-            : "The effects files didn’t load. Check your connection, then reload."}
+            : "The game files didn’t load. Check your connection, then reload."}
         </p>
       )}
-      {game && phase === "select" && <ClassSelect game={game} />}
-      {game && phase === "splash" && <Splash />}
-      {game && phase === "play" && <Hud game={game} />}
-      {game && phase === "play" && paused && <Pause game={game} />}
-      {game && (phase === "clear" || phase === "defeat") && (
+      {shown && game && phase === "select" && <ClassSelect game={game} />}
+      {shown && game && phase === "play" && <Hud game={game} />}
+      {shown && game && phase === "play" && paused && <Pause game={game} />}
+      {shown && game && (phase === "clear" || phase === "defeat") && (
         <Results game={game} won={phase === "clear"} />
       )}
     </main>
