@@ -44,6 +44,7 @@ import {
   AIR_RAIN,
   WHIRL_DASH,
   EAGLE_DIVE,
+  RISING_SPIN,
   AIR_SNIPE,
   ARROW_SHOWER,
   HIT_TYPES,
@@ -246,6 +247,10 @@ const LOCK: Record<StepKind, (s: Step) => number> = {
   rain: () => AIR_RAIN.dur - 0.05, // the clip starts with the lead-in
   shower: () => ARROW_SHOWER.dur - 0.05,
   drill: () => WHIRL_DASH.spring + WHIRL_DASH.drill + WHIRL_DASH.land - 0.05,
+  soar: () => {
+    const { crouch, turns, turn, fall, land } = RISING_SPIN;
+    return crouch + turns * turn + fall + land - 0.05;
+  },
   dive: () => {
     const { spin, drop, plant, flip, stand } = EAGLE_DIVE;
     return spin + drop + plant + flip + stand - 0.05;
@@ -382,6 +387,8 @@ export class Game {
   private attackLock = 0;
   private rooted = false;
   private airCast = false;
+  /** The cast that is a Rising Spin. */
+  private soarId = 0;
   private holdKey = "";
   /** Hits left on the Cleric's ward (skill 4): each hit that lands while any are left is parried for no damage. */
   private parries = 0;
@@ -2148,7 +2155,8 @@ export class Game {
   }
   /** A click in a jump with its row of the bar up: Eagle Dive, when it is ready. */
   private diveOnClick() {
-    if (this.hero?.clipName !== "Jump" || this.heroPos.y <= 0.01) return false;
+    const up = this.hero?.clipName === "Jump" || this.soaring;
+    if (!up || this.heroPos.y <= 0.01) return false;
     const slot = this.def.skills.findIndex((s) => s.anim === EAGLE_DIVE.clip),
       skill = this.def.skills[slot];
     if (!skill || skill.row !== hud.get().page || this.cds[slot] > 0)
@@ -2527,7 +2535,7 @@ export class Game {
           const k = time / E.spin;
           H.y = mix(from, top, 1 - (1 - k) ** 2);
           gone = E.ahead * k;
-          frame = E.top * k;
+          frame = mix(from > 0.01 ? E.off : 0, E.top, k); // off the floor already: no crouch
         } else if (time < falls) {
           const k = (time - E.spin) / E.drop;
           H.y = top * (1 - k * k);
@@ -2572,6 +2580,88 @@ export class Game {
         H.y = 0;
         this.vy = 0;
         this.airCast = false;
+        hero.scrub(1);
+      },
+    );
+  }
+  /**
+   * Rising Spin: four somersaults on the spot, facing the foe, climbing all the way, each a hit that floats it up after her,
+   * with two green ribbons drawn by her feet, as a gymnast's; then down.
+   */
+  private risingSpin(s: Step, t: Tint) {
+    const R = RISING_SPIN,
+      { fx, heroPos: H } = this,
+      hero = this.hero!,
+      foe = this.spinTarget(),
+      from = H.y,
+      spins = R.turns * R.turn,
+      high = from + R.turns * R.step,
+      whole = R.crouch + spins + R.fall + R.land - 0.05;
+    if (foe) this.yaw = Math.atan2(foe.pos.x - H.x, foe.pos.z - H.z);
+    let time = 0,
+      spun = -R.crouch,
+      turned = 0,
+      next = 0;
+    const id = this.castId;
+    this.soarId = id;
+    this.airCast = true;
+    this.vy = 0;
+    sfx.swing(true);
+    fx.puff(H, 6, 1.2);
+    ["J_Bip_L_Foot", "J_Bip_R_Foot"].forEach((bone, side) => {
+      const foot = new THREE.Vector3();
+      fx.ribbon(
+        () =>
+          this.castId === id && time > R.crouch && time < R.crouch + spins
+            ? hero.nodeWorld(bone, foot)
+            : null,
+        t,
+        R.crouch + spins,
+        side * Math.PI,
+      );
+    });
+    this.run(
+      whole,
+      (_k, dt) => {
+        time += dt;
+        spun = time - R.crouch;
+        let frame: number;
+        if (spun < 0) frame = R.off * (time / R.crouch);
+        else if (spun < spins) {
+          H.y = from + R.step * (spun / R.turn);
+          frame = R.off + (R.top - R.off) * (spun / spins);
+          if (spun >= turned * R.turn) {
+            turned++;
+            sfx.swing(true);
+            fx.ring(H, 1.2, t, 0.3, 0);
+          }
+        } else {
+          const down = spun - spins,
+            k = clamp(down / R.fall);
+          H.y = high * (1 - k * k);
+          frame =
+            down < R.fall
+              ? R.top + (R.touch - R.top) * k
+              : R.touch + (R.frames - R.touch) * ((down - R.fall) / R.land);
+        }
+        hero.scrub(Math.min(frame, R.frames - 0.01) / R.frames);
+        while (time >= next * R.every) {
+          next++;
+          // a column from the floor up to her: the foe coming up below is still struck
+          const low = H.clone().setY(0);
+          this.strike(beam(low, H.clone().setY(H.y + 1.5), R.r), s.dmg, {
+            from: low,
+            tint: t,
+            push: 0,
+            throw: { effect: "float", launch: R.lift, push: 0, lift: true },
+          });
+        }
+      },
+      () => {
+        H.y = 0;
+        this.vy = 0;
+        this.airCast = false;
+        fx.puff(H, 6, 1.2);
         hero.scrub(1);
       },
     );
@@ -3108,6 +3198,45 @@ export class Game {
         }
       : null;
   }
+  /** Up in a Rising Spin: an air attack may cut in. */
+  private get soaring() {
+    return (
+      this.castId !== 0 &&
+      this.castId === this.soarId &&
+      this.heroPos.y > RISING_SPIN.follow
+    );
+  }
+  /** The nearest foe Rising Spin can be called on: close by, and staggered, or in the air without being thrown. */
+  private spinTarget() {
+    const H = this.heroPos;
+    let best: Foe | null = null,
+      near: number = RISING_SPIN.near;
+    for (const f of this.foes) {
+      if (!f.alive) continue;
+      const gap = Math.hypot(f.pos.x - H.x, f.pos.z - H.z) - f.radius,
+        open =
+          f.state === "stagger" ||
+          (f.state === "air" &&
+            Math.hypot(f.vel.x, f.vel.z) < RISING_SPIN.thrown);
+      if (open && gap <= near) {
+        best = f;
+        near = gap;
+      }
+    }
+    return best;
+  }
+  /** A right click with its row of the bar up: Rising Spin, if a foe is open to it; false leaves the click to others. */
+  private askSpin() {
+    const slot = this.def.skills.findIndex((k) => k.anim === RISING_SPIN.clip),
+      skill = this.def.skills[slot];
+    if (!skill || skill.row !== hud.get().page || this.cds[slot] > 0)
+      return false;
+    if (this.rooted || !this.spinTarget()) return false;
+    this.snipe = this.leap = this.dodged = this.bow = null;
+    this.queued = false;
+    this.cast(slot);
+    return true;
+  }
   /** A right click in or just after a dodge asks for the Air Snipe, or the Whirl Dash on its row of the bar; false: there is no dodge to take it. */
   private askSnipe() {
     if (!this.snipe || this.debugTools.only) return false;
@@ -3415,6 +3544,7 @@ export class Game {
   cast(slot: number | "ult") {
     const s = slot === "ult" ? this.def.awakening : this.def.skills[slot];
     if (!s || !this.may(skillMove(s))) return;
+    if (s.anim === RISING_SPIN.clip && !this.spinTarget()) return;
     if (this.sniper) {
       if (this.busy <= 0) this.endSniper(); // the key again: she stands up
     } else {
@@ -3432,7 +3562,7 @@ export class Game {
       this.frozen ||
       !this.heroAlive ||
       this.ended ||
-      (this.rooted && !this.snipeFalling) ||
+      (this.rooted && !this.snipeFalling && !this.soaring) ||
       this.cut > 0 ||
       this.guardT > 0
     )
@@ -3444,6 +3574,11 @@ export class Game {
     if (!skill || (ult ? this.gauge < 100 : this.cds[slot] > 0)) return;
     if (this.snipeFalling) {
       if (skill.anim !== AIR_RAIN.clip) return; // only an air skill follows
+      this.interrupt();
+    }
+    if (this.soaring) {
+      const air = [EAGLE_DIVE.clip, WHIRL_DASH.clip, AIR_RAIN.clip];
+      if (!air.some((c) => c === skill.anim)) return; // only an air attack follows
       this.interrupt();
     }
     this.takeAim();
@@ -3910,6 +4045,10 @@ export class Game {
       }
       case "dive": {
         this.eagleDive(s, t);
+        break;
+      }
+      case "soar": {
+        this.risingSpin(s, t);
         break;
       }
       case "ward": {
@@ -5344,7 +5483,7 @@ export class Game {
     });
     on(this.canvas, "mousedown", (e) => {
       if (!playing()) return;
-      if (e.button === 2 && this.askSnipe()) return;
+      if (e.button === 2 && (this.askSpin() || this.askSnipe())) return;
       if (this.orbiting) {
         this.drag = true;
         const right = e.button === 2;

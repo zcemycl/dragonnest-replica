@@ -1042,6 +1042,91 @@ export class Fx {
     );
   }
 
+  /**
+   * A gymnast's ribbon drawn by a moving point: at() is read every frame for dur seconds (null: nothing to add), and what
+   * it traced hangs in the air for a moment, fluttering and thinning toward its tail. phase sets two ribbons apart.
+   */
+  ribbon(
+    at: () => THREE.Vector3 | null,
+    t: Tint,
+    dur: number,
+    phase = 0,
+    keep = 0.4,
+  ) {
+    const MAX = 64,
+      SUB = 4,
+      n = (MAX - 1) * SUB + 1,
+      geo = new THREE.BufferGeometry(),
+      pos = new THREE.BufferAttribute(new Float32Array(n * 4 * 3), 3),
+      index: number[] = [];
+    // two strips crossed, so that it shows from any side
+    for (let i = 0; i < n - 1; i++)
+      for (const o of [0, 2]) {
+        const a = i * 4 + o;
+        index.push(a, a + 1, a + 4, a + 1, a + 5, a + 4);
+      }
+    geo.setAttribute("position", pos);
+    geo.setIndex(index);
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.MeshBasicMaterial({
+        color: t[1],
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+      }),
+      m = new THREE.Mesh(geo, mat),
+      seen: { p: THREE.Vector3; t: number }[] = [],
+      curve = new THREE.CatmullRomCurve3([], false, "centripetal"),
+      p = new THREE.Vector3(),
+      way = new THREE.Vector3(),
+      a = new THREE.Vector3(),
+      b = new THREE.Vector3(),
+      v = new THREE.Vector3();
+    let age = 0;
+    m.userData.noGhost = true;
+    m.frustumCulled = false;
+    this.add(
+      m,
+      dur + keep,
+      (_k, dt) => {
+        age += dt;
+        const now = age < dur ? at() : null;
+        if (now) seen.push({ p: now.clone(), t: age });
+        while (seen.length > MAX || (seen.length && age - seen[0].t > keep))
+          seen.shift();
+        if (seen.length < 2) {
+          geo.setDrawRange(0, 0);
+          return;
+        }
+        curve.points = seen.map((q) => q.p);
+        const count = (seen.length - 1) * SUB + 1;
+        for (let i = 0; i < count; i++) {
+          const k = i / (count - 1); // 0 the tail, 1 the foot
+          curve.getPoint(k, p);
+          curve.getTangent(k, way);
+          a.set(way.z, 0, -way.x);
+          if (a.lengthSq() < 1e-4) a.set(1, 0, 0);
+          a.normalize();
+          b.crossVectors(way, a).normalize();
+          const wave = Math.sin(age * 18 - k * 22 + phase) * 0.12 * (1 - k),
+            w = 0.05 * Math.min(1, k * 2.5);
+          p.addScaledVector(a, wave);
+          [a, b].forEach((side, s) => {
+            v.copy(p).addScaledVector(side, w);
+            pos.setXYZ(i * 4 + s * 2, v.x, v.y, v.z);
+            v.copy(p).addScaledVector(side, -w);
+            pos.setXYZ(i * 4 + s * 2 + 1, v.x, v.y, v.z);
+          });
+        }
+        pos.needsUpdate = true;
+        geo.setDrawRange(0, (count - 1) * 12);
+      },
+      [mat, geo],
+    );
+  }
+
   decal(
     kind: "crack" | "rune",
     p: THREE.Vector3,

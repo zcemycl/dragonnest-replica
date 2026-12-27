@@ -185,7 +185,8 @@ export const WHIRL_DASH = {
 export const EAGLE_DIVE = {
   clip: "EagleDive",
   frames: 40,
-  /** Frames: she is at the top in the Y, she hits the floor, she leaves it again, and her feet are back down. */
+  /** Frames: her feet leave the floor, she is at the top in the Y, she hits the floor, she leaves it again, and her feet are back down. */
+  off: 3,
   top: 12,
   hit: 18,
   bounce: 21,
@@ -209,6 +210,38 @@ export const EAGLE_DIVE = {
   r: 0.9,
   /** Reach of the stamp where she lands (m). */
   burst: 2.6,
+} as const;
+
+/**
+ * Rising Spin (combat mode): five backward somersaults, body stretched in a Y, climbing as she goes, then she lands
+ * (art: archer01/draw.py, "Rising spin"). Only against a foe close by that is staggered, or in the air without being thrown:
+ * a right click, or its key. It hits all the way, and while she is up an air attack can cut in. The clip holds the pose only; the game raises her. Frames are the clip's, the same as in draw.py.
+ * Its damage: the skill's step, each hit.
+ */
+export const RISING_SPIN = {
+  clip: "RisingSpin",
+  frames: 61,
+  /** Frames: her feet leave the floor, the last somersault is done, she is down. */
+  off: 4,
+  top: 39,
+  touch: 50,
+  /** Somersaults, the seconds of each, and the metres each takes her up. */
+  turns: 5,
+  turn: 0.12,
+  /** 0.6 of her height (1.65 m). */
+  step: 0.99,
+  /** Seconds to crouch, to fall, and to stand again. */
+  crouch: 0.05,
+  fall: 0.25,
+  land: 0.1,
+  /** How near a foe's body has to be to call it (m), and how fast over the ground it may be going before it counts as thrown (m/s). */
+  near: 1,
+  thrown: 2.5,
+  /** Seconds between hits, how high she must be for an air attack to cut in (m), the hits' reach (m), and how hard they float the foe up after her. */
+  every: 0.06,
+  follow: 0.5,
+  r: 1.5,
+  lift: 10,
 } as const;
 
 /**

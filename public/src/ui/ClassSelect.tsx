@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ARENAS,
   CLASSES,
+  barRows,
   classById,
   costumeOf,
   hud,
@@ -30,7 +31,9 @@ export function ClassSelect({ game }: { game: Game }) {
     touch = useHud((s) => s.touch);
   // Long kits show their first five and a count; the bar in the arena has them all.
   const skills = [
-    ...c.skills.slice(0, 5).map((s, i) => ({ s, key: KEYS[i] })),
+    ...barRows(c)
+      .flatMap((row) => row.map((i, at) => ({ s: c.skills[i], key: KEYS[at] })))
+      .slice(0, 5),
     ...(c.awakening ? [{ s: c.awakening, key: "R" }] : []),
   ];
 
@@ -82,7 +85,7 @@ export function ClassSelect({ game }: { game: Game }) {
 
   return (
     <div
-      className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,11rem)_1fr] grid-rows-[auto_1fr_auto] gap-x-6 gap-y-3 overflow-y-auto bg-(image:--lobby-shade) p-4 md:p-7 lg:bg-(image:--lobby-shade-wide) [@media(max-height:500px)]:gap-y-1 [@media(max-height:500px)]:p-3 lg:grid-cols-[12rem_1fr_20rem]"
+      className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,11rem)_1fr] grid-rows-[auto_minmax(0,1fr)_auto] gap-x-6 gap-y-3 overflow-hidden bg-(image:--lobby-shade) p-4 md:p-7 lg:bg-(image:--lobby-shade-wide) [@media(max-height:500px)]:gap-y-1 [@media(max-height:500px)]:p-3 lg:grid-cols-[12rem_1fr_20rem]"
       style={tintVars(c.tint)}
     >
       <header className="col-span-full flex items-baseline justify-between gap-4">
@@ -175,13 +178,16 @@ export function ClassSelect({ game }: { game: Game }) {
 
       <section
         key={id}
-        className="pointer-events-auto hidden animate-rise [@media(max-height:500px)]:!hidden flex-col justify-center gap-4 self-center md:flex md:max-lg:col-start-2 md:max-lg:row-start-2 md:max-lg:w-64 md:max-lg:justify-self-end"
+        className="pointer-events-auto hidden animate-rise [@media(max-height:500px)]:!hidden max-h-full min-h-0 flex-col justify-center gap-4 self-center overflow-hidden [@media(max-height:799px)]:gap-2 md:flex md:max-lg:col-start-2 md:max-lg:row-start-2 md:max-lg:w-64 md:max-lg:justify-self-end"
       >
-        <p className="text-sm leading-relaxed text-bone/85">{c.blurb}</p>
-        <ul className="flex flex-col gap-3">
+        <p className="text-sm leading-relaxed text-bone/85 [@media(max-height:699px)]:hidden">
+          {c.blurb}
+        </p>
+        <ul className="flex flex-col gap-3 [@media(max-height:799px)]:gap-1">
           {skills.map(({ s, key }) => (
             <li
               key={s.name}
+              title={s.desc}
               className="grid grid-cols-[2.5rem_1fr] items-center gap-3"
             >
               <span
@@ -199,7 +205,7 @@ export function ClassSelect({ game }: { game: Game }) {
                   <Key>{key}</Key>
                   {s.name}
                 </span>
-                <span className="mt-0.5 block text-sm [@media(max-height:660px)]:hidden leading-snug text-bone/70">
+                <span className="mt-0.5 line-clamp-2 text-sm leading-snug text-bone/70 [@media(max-height:899px)]:hidden">
                   {s.desc}
                 </span>
               </span>

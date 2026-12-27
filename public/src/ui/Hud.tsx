@@ -382,7 +382,7 @@ function Controls() {
     [["Shift"], "Dodge (or tap a direction twice)"],
     [
       ["Right click"],
-      "In a dodge: Air Snipe, or Whirl Dash on the second row (archer)",
+      "In a dodge: Air Snipe; in Combat mode Whirl Dash, or Rising Spin by an open foe",
     ],
     [["Space"], "Jump"],
     [["Tab"], "Put away / draw weapon"],

@@ -237,6 +237,16 @@ export const CLASSES: ClassDef[] = [
         row: 1,
         steps: [{ kind: "dive", at: 0, dmg: 130 }],
       },
+      {
+        name: "Rising Spin",
+        ribbon: "Wind",
+        desc: "Right click by a foe that is staggered or in the air: five backward somersaults, hitting all the way, carry it up with you. An air attack can cut in.",
+        cd: 2,
+        tint: T.leaf,
+        anim: "RisingSpin",
+        row: 1,
+        steps: [{ kind: "soar", at: 0, dmg: 12 }],
+      },
     ],
   },
 ];

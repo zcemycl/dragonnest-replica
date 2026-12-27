@@ -59,6 +59,12 @@ const PATHS: Record<StepKind, ReactNode> = {
       <path d="m8 17 4 4 4-4" />
     </>
   ),
+  soar: (
+    <>
+      <path d="M12 21v-4c-5 0-6-6 0-6s5-6-1-6" />
+      <path d="m8 7 3-3 3 3" />
+    </>
+  ),
   ward: (
     <>
       <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z" />
