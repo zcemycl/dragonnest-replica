@@ -1,11 +1,13 @@
+import { LobbyBed } from "./lobby-bed";
 import { rand } from "./util";
 
-/** Every sound is synthesised, so there are no audio files to load. */
+/** Combat and UI sounds are synthesised; the lobby uses generated music and ambience. */
 export class Sfx {
   private ctx?: AudioContext;
   private out?: GainNode;
   private noise?: AudioBuffer;
   private last: Record<string, number> = {};
+  private readonly bed = new LobbyBed();
   muted = false;
 
   /** Browsers only allow sound after a click or key press; call this from one. */
@@ -24,6 +26,7 @@ export class Sfx {
       this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.bed.bind(c, this.out);
     } catch {
       /* no audio device: play silently */
     }
@@ -168,6 +171,13 @@ export class Sfx {
     const t = this.gate("ui", 0.03);
     if (t === null) return;
     this.tone(t, 0.09, 660, 880, 0.14);
+  }
+  /** Meadow beds on the class-select and splash scenes. */
+  lobby(on: boolean) {
+    this.bed.set(on);
+  }
+  gust() {
+    this.bed.gust();
   }
   win() {
     const t = this.gate("win", 1);

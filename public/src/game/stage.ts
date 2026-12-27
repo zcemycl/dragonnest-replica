@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { LOBBY, LOBBY_START } from "@/constants";
+import { sfx } from "./audio";
 import { Lobby } from "./lobby";
 import { heroSpec } from "./models";
 import { Rig } from "./rig";
@@ -77,6 +78,7 @@ export class Stage {
     rig.sheathed = false;
     rig.skill("IdleDraw", this.def?.draw ?? LOBBY_START.draw);
     this.lobby.blow();
+    sfx.gust();
   }
   private armed() {
     this.onArmed?.();

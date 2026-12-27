@@ -18,6 +18,11 @@ const christmasProxy = {
     changeOrigin: true,
     rewrite: (p: string) => p.replace(/^\/s3-assets/, "/assets"),
   },
+  "/s3-audio": {
+    target: CHRISTMAS_S3_ORIGIN,
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/s3-audio/, "/audio"),
+  },
 };
 
 /** Dev server: models/<name>.glb from dir when it is there (a model not on S3 yet), else on to the S3 proxy. */

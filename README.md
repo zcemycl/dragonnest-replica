@@ -28,7 +28,7 @@ Requires Node 22, Python 3.12, uv, and Terraform.
 
 ## `public/` — SPA
 
-GitHub Pages SPA. Character GLBs load from `leo-leung-dn-vibe-test-christmas` `models/`; VFX kit and WebPs load from `assets/`. Those binaries are not stored in git.
+GitHub Pages SPA. Character GLBs load from `leo-leung-dn-vibe-test-christmas` `models/`; VFX kit and WebPs load from `assets/`; lobby audio loads from `audio/`. Those binaries are not stored in git.
 
 ```bash
 npm run dev          # → http://localhost:3000 (basename empty locally)

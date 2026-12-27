@@ -79,6 +79,7 @@ export {
 } from "./hit-types";
 export { IFRAME, MADE_IFRAMES } from "./iframes";
 export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
+export { LOBBY_AUDIO, LOBBY_GAIN } from "./audio";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
 export { MADE_RHYTHM } from "./rhythms";
 export {
@@ -86,6 +87,7 @@ export {
   CHRISTMAS_S3_ORIGIN,
   CHRISTMAS_VFX_FILES,
   christmasAssetUrl,
+  christmasAudioUrl,
   modelUrl,
 } from "./models";
 export { T } from "./class-tints";

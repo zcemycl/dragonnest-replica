@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Game, loadVfx, useHud } from "@/game";
+import { Game, loadVfx, sfx, useHud } from "@/game";
 import { ClassSelect, Hud, Pause, Results, Splash } from "@/ui";
 
 export function App() {
@@ -9,6 +9,20 @@ export function App() {
   const [failed, setFailed] = useState<"webgl" | "files" | null>(null);
   const phase = useHud((s) => s.phase),
     paused = useHud((s) => s.paused);
+
+  useEffect(() => {
+    sfx.lobby(phase === "select" || phase === "splash");
+  }, [phase]);
+
+  useEffect(() => {
+    const arm = () => sfx.unlock();
+    window.addEventListener("pointerdown", arm);
+    window.addEventListener("keydown", arm);
+    return () => {
+      window.removeEventListener("pointerdown", arm);
+      window.removeEventListener("keydown", arm);
+    };
+  }, []);
 
   useEffect(() => {
     let g: Game | undefined,
