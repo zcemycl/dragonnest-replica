@@ -1,17 +1,8 @@
 import { useSyncExternalStore } from "react";
 import type { FightMode } from "@/types";
-import type { ClassId, StepKind, Tint } from "./types";
+import type { ClassId } from "./types";
 
 export type Phase = "select" | "splash" | "play" | "clear" | "defeat";
-
-export interface Banner {
-  id: number;
-  name: string;
-  ribbon: string;
-  kind: StepKind;
-  tint: Tint;
-  awakening: boolean;
-}
 
 export interface Hud {
   phase: Phase;
@@ -41,7 +32,6 @@ export interface Hud {
   waves: number;
   foes: number;
   boss: { name: string; hp: number; max: number } | null;
-  banner: Banner | null;
   notice: { id: number; text: string; sub: string } | null;
   hurt: number;
   locked: boolean;
@@ -110,7 +100,6 @@ let state: Hud = {
   waves: 4,
   foes: 0,
   boss: null,
-  banner: null,
   notice: null,
   hurt: 0,
   locked: false,

@@ -35,7 +35,6 @@ export function enter(self: GameHost) {
       phase: "play",
       wave: 0,
       waves: 0,
-      banner: null,
       boss: null,
       pace: 1,
       notice: {
@@ -52,7 +51,6 @@ export function enter(self: GameHost) {
     phase: "play",
     wave: 0,
     waves: debugMode(self) ? 0 : WAVES.length,
-    banner: null,
     boss: null,
     notice: debugMode(self)
       ? {
@@ -79,7 +77,6 @@ export function toSelect(self: GameHost) {
     phase: "select",
     paused: false,
     boss: null,
-    banner: null,
     notice: null,
   });
 }

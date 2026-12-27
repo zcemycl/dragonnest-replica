@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { Foe } from "../foe";
-import { hud } from "../store";
 import { AIR_SNIPE } from "@/constants";
 import { sfx } from "../audio";
 import { clamp, forward } from "../util";
@@ -17,7 +16,6 @@ export function airSnipe(self: GameHost) {
   const hero = self.hero!,
     {
       clip,
-      name,
       dur,
       frames,
       off,
@@ -122,17 +120,6 @@ export function airSnipe(self: GameHost) {
     );
     const task = self.tasks[self.tasks.length - 1];
   });
-  if (!self.debugTools.looping)
-    hud.set({
-      banner: {
-        id: ++self.ids,
-        name,
-        ribbon: "Shot",
-        kind: "rain",
-        tint: self.def.tint,
-        awakening: false,
-      },
-    });
 }
 
 export function stepLeap(self: GameHost, dt: number) {

@@ -2,7 +2,6 @@ import { DebugPanel } from "@/components";
 import { useHud, type Game } from "@/game";
 import { useDebug } from "@/hooks";
 import { TouchControls } from "../Touch";
-import { SkillBanner } from "./Banner";
 import { Controls, Preview } from "./Controls";
 import { DebugBar } from "./DebugBar";
 import { Skills } from "./Skills";
@@ -38,7 +37,6 @@ export function Hud({ game }: { game: Game }) {
       <MouseSpeed />
       {debugMode && !windows && <DebugBar game={game} />}
       {debugMode && <DebugPanel game={game} />}
-      <SkillBanner />
       {touch ? (
         <div className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] origin-top-left scale-85">
           <Vitals />
