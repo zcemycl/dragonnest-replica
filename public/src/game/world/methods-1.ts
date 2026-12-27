@@ -1,0 +1,119 @@
+import * as THREE from "three";
+import type { ArenaDef } from "../types";
+import { TAU, fbm2, noise2, smooth } from "../util";
+import { World } from "./World";
+import { grassGeometry } from "./helpers-2";
+
+export function height(_self: World, x: number, z: number) {
+  const r = Math.hypot(x, z);
+  return smooth(27, 52, r) * (5 + fbm2(x * 0.07 + 9, z * 0.07 + 9) * 12);
+}
+
+export function addGrass(
+  self: World,
+  def: ArenaDef,
+  R: (a: number, b: number) => number,
+) {
+  const mat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, self.wind, {
+      uLow: { value: new THREE.Color(def.grass![0]) },
+      uHigh: { value: new THREE.Color(def.grass![1]) },
+    });
+    s.vertexShader = s.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform float uTime; uniform vec3 uHero; varying float vH; varying float vTone;",
+      )
+      .replace(
+        "#include <project_vertex>",
+        /* glsl */ `
+          vH=uv.y; vec4 wp=modelMatrix*instanceMatrix*vec4(transformed,1.); vTone=fract(sin(dot(instanceMatrix[3].xz,vec2(12.9,78.2)))*43758.5);
+          float bend=sin(uTime*1.9+wp.x*.35+wp.z*.28)*.13+sin(uTime*4.1+wp.x*1.3)*.04; wp.x+=bend*vH; wp.z+=bend*.6*vH;
+          vec2 away=wp.xz-uHero.xz; float near=max(0.,1.-length(away)/1.2); wp.xz+=normalize(away+1e-4)*near*.45*vH; wp.y-=near*.25*vH;
+          vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`,
+      );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nuniform vec3 uLow,uHigh; varying float vH; varying float vTone;",
+      )
+      .replace(
+        "#include <color_fragment>",
+        "diffuseColor.rgb=mix(uLow,uHigh,vH*(.65+vTone*.5));",
+      )
+      .replace(
+        "#include <normal_fragment_begin>",
+        "#include <normal_fragment_begin>\nnormal=normalize(vNormal);",
+      );
+  };
+  const im = new THREE.InstancedMesh(grassGeometry(), mat, def.grassCount),
+    m = new THREE.Matrix4(),
+    q = new THREE.Quaternion(),
+    up = new THREE.Vector3(0, 1, 0),
+    v = new THREE.Vector3(),
+    s = new THREE.Vector3();
+  let k = 0;
+  for (let i = 0; i < def.grassCount; i++) {
+    const an = R(0, TAU),
+      d = Math.sqrt(R(0, 1)) * 41,
+      x = Math.sin(an) * d,
+      z = Math.cos(an) * d;
+    if (def.floor === "tiles" && d < 22.6) continue;
+    if (
+      def.floor === "path" &&
+      Math.abs(x + Math.sin(z * 0.17) * 3.4) + noise2(x, z) * 1.6 < 2.5 &&
+      d < 30
+    )
+      continue;
+    if (fbm2(x * 0.2 + 5, z * 0.2) < 0.36) continue;
+    const h = def.grassHeight * R(0.6, 1.5);
+    im.setMatrixAt(
+      k++,
+      m.compose(
+        v.set(x, self.height(x, z), z),
+        q.setFromAxisAngle(up, R(0, TAU)),
+        s.set(R(0.9, 1.5), h, R(0.9, 1.5)),
+      ),
+    );
+  }
+  im.count = k;
+  im.receiveShadow = true;
+  im.frustumCulled = false;
+  self.scene.add(im);
+}
+
+export function setDim(self: World, v: number) {
+  self.dim = v;
+}
+
+export function update(
+  self: World,
+  dt: number,
+  focus: THREE.Vector3,
+  camera: THREE.Vector3,
+) {
+  self.wind.uTime.value += dt;
+  self.wind.uHero.value.copy(focus);
+  const k = 1 - self.dim * 0.8,
+    d = self.def;
+  self.sun.intensity = d.sunPower * k;
+  self.hemi.intensity = d.hemi[2] * (1 - self.dim * 0.6);
+  (self.scene.fog as THREE.Fog).color.copy(self.fogBase).multiplyScalar(k);
+  const u = self.sky.material.uniforms;
+  u.uTime.value += dt;
+  u.uDim.value = k;
+  self.sky.position.copy(camera);
+  self.sun.target.position.copy(focus);
+  self.sun.position
+    .set(...d.sunDir)
+    .normalize()
+    .multiplyScalar(42)
+    .add(focus);
+  if (self.lava)
+    self.lava.emissiveIntensity =
+      1.5 + Math.sin(self.wind.uTime.value * 1.4) * 0.4;
+  self.ambient(dt, focus);
+  self.motes.update(dt);
+  self.leaves.update(dt);
+}

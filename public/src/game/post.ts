@@ -89,6 +89,11 @@ export class Post {
     }
   }
 
+  /** Drops any kick still showing. */
+  calm() {
+    this.blur = this.flash = 0;
+  }
+
   render(dt: number, center: THREE.Vector2) {
     this.blur = damp(this.blur, 0, 7, dt);
     this.flash = damp(this.flash, 0, 8, dt);

@@ -92,9 +92,15 @@ export function Results({ game, won }: { game: Game; won: boolean }) {
         {won ? (
           <GoldButton
             autoFocus
-            onClick={() => game.begin(s.classId, next, s.level + 1)}
+            onClick={() =>
+              game.begin(
+                s.classId,
+                ARENAS.length > 1 ? next : s.arena,
+                s.level + 1,
+              )
+            }
           >
-            On to {ARENAS[next].name}
+            {ARENAS.length > 1 ? `On to ${ARENAS[next].name}` : "Fight again"}
           </GoldButton>
         ) : (
           <GoldButton

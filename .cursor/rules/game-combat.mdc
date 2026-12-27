@@ -1,0 +1,25 @@
+---
+description: Combat rules — buffs come before the active skill
+globs: public/src/game/**/*.ts
+alwaysApply: false
+---
+
+# Combat Rules
+
+## Buffs come before the active skill
+
+A hit on the character is settled in this order:
+
+1. **Does it land?** Only on his body hitbox. In i-frames it misses and nothing below happens.
+2. **Buffs** (`throughBuffs` in `game.ts`): each may lower the damage, take the hit whole, or cut the active skill.
+3. **Active skill**: goes on, or a strong blow stops it.
+4. **Health and reaction**: hurt or stagger, from the damage the buffs left.
+
+| Buff | Monster hits during a skill |
+| --- | --- |
+| Damage reduction (none in the game yet) | Damage is reduced first; everything after uses the reduced number |
+| Ward | Parries: no damage, and the parry cuts the skill |
+
+**Exception:** Shield Wall goes ahead of buffs. It blocks the hit, stays up, and uses no Ward hits.
+
+A new buff goes in `throughBuffs`, never inside a skill.

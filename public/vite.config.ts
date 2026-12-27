@@ -20,7 +20,7 @@ const christmasProxy = {
   },
 };
 
-/** Dev server: models/<name>.glb from dir when it is there, else on to the S3 proxy. */
+/** Dev server: models/<name>.glb from dir when it is there (a model not on S3 yet), else on to the S3 proxy. */
 function localModels(dir: string): Plugin {
   return {
     name: "local-models",
@@ -30,6 +30,7 @@ function localModels(dir: string): Plugin {
           file = name && path.join(dir, name);
         if (!file || !fs.existsSync(file)) return next();
         res.setHeader("Content-Type", "model/gltf-binary");
+        res.setHeader("Cache-Control", "no-cache");
         fs.createReadStream(file).pipe(res);
       });
     },
@@ -45,7 +46,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      ...(env.LOCAL_MODELS_DIR ? [localModels(env.LOCAL_MODELS_DIR)] : []),
+      localModels(env.LOCAL_MODELS_DIR || path.join(__dirname, "local-models")),
     ],
     server: {
       host: true,

@@ -1,0 +1,174 @@
+import * as THREE from "three";
+import type { ClassDef } from "../types";
+import type { Game } from "../game";
+import { CLASSES } from "../classes";
+import { type FoeKind, type RigSpec } from "../models";
+import { Rig } from "../rig";
+import { Foe } from "../foe";
+import { Fx } from "../fx";
+import { Post } from "../post";
+import { Stage } from "../stage";
+import { World } from "../world";
+import { BOW } from "@/constants";
+import type { Hit, Shape } from "@/types";
+import { Carried } from "../carried";
+import { DebugTools } from "../debug-tools";
+import { MoveClock } from "../move-clock";
+import { Origin, Task, Shot, Go, Pop, HERO_HP } from "./defs-1";
+
+export class GameHost {
+  game!: Game;
+  canvas!: HTMLCanvasElement;
+  fx = new Fx();
+  heroPos = new THREE.Vector3();
+  renderer!: THREE.WebGLRenderer;
+  post!: Post;
+  stage = new Stage();
+  camera = new THREE.PerspectiveCamera(58, 1.6, 0.1, 420);
+  overlay!: CanvasRenderingContext2D;
+  world?: World;
+  hero?: Rig;
+  def: ClassDef = CLASSES[0];
+  foes: Foe[] = [];
+  shots: Shot[] = [];
+  tasks: Task[] = [];
+  timers: ({ t: number; fn: () => void } & Origin)[] = [];
+  pops: Pop[] = [];
+  specs = new Map<FoeKind, RigSpec>();
+  mats = new Map<string, THREE.Material>();
+  w = 1;
+  h = 1;
+  dpr = 1;
+  raf = 0;
+  last = 0;
+  slowFrames = 0;
+  fastFrames = 0;
+  hp = HERO_HP;
+  vy = 0;
+  yaw = 0;
+  busy = 0;
+  safe = 0;
+  combo = 0;
+  comboT = 0;
+  chain = 0;
+  chainT = 0;
+  queued = false;
+  gauge = 55;
+  cds: number[] = [];
+  dodgeCd = 0;
+  knock = new THREE.Vector3();
+  attackLock = 0;
+  rooted = false;
+  airCast = false;
+  soarId = 0;
+  holdKey = "";
+  parries = 0;
+  wardT = 0;
+  parryCd = 0;
+  guardT = 0;
+  sheathed = false;
+  hitsTaken: number[] = [];
+  castId = 0;
+  swingId = 0;
+  bow: {
+    t: number;
+    loosed: boolean;
+    hold: number;
+    since: number;
+  } | null = null;
+  click = { at: 0, pace: BOW.pace as number };
+  leap: {
+    way: number;
+    run: Task;
+    left: number;
+    next: number | null;
+  } | null = null;
+  snipe: { left: number; asked: boolean; way: number } | null = null;
+  snipeFall = 0;
+  snipeAim: { foe: Foe | null; fire: boolean } | null = null;
+  dodged: {
+    to: THREE.Vector3;
+    run?: Task;
+    left: number;
+    shot: boolean;
+  } | null = null;
+  sniper: { left: number; dmg: number } | null = null;
+  showerId = 0;
+  endured = 0;
+  airClick = 0;
+  onInterrupt: (() => void)[] = [];
+  carried = new Carried();
+  wardSign: ReturnType<Fx["shieldSign"]> | null = null;
+  wave = -1;
+  waveDelay = 0;
+  power = 1;
+  time = 0;
+  kills = 0;
+  damage = 0;
+  best = 0;
+  ended = false;
+  stop = 0;
+  slow = 1;
+  slowT = 0;
+  trauma = 0;
+  cut = 0;
+  shot: THREE.Vector3 | null = null;
+  dim = 0;
+  dimT = 0;
+  ids = 0;
+  clocks: MoveClock[] = [];
+  move: MoveClock | null = null;
+  rise: MoveClock | null = null;
+  due: { hit: Hit; go: Go; seen: Set<Foe>; at?: Shape }[] = [];
+  go: Go | null = null;
+  landing: THREE.Vector3 | null = null;
+  falls = new Map<Hit, THREE.Vector3>();
+  home = new THREE.Vector3();
+  strayed = true;
+  quiet = false;
+  runId = 0;
+  waiting = 0;
+  spawnRun = 0;
+  hudT = 0;
+  wide = 0;
+  tilt = 0.1;
+  swipe = { x: 0, y: 0, at: 0 };
+  aimed = new THREE.Vector3();
+  camYaw = Math.PI;
+  camPitch = 0.1;
+  anchor = 0;
+  camDist = 6.4;
+  zoom = 1;
+  camAt = new THREE.Vector3();
+  look = new THREE.Vector3();
+  camPos = new THREE.Vector3();
+  center = new THREE.Vector2(0.5, 0.5);
+  keys = new Set<string>();
+  mouse = false;
+  drag = false;
+  tap: { code: string; at: number } | null = null;
+  stick: { x: number; z: number } | null = null;
+  practice = false;
+  orb = {
+    yaw: 0,
+    pitch: 0.22,
+    dist: 5.5,
+    at: new THREE.Vector3(),
+    pan: new THREE.Vector3(),
+    moved: 0,
+    view: 0,
+    /** What the drag under way does. */
+    drag: "look" as "look" | "turn" | "pan",
+  };
+  pace = 1;
+  paceWas = 1;
+  off: (() => void)[] = [];
+  owner = 0;
+  clock: MoveClock | null = null;
+  tip = new THREE.Vector3();
+  popped = new WeakMap<Foe, { at: number; row: number }>();
+  tagT = new WeakMap<Foe, number>();
+  debugTools!: DebugTools;
+  frame!: (now: number) => void;
+  resize!: () => void;
+}

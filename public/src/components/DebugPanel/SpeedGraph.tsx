@@ -1,17 +1,17 @@
-import { GRAPH } from "@/constants";
+import { GRAPH, HIT_TYPES } from "@/constants";
+import { hitsOf, strikesAt } from "@/game";
 import { useDebug, usePlayhead, useSpeedGraph } from "@/hooks";
-import type { Hit, MoveKeyProps } from "@/types";
+import type { MoveKeyProps } from "@/types";
 import { PanelButton } from "./controls";
 import { GraphBackdrop } from "./GraphBackdrop";
 
-const GOLD = "rgb(243 198 107)",
-  NO_HITS: Hit[] = [];
+const GOLD = "rgb(243 198 107)";
 const { w, h, pad } = GRAPH;
 
 /** The move's draft speed as a broken line: click to add a point, drag to move, double-click to remove. */
 export function SpeedGraph({ moveKey }: MoveKeyProps) {
   const { n, here, frame, points } = usePlayhead(moveKey),
-    hits = useDebug((s) => s.hits[moveKey] ?? NO_HITS),
+    hits = useDebug(() => hitsOf(moveKey)),
     g = useSpeedGraph(moveKey, n, points),
     line = points.map(([f, v]) => `${g.x(f)},${g.y(v)}`).join(" "),
     selected = g.sel === null ? null : points[g.sel],
@@ -34,11 +34,11 @@ export function SpeedGraph({ moveKey }: MoveKeyProps) {
         {hits.map((hit, i) => (
           <line
             key={i}
-            x1={g.x(hit.f)}
-            x2={g.x(hit.f)}
+            x1={g.x(Math.min(n, strikesAt(hit)))}
+            x2={g.x(Math.min(n, strikesAt(hit)))}
             y1={pad.t}
             y2={h - pad.b}
-            stroke="rgb(103 232 249)"
+            stroke={HIT_TYPES[hit.type].css}
             strokeDasharray="3 2"
           />
         ))}

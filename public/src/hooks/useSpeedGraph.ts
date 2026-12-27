@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { GRAPH } from "@/constants";
 import { setDraftCurve } from "@/game";
 import type { Warp } from "@/types";
@@ -22,7 +22,7 @@ export function useSpeedGraph(key: string, n: number, points: Warp["points"]) {
     y = (v: number) =>
       pad.t +
       (1 - (Math.log2(Math.max(minSpeed, v)) - lo) / (hi - lo)) * innerH;
-  const read = (e: PointerEvent) => {
+  const read = (e: MouseEvent) => {
     const b = ref.current!.getBoundingClientRect(),
       scale = w / b.width, // the graph scales to the panel's width
       px = (e.clientX - b.left) * scale,
@@ -82,6 +82,12 @@ export function useSpeedGraph(key: string, n: number, points: Warp["points"]) {
       onPointerDown,
       onPointerMove,
       onPointerUp: () => setDrag(null),
+      // a grabbed point hands the pointer to the graph, so its double-click lands here
+      onDoubleClick: (e: MouseEvent) => {
+        const { f } = read(e),
+          i = points.findIndex(([pf]) => pf === f);
+        if (i >= 0) remove(i);
+      },
     },
   };
 }

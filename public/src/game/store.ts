@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { FightMode } from "@/types";
 import type { ClassId, StepKind, Tint } from "./types";
 
 export type Phase = "select" | "splash" | "play" | "clear" | "defeat";
@@ -18,6 +19,8 @@ export interface Hud {
   muted: boolean;
   classId: ClassId;
   arena: number;
+  /** Normal, or Abyss (twice the foes). Kept for retry and the next arena. */
+  fight: FightMode;
   level: number;
   hp: number;
   maxHp: number;
@@ -25,6 +28,8 @@ export interface Hud {
   cds: number[];
   /** Parries left on the ward buff (0: none). */
   ward: number;
+  /** Arrows left in the Sniper Stand (0: not in it). */
+  arrows: number;
   /** Which twelve skills the bar shows; Z flips it. */
   page: number;
   combo: number;
@@ -85,10 +90,12 @@ let state: Hud = {
   muted: false,
   classId: "cleric",
   arena: 0,
+  fight: "normal",
   level: 0,
   hp: 1000,
   maxHp: 1000,
   ward: 0,
+  arrows: 0,
   gauge: 0,
   cds: [],
   page: 0,

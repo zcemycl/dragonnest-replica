@@ -1,0 +1,47 @@
+import * as THREE from "three";
+import type { ArenaDef } from "../types";
+import { Particles } from "../particles";
+import { height, addGrass, setDim, update } from "./methods-1";
+import { ambient, dispose } from "./methods-2";
+import { buildWorld } from "./build";
+
+export class World {
+  scene = new THREE.Scene();
+  sun!: THREE.DirectionalLight;
+  hemi!: THREE.HemisphereLight;
+  sky!: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  motes!: Particles;
+  leaves!: Particles;
+  wind = {
+    uTime: { value: 0 },
+    uHero: { value: new THREE.Vector3() },
+  };
+  fogBase!: THREE.Color;
+  fires: THREE.Vector3[] = [];
+  lava?: THREE.MeshStandardMaterial;
+  tmp = new THREE.Color();
+  dim = 0;
+
+  constructor(readonly def: ArenaDef) {
+    buildWorld(this, def);
+  }
+
+  height(x: number, z: number) {
+    return height(this, x, z);
+  }
+  addGrass(def: ArenaDef, R: (a: number, b: number) => number) {
+    return addGrass(this, def, R);
+  }
+  setDim(v: number) {
+    return setDim(this, v);
+  }
+  update(dt: number, focus: THREE.Vector3, camera: THREE.Vector3) {
+    return update(this, dt, focus, camera);
+  }
+  ambient(dt: number, f: THREE.Vector3) {
+    return ambient(this, dt, f);
+  }
+  dispose() {
+    return dispose(this);
+  }
+}

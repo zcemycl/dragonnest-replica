@@ -1,13 +1,13 @@
-import { clipFrames } from "@/game";
+import { clipFrames, draftCurve } from "@/game";
 import type { Warp } from "@/types";
 import { useDebug } from "./useDebug";
 
-/** The move's frame count, where the hero is in it, and its draft speed curve (flat when untouched). */
+/** The move's frame count, where the hero is in it, and its draft speed curve. */
 export function usePlayhead(key: string) {
   const here = useDebug((s) => s.current === key),
     at = useDebug((s) => s.at),
     paused = useDebug((s) => s.paused),
-    warp = useDebug((s) => s.warp[key]);
+    warp = useDebug(() => draftCurve(key));
   const n = clipFrames(key),
     points: Warp["points"] =
       warp && warp.points.length >= 2

@@ -1,7 +1,21 @@
-import type { Hit, HitField, Monster, MoveGroup, Phases, Range } from "@/types";
+import type {
+  Hit,
+  HitEffect,
+  HitField,
+  Monster,
+  MoveGroup,
+  Phases,
+  Range,
+  Throw,
+  TickField,
+} from "@/types";
 
 export const CLIP_FPS = 30;
+/** Pause between two goes of the looping move (s). */
+export const LOOP_GAP = 0.5;
 export const DEBUG_STORAGE_KEY = "awakening-arena.debug";
+/** Written into every save; one without it is from before Saint Cross fell where he aims. */
+export const SAVE_REV = 1;
 
 /** Moves by category; names are short because the category tab says the rest. The class's skills go in after Attacks. */
 export const MOVE_GROUPS: readonly MoveGroup[] = [
@@ -13,6 +27,8 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Attack 3", "Combo3"],
       ["Finisher", "Combo4"],
       ["Shield blow", "ShieldBlow"],
+      ["Dodge Shot", "DodgeShot"],
+      ["Air Snipe", "AirSnipe"],
     ],
   ],
   [
@@ -79,6 +95,22 @@ export const PHASES: Record<string, Phases> = {
   },
   IdleSheathe: { cuts: [13], names: [TO_HIP, "Hands down"] },
   IdleDraw: { cuts: [17], names: ["Step back, reach", "Mace up"] },
+  DodgeShot: {
+    cuts: [5, 16, 20, 28],
+    names: ["Land", "Draw, still", "Thrown back", "Side lunge", "Ready"],
+  },
+  AirRain: {
+    cuts: [3, 10, 27, 32],
+    names: ["Crouch", "Spring", "Arrows", "Fall", "Landing"],
+  },
+  AirSnipe: {
+    cuts: [5, 29, 63, 79],
+    names: ["Crouch", "Five saltos", "Aim", "Fall", "Landing"],
+  },
+  ArrowShower: {
+    cuts: [6, 14, 134],
+    names: ["Lunge", "Draw", "Arrows", "Ready"],
+  },
   Jump: { cuts: [7, 17], names: ["Take-off", "In the air", "Landing"] },
 };
 
@@ -89,39 +121,48 @@ export const MONSTERS: readonly Monster[] = [
   ["Ox (boss)", "boss"],
 ];
 
-export const NEW_HIT: Omit<Hit, "f"> = {
-  r: 2.5,
-  ahead: 1.2,
-  arc: 120,
+/** The hit effects: name, what the monster does, and the speeds each starts with. */
+export const HIT_EFFECTS: Record<
+  HitEffect,
+  { name: string; hint: string; made: Throw }
+> = {
+  stagger: {
+    name: "Stagger",
+    hint: "Reels, stays where it is",
+    made: { effect: "stagger", launch: 0, push: 0 },
+  },
+  float: {
+    name: "Float",
+    hint: "Reels, then goes up; hardly moves back",
+    made: { effect: "float", launch: 6.5, push: 0.6 },
+  },
+  blow: {
+    name: "Blow away",
+    hint: "Flies far back",
+    made: { effect: "blow", launch: 6, push: 16 },
+  },
+};
+
+/** A hit marked on a move that has none; what the move hits with gives it a shape (ANCHOR_SHAPES). */
+export const NEW_HIT: Omit<Hit, "type" | "f" | "on" | "shape"> = {
   dmg: 60,
-  launch: 0,
-  push: 3,
+  ...HIT_EFFECTS.stagger.made,
 };
 /** A hit this hard lands with the heavy hit's sound and shake. */
 export const HEAVY_HIT_DMG = 120;
 
 export const HIT_FIELDS: readonly HitField[] = [
   { key: "dmg", label: "Damage", range: { min: 0, max: 400, step: 5 } },
-  {
-    key: "r",
-    label: "Size",
-    range: { min: 0.3, max: 8, step: 0.1 },
-    unit: "m",
-  },
-  {
-    key: "ahead",
-    label: "Ahead",
-    range: { min: -2, max: 8, step: 0.1 },
-    unit: "m",
-  },
-  {
-    key: "arc",
-    label: "Arc",
-    range: { min: 10, max: 360, step: 5 },
-    unit: "°",
-  },
-  { key: "launch", label: "Launch", range: { min: 0, max: 14, step: 0.5 } },
-  { key: "push", label: "Push", range: { min: 0, max: 10, step: 0.5 } },
+];
+/** For a hit that keeps striking. */
+export const TICK_FIELDS: readonly TickField[] = [
+  { key: "every", label: "Every", range: { min: 0.05, max: 1, step: 0.01 } },
+  { key: "secs", label: "Duration", range: { min: 0.2, max: 10, step: 0.1 } },
+];
+/** For the effects that throw the monster. */
+export const THROW_FIELDS: readonly HitField[] = [
+  { key: "launch", label: "Height", range: { min: 2, max: 14, step: 0.5 } },
+  { key: "push", label: "Push", range: { min: 0, max: 25, step: 0.2 } },
 ];
 
 export const SPEED_RANGE: Range = { min: 0.1, max: 2, step: 0.05 };
@@ -137,14 +178,4 @@ export const GRAPH = {
   grid: [0.25, 0.5, 1, 2, 4],
   minSpeed: 0.1,
   maxSpeed: 4,
-} as const;
-
-export const XRAY_COLORS = {
-  game: 0xffb040,
-  mine: 0x40e0ff,
-  muted: 0x8a8a8a,
-  struck: 0xff3b3b,
-  hero: 0x5cff7a,
-  foe: 0xff8a30,
-  shot: 0xfff060,
 } as const;
