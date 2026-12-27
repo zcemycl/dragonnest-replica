@@ -24,22 +24,6 @@ export const CLASSES: ClassDef[] = [
     tint: T.gold,
     model: "models/cleric.glb",
     blurb: "Shield first, sermon second, lightning third.",
-    costumes: [
-      {
-        id: "robe",
-        name: "Morning Robe",
-        note: "White coat with gold trim, long tails and a stiff diamond mantle",
-        model: "models/cleric.glb",
-        swatch: [0xeeeef3, 0xd6c094],
-      },
-      {
-        id: "uniform",
-        name: "Academy Uniform",
-        note: "Navy vest, white shirt, tie and trousers",
-        model: "models/cleric_uniform.glb",
-        swatch: [0x2a3150, 0xe8572e],
-      },
-    ],
     look: {
       skin: 0xffdfc8,
       hair: 0xece2c4,
