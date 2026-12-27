@@ -208,7 +208,7 @@ export const CLASSES: ClassDef[] = [
       {
         name: "Sniper Stand",
         ribbon: "Shot",
-        desc: "Hold your ground and shoot 20 arrows, leaning back into every draw. Each goes through every foe in its way. You stay on the spot until they are spent; press the key again or dodge to leave early.",
+        desc: "Hold your ground and shoot 20 arrows: she draws by herself, and each goes when you let go of the attack. Each goes through every foe in its way. You stay on the spot until they are spent; press the key again or dodge to leave early.",
         cd: 18,
         tint: T.leaf,
         anim: "SniperStand",

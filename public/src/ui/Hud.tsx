@@ -372,6 +372,7 @@ function Controls() {
     [["[", "]"], "Turn speed"],
     [["Click"], "Attack"],
     [["Shift"], "Dodge (or tap a direction twice)"],
+    [["Right click"], "In a dodge: Air Snipe (archer)"],
     [["Space"], "Jump"],
     [["Tab"], "Put away / draw weapon"],
     [["1", "="], "Skills"],

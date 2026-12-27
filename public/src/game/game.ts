@@ -42,6 +42,7 @@ import {
   SHOT_RADIUS,
   SNIPER,
   AIR_RAIN,
+  AIR_SNIPE,
   ARROW_SHOWER,
   HIT_TYPES,
   XRAY_COLORS,
@@ -139,6 +140,8 @@ interface Shot {
   spin?: number;
   /** Lobbed high: it strikes nothing on the way, only where it comes down. */
   lob?: boolean;
+  /** Falling to this height, it levels off and flies on. */
+  level?: number;
   hostile?: boolean;
   trail?: number;
   floor?: boolean;
@@ -201,6 +204,15 @@ const WAVES: FoeKind[][] = [
 ];
 /** Seconds the caster is committed to each kind of step. */
 /** How high an Air Rain has her at a frame of its clip (art: archer01/draw.py, ar_height). */
+/** How high an Air Snipe has her at a frame of its clip. */
+function airSnipeHeight(f: number) {
+  const { off, top, fall, touch, up, sink } = AIR_SNIPE;
+  if (f <= off || f >= touch) return 0;
+  if (f <= top) return up * (1 - (1 - (f - off) / (top - off)) ** 2.2);
+  if (f <= fall) return up - sink * ((f - top) / (fall - top)) ** 2;
+  return (up - sink) * (1 - ((f - fall) / (touch - fall)) ** 2);
+}
+
 function airRainHeight(f: number, from = 0) {
   const { off, top, end, touch, up, sink } = AIR_RAIN;
   if (f >= touch) return 0;
@@ -275,6 +287,8 @@ const LOOK = { side: 1.05, up: 0.6, down: 0.3 };
 const RUSH_TURN = 5;
 /** Up and down has its own slow speed, untouched by the mouse speed setting: radians per pixel, and a top speed in rad/s. */
 const TILT = { step: 0.00035, max: 0.5 };
+/** How far down the view tilts while an Air Snipe is aimed (radians). */
+const SNIPE_DOWN = 0.9;
 /** How far right of the hero the camera sits, as a share of its distance, so the hero never covers the aim. */
 const SHOULDER = 0.2;
 /** Radians the view turns left or right per pixel of mouse travel, for each step of the mouse speed setting. */
@@ -380,7 +394,6 @@ export class Game {
   } | null = null;
   /** Fast clicking speeds the bow up: when the last click came, and the pace it asks for. */
   private readonly click = { at: 0, pace: BOW.pace as number };
-  /** The archer's last dodge while a click can still turn it into a Dodge Shot: where the shot would take her, the run that moves her, seconds left, and whether the click came. */
   /** The archer's dodge while a second press can still make it a salto: the way that dodge went, seconds left, and the way asked for. */
   private leap: {
     way: number;
@@ -388,6 +401,13 @@ export class Game {
     left: number;
     next: number | null;
   } | null = null;
+  /** The archer's last dodge (or salto) while a right click can still turn it into an Air Snipe: seconds left, whether the click came, and the way that dodge went. */
+  private snipe: { left: number; asked: boolean; way: number } | null = null;
+  /** The cast that is an Air Snipe whose arrow has gone: still in the air, an air skill may follow it. */
+  private snipeFall = 0;
+  /** An Air Snipe up to its release: the view turns and tilts freely. foe: whom it is turned to until the player moves it. */
+  private snipeAim: { foe: Foe | null; fire: boolean } | null = null;
+  /** The archer's last dodge while a click can still turn it into a Dodge Shot: where the shot would take her, the run that moves her, seconds left, and whether the click came. */
   private dodged: {
     to: THREE.Vector3;
     run?: Task;
@@ -779,6 +799,8 @@ export class Game {
     // a move cut off by the end of the last run
     this.castId = this.swingId = 0;
     this.bow = this.dodged = this.leap = null;
+    this.snipe = null;
+    this.snipeAim = null;
     this.onInterrupt = [];
     this.clocks = [];
     this.due = [];
@@ -1250,8 +1272,9 @@ export class Game {
     this.tilt = clamp(
       clamp(want, this.camPitch - 0.05, this.camPitch + 0.05),
       -LOOK.up,
-      LOOK.down,
+      this.snipeAim ? SNIPE_DOWN : LOOK.down,
     );
+    if (this.snipeAim && dy) this.snipeAim.foe = null; // the player aims now
   }
   /** Where the camera belongs and which way it looks: behind the hero and over the right shoulder (straight behind him with debug mode's windows open). */
   private view() {
@@ -1300,6 +1323,20 @@ export class Game {
     }
     return { point: eye.addScaledVector(dir, t), foe };
   }
+  /** Turns and tilts the view so that the crosshair rests on a foe. */
+  private lookAtFoe(f: Foe) {
+    if (this.debugTools.lab) return;
+    const { eye } = this.view(), // over her shoulder, so not the way she herself sees it
+      dx = f.pos.x - eye.x,
+      dz = f.pos.z - eye.z,
+      y = f.pos.y + f.rig.spec.scale * 0.8;
+    this.camYaw = Math.atan2(dx, dz);
+    this.tilt = clamp(
+      Math.atan2(eye.y - y, Math.hypot(dx, dz)),
+      -LOOK.up,
+      SNIPE_DOWN,
+    );
+  }
   /** Turns the hero to the crosshair and remembers the spot for skills that land somewhere. */
   private takeAim() {
     const p = this.aimed.copy(this.aim(0.4).point),
@@ -1343,7 +1380,8 @@ export class Game {
       this.orb.yaw += by;
       return this.faceView();
     }
-    if (this.rooted) {
+    if (this.snipeAim) this.snipeAim.foe = null;
+    if (this.rooted && !this.snipeAim) {
       const now = wrapAngle(this.camYaw - this.anchor),
         max = Math.max(LOOK.side, Math.abs(now));
       by = clamp(now + by, -max, max) - now;
@@ -1646,6 +1684,8 @@ export class Game {
   private interrupt() {
     const id = this.castId || this.swingId;
     this.bow = this.dodged = this.leap = null;
+    this.snipe = null;
+    this.snipeAim = null;
     this.endSniper();
     if (!id || this.cut > 0) return; // the awakening's cut-in plays out
     this.timers = this.timers.filter((t) => t.owner !== id);
@@ -1663,6 +1703,12 @@ export class Game {
     this.carried.release();
   }
 
+  /** Her Air Snipe's arrow has gone and she is still coming down. */
+  private get snipeFalling() {
+    return (
+      !!this.castId && this.castId === this.snipeFall && this.heroPos.y > 0.01
+    );
+  }
   private get showering() {
     return !!this.castId && this.castId === this.showerId;
   }
@@ -2064,6 +2110,10 @@ export class Game {
   }
   /** A click of the attack: kept until the move under way is done. */
   private press() {
+    if (this.snipeAim) {
+      this.snipeAim.fire = true; // the Air Snipe's arrow, before its time is up
+      return;
+    }
     if (this.dodged && !this.debugTools.only) {
       this.dodged.shot = true;
       return;
@@ -2080,7 +2130,8 @@ export class Game {
   }
   /** The second of two quick clicks in a jump: Air Rain from where she is, when it is ready. */
   private rainOnDoubleClick() {
-    if (this.hero?.clipName !== "Jump" || this.heroPos.y <= 0.01) return false;
+    const airborne = this.hero?.clipName === "Jump" || this.snipeFalling;
+    if (!airborne || this.heroPos.y <= 0.01) return false;
     const slot = this.def.skills.findIndex((s) => s.anim === AIR_RAIN.clip),
       now = performance.now();
     if (slot < 0 || this.cds[slot] > 0) return false;
@@ -2106,6 +2157,7 @@ export class Game {
   }
   /** Moves the shot on, and lets the arrow go when the clip does. */
   private stepBow(dt: number) {
+    if (this.sniper) return this.stepSniperShot(dt);
     const hero = this.hero!,
       b = this.bow;
     if (!b) return;
@@ -2118,51 +2170,90 @@ export class Game {
       this.bow = null;
       return;
     }
-    if (b.loosed) b.since += dt;
     if (b.t >= 1) {
       b.hold -= dt;
-      if (this.sniper?.left === 0) this.endSniper(); // the last arrow has gone
       if (b.hold <= 0) this.bow = null;
       return;
     }
     const quick = performance.now() - this.click.at < BOW.shot * 1000;
     b.t = Math.min(
       1,
-      b.t +
-        (dt *
-          (quick ? this.click.pace : BOW.pace) *
-          (this.sniper ? SNIPER.pace : 1)) /
-          BOW.shot,
+      b.t + (dt * (quick ? this.click.pace : BOW.pace)) / BOW.shot,
     );
     if (b.t >= BOW.loose && !b.loosed) {
       b.loosed = true;
-      if (this.sniper) {
-        this.sniper.left--;
-        const { speed, size, life } = SNIPER;
-        this.looseArrow({
-          dmg: this.sniper.dmg,
-          speed,
-          size,
-          life,
-          pierce: true,
-          tint: SNIPER.tint as Tint,
-        });
-        this.fx.ring(this.heroPos, 2, SNIPER.tint as Tint, 0.35);
-        this.shake(0.08);
-      } else this.looseArrow();
+      this.looseArrow();
     }
   }
   /**
-   * How far through the bow's clip she is (0-1), or null with no shot under way. In the Sniper Stand the clip is re-timed:
-   * the draw speeds up into the release, and then she whips back to the start of the next draw.
+   * The Sniper Stand's shot keeps its own rhythm: she draws by herself from the lunge to the full draw and holds it there.
+   * Letting go of the attack looses the arrow (let go sooner, it goes as soon as she is drawn), she is back in a flash, and
+   * draws again.
+   */
+  private stepSniperShot(dt: number) {
+    const hero = this.hero!,
+      sniper = this.sniper!,
+      { draw, snap, back, speed, size, life } = SNIPER,
+      { loose } = BOW,
+      down = this.mouse || this.keys.has("KeyJ");
+    if (down) this.queued = true;
+    // still sinking into the lunge, or something else has her
+    if (!this.heroAlive || this.ended || hero.playing || this.busy > 0) {
+      this.bow = null;
+      return;
+    }
+    const b = (this.bow ??= { t: 0, loosed: false, hold: 0, since: 0 });
+    if (b.loosed) {
+      b.since += dt;
+      if (b.since < back) return;
+      if (!sniper.left) {
+        this.bow = null;
+        this.endSniper(); // the last arrow has gone
+      } else this.bow = { t: 0, loosed: false, hold: 0, since: 0 };
+      return;
+    }
+    b.since += dt;
+    const was = b.t;
+    b.t = loose * clamp((b.since - (draw - snap)) / snap);
+    if (was < loose && b.t >= loose) this.sniperStomp();
+    if (b.t < loose || down || !this.queued) return;
+    this.queued = false;
+    b.loosed = true;
+    b.since = 0;
+    sniper.left--;
+    this.looseArrow({
+      dmg: sniper.dmg,
+      speed,
+      size,
+      life,
+      pierce: true,
+      tint: SNIPER.tint as Tint,
+    });
+    this.fx.ring(this.heroPos, 2, SNIPER.tint as Tint, 0.35);
+    this.shake(0.08);
+  }
+  /** The weight of the draw lands: rocks and dust burst out of the ground in front of her, which cracks. */
+  private sniperStomp() {
+    const fx = this.fx,
+      front = forward(this.yaw, 1.3).add(this.heroPos).setY(0);
+    fx.debris(front, 16, 7, 0x8a7c68);
+    fx.debris(front, 8, 4, 0x5c5246);
+    fx.puff(front, 8, 1.3, 0xc8b898);
+    fx.decal("crack", front, 1.5, SNIPER.tint[1], 0.9);
+    fx.ring(front, 1.8, SNIPER.tint as Tint, 0.25);
+    sfx.boom(0.3);
+    this.shake(0.16);
+  }
+  /**
+   * How far through the bow's clip she is (0-1), or null with no shot under way. In the Sniper Stand, after the release she
+   * whips back to the start of the next draw instead of playing the clip out.
    */
   private armsAt() {
     const b = this.bow;
     if (!b || !this.sniper) return b?.t ?? null;
-    const { snap, back } = SNIPER,
-      { loose } = BOW;
-    if (!b.loosed) return loose * Math.min(1, b.t / loose) ** snap;
-    const u = Math.min(1, b.since / back);
+    if (!b.loosed) return b.t;
+    const { loose } = BOW,
+      u = Math.min(1, b.since / SNIPER.back);
     return loose + (1 - loose) * (1 - (1 - u) ** 2);
   }
   /** The Sniper Stand's look: the bow and arrow darken to green as she draws, and green light rises round her feet. */
@@ -2171,7 +2262,7 @@ export class Game {
       drawing = !!this.sniper && !!b && !b.loosed;
     this.hero!.tintBow(
       SNIPER.green,
-      drawing ? clamp((b.t / BOW.loose) * 2) : 0,
+      drawing ? clamp((b.since / SNIPER.draw) * 2) : 0, // it gathers while she waits
     );
     if (!this.sniper) return;
     const t = SNIPER.tint as Tint;
@@ -2630,6 +2721,8 @@ export class Game {
     });
     this.castId = this.swingId = 0;
     this.bow = this.dodged = this.leap = null;
+    this.snipe = null;
+    this.snipeAim = null;
     this.endGuard();
     this.endSniper();
     this.rooted = this.airCast = this.queued = false;
@@ -2749,6 +2842,9 @@ export class Game {
             shot: false,
           }
         : null;
+    this.snipe = this.hero!.hasClip(AIR_SNIPE.clip)
+      ? { left: dur + AIR_SNIPE.late, asked: false, way: yaw }
+      : null;
     this.leap = this.hero!.hasClip(SALTO.clip)
       ? {
           way: yaw,
@@ -2757,6 +2853,139 @@ export class Game {
           next: null,
         }
       : null;
+  }
+  /** A right click in or just after a dodge asks for the Air Snipe; false: there is no dodge to take it. */
+  private askSnipe() {
+    if (!this.snipe || this.debugTools.only) return false;
+    this.snipe.asked = true;
+    return true;
+  }
+  /** The right click waits here for the dodge to land. */
+  private stepSnipe(dt: number) {
+    const s = this.snipe;
+    if (!s) return;
+    s.left -= dt;
+    if (!this.heroAlive || this.ended || this.guardT > 0 || this.rooted)
+      this.snipe = null;
+    else if (s.asked && this.busy <= 0 && this.heroPos.y <= 0.01)
+      this.airSnipe();
+    else if (!s.asked && s.left <= 0) this.snipe = null;
+  }
+  /** Up, two saltos backward, a second in the air to aim, one arrow, and down. */
+  private airSnipe() {
+    const hero = this.hero!,
+      {
+        clip,
+        name,
+        dur,
+        frames,
+        off,
+        top,
+        shift,
+        loose,
+        dmg,
+        speed,
+        size,
+        life,
+        level,
+      } = AIR_SNIPE,
+      H = this.heroPos,
+      way = this.snipe?.way ?? this.yaw; // the spins carry her on the way she dodged
+    this.snipe = this.leap = this.dodged = this.bow = null;
+    this.queued = false;
+    this.followView();
+    // she turns to the nearest foe, and the crosshair goes onto it
+    let foe: Foe | null = null,
+      near = Infinity;
+    for (const f of this.foes) {
+      const d = Math.hypot(f.pos.x - H.x, f.pos.z - H.z);
+      if (f.alive && d < near) [foe, near] = [f, d];
+    }
+    if (foe && !this.debugTools.lab)
+      this.camYaw = Math.atan2(foe.pos.x - H.x, foe.pos.z - H.z);
+    this.yaw = this.anchor = this.camYaw;
+    this.snipeAim = { foe, fire: false };
+    hero.stop();
+    hero.skill(clip, dur);
+    this.busy = this.attackLock = dur - 0.15;
+    this.swingId = 0;
+    const id = ++this.ids;
+    this.castId = id;
+    this.onInterrupt = [];
+    this.rooted = this.airCast = true;
+    this.vy = 0;
+    sfx.dodge();
+    this.fx.puff(H, 8, 1.5);
+    let shot = false,
+      gone = 0; // how much of the way the saltos have carried her
+    this.as({ owner: id, clock: this.startClock(clip, dur) }, () => {
+      this.run(
+        dur - 0.05,
+        () => {
+          let f = hero.currentAt * frames;
+          // a click while she hangs: on to the release, and she starts down at once
+          if (this.snipeAim?.fire && f < top) this.snipeAim.fire = false;
+          if (this.snipeAim?.fire && f < loose) {
+            const skipped = ((loose - f) / frames) * dur;
+            hero.scrub(loose / frames);
+            task.t += skipped;
+            this.busy -= skipped;
+            this.attackLock -= skipped;
+            f = loose;
+          }
+          H.y = airSnipeHeight(f);
+          const spun = clamp((f - off) / (top - off));
+          H.addScaledVector(forward(way, shift), spun - gone);
+          gone = spun;
+          if (shot) return;
+          const on = this.snipeAim?.foe;
+          if (on?.alive) this.lookAtFoe(on);
+          this.takeAim(); // she faces whatever the crosshair is on
+          if (f < loose) return;
+          shot = true;
+          this.snipeAim = null;
+          this.snipeFall = id;
+          this.tilt = Math.min(this.tilt, LOOK.down);
+          const p =
+              hero.nodeWorld("Bow_Rest", new THREE.Vector3()) ??
+              this.chest().add(forward(this.yaw, 0.7)),
+            vel = this.aimed.clone().sub(p).setLength(speed),
+            t = this.def.tint;
+          sfx.shot();
+          this.fx.flash(p, t, 1.6);
+          this.shake(0.12);
+          this.shoot({
+            mesh: this.missile("arrow", t, size),
+            pos: p,
+            vel,
+            dmg,
+            tint: t,
+            life,
+            level,
+            trail: 4,
+            pierce: new Set(),
+          });
+        },
+        () => {
+          H.y = 0;
+          this.airCast = this.rooted = false;
+          this.castId = 0;
+          this.fx.puff(H, 6, 1.2);
+        },
+      );
+      const task = this.tasks[this.tasks.length - 1];
+    });
+    if (!this.debugTools.looping)
+      hud.set({
+        banner: {
+          id: ++this.ids,
+          name,
+          ribbon: "Shot",
+          kind: "rain",
+          tint: this.def.tint,
+          awakening: false,
+        },
+      });
   }
   /** A second dodge press waits here for the cartwheel to land. */
   private stepLeap(dt: number) {
@@ -2782,6 +3011,7 @@ export class Game {
       { clip, dur, busy, len, height, off, down } = SALTO,
       H = this.heroPos;
     this.leap = this.dodged = this.bow = null;
+    this.snipe = null;
     this.queued = false;
     this.swingId = 0;
     this.tasks = this.tasks.filter((t) => t !== cartwheel);
@@ -2792,6 +3022,9 @@ export class Game {
     this.yaw = this.camYaw;
     hero.stop();
     hero.play("salto", dur, false, wrapAngle(way - this.yaw));
+    this.snipe = hero.hasClip(AIR_SNIPE.clip)
+      ? { left: dur + AIR_SNIPE.late, asked: false, way }
+      : null;
     sfx.dodge();
     this.fx.puff(H, 6, 1.2);
     this.airCast = true; // the height is the salto's own, not gravity's
@@ -2922,7 +3155,7 @@ export class Game {
       this.frozen ||
       !this.heroAlive ||
       this.ended ||
-      this.rooted ||
+      (this.rooted && !this.snipeFalling) ||
       this.cut > 0 ||
       this.guardT > 0
     )
@@ -2932,6 +3165,10 @@ export class Game {
         ? this.def.awakening
         : this.def.skills[slot];
     if (!skill || (ult ? this.gauge < 100 : this.cds[slot] > 0)) return;
+    if (this.snipeFalling) {
+      if (skill.anim !== AIR_RAIN.clip) return; // only an air skill follows
+      this.interrupt();
+    }
     this.takeAim();
     // Air Rain called in a jump: she is off the floor already, so its crouch and spring-off are left out
     const skip =
@@ -4184,9 +4421,11 @@ export class Game {
     if (this.ended) this.endSniper();
     this.stepBow(dt);
     this.stepDodged(dt);
+    this.stepSnipe(dt);
     this.stepLeap(dt);
     if (
       (this.mouse || this.keys.has("KeyJ") || this.queued) &&
+      !this.sniper && // her Sniper Stand draws and looses by itself (stepSniperShot)
       this.busy <= 0 && // as attackNow asks, or the click would be spent on nothing
       !this.shooting
     ) {
@@ -4321,6 +4560,10 @@ export class Game {
       s.life -= dt;
       if (s.gravity) s.vel.y -= s.gravity * dt;
       s.pos.addScaledVector(s.vel, dt);
+      if (s.level !== undefined && s.vel.y < 0 && s.pos.y <= s.level) {
+        s.pos.y = s.level;
+        s.vel.y = 0;
+      }
       s.mesh.position.copy(s.pos);
       if (s.spin) {
         s.mesh.rotation.x += s.spin * dt;
@@ -4821,6 +5064,7 @@ export class Game {
     });
     on(this.canvas, "mousedown", (e) => {
       if (!playing()) return;
+      if (e.button === 2 && this.askSnipe()) return;
       if (this.orbiting) {
         this.drag = true;
         const right = e.button === 2;

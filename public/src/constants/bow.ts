@@ -69,10 +69,12 @@ export const SNIPER = {
   /** Waiting with her weight on the left leg, and one shot, as long as the plain one. */
   clip: "SniperStand",
   shot: "SniperShot",
-  /** Her shots here against the plain ones: slower, so that the shift of her weight can be seen. */
-  pace: 2 / 3,
-  /** How hard the draw speeds up into the release (1: even; higher: slow to start, then a whip), and seconds after it to be back at the start of the next draw. */
-  snap: 2.6,
+  /**
+   * Her own rhythm, no click needed: seconds from the start of a draw to the full draw, of which the last `snap` are the whole
+   * move there (she waits in the lunge before it), and after the release seconds to be back.
+   */
+  draw: 1,
+  snap: 0.5,
   back: 0.1,
   /** Seconds she takes to sink into the lunge. */
   plant: 0.2,
@@ -140,4 +142,35 @@ export const ARROW_SHOWER = {
   gravity: 20,
   size: 1.2,
   burst: 1.1,
+} as const;
+
+/**
+ * Air Snipe: a right click in or just after any dodge. She springs up, turns five backward saltos in a second, hangs up to 1.5 s while
+ * she aims, looses one arrow that goes through everything (on a click, or by itself at the end), and lands (art: archer01/draw.py, "Air snipe").
+ * The clip holds the pose only; the game raises her. Frames are the clip's, the same as in draw.py.
+ */
+export const AIR_SNIPE = {
+  name: "Air Snipe",
+  clip: "AirSnipe",
+  frames: 89,
+  dur: 89 / 24,
+  /** Frames at which her feet leave the floor, she is at the top, the arrow goes, she starts to fall and she is down. */
+  off: 5,
+  top: 29,
+  loose: 63,
+  fall: 65,
+  touch: 79,
+  /** Metres the saltos carry her, the way the dodge before them went. */
+  shift: 5,
+  /** Metres up at the top, and how many of them she sinks while she hangs. */
+  up: 4.5,
+  sink: 0.2,
+  /** Seconds after the dodge in which the right click still counts. */
+  late: 0.25,
+  /** The arrow: damage, speed (m/s), size, seconds it flies, and the height (m) at which a falling one levels off. */
+  dmg: 300,
+  speed: 90,
+  size: 1.8,
+  life: 6,
+  level: 1,
 } as const;

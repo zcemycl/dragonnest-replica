@@ -30,6 +30,7 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Finisher", "Combo4"],
       ["Shield blow", "ShieldBlow"],
       ["Dodge Shot", "DodgeShot"],
+      ["Air Snipe", "AirSnipe"],
     ],
   ],
   [
@@ -103,6 +104,10 @@ export const PHASES: Record<string, Phases> = {
   AirRain: {
     cuts: [3, 10, 27, 32],
     names: ["Crouch", "Spring", "Arrows", "Fall", "Landing"],
+  },
+  AirSnipe: {
+    cuts: [5, 29, 63, 79],
+    names: ["Crouch", "Five saltos", "Aim", "Fall", "Landing"],
   },
   ArrowShower: {
     cuts: [6, 14, 134],
