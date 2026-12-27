@@ -67,7 +67,7 @@ function Skills({ game }: { game: Game }) {
             Z
           </span>
           <span className="mt-1 text-xs tabular-nums">
-            {page + 1}/{pages}
+            {c.modes?.[page] ?? `${page + 1}/${pages}`}
           </span>
         </button>
       )}
@@ -387,7 +387,7 @@ function Controls() {
     [["Space"], "Jump"],
     [["Tab"], "Put away / draw weapon"],
     [["1", "="], "Skills"],
-    [["Z"], "Switch skill row"],
+    [["Z"], "Switch mode (skill row)"],
     [["Esc"], debugMode ? "Windows and mouse" : "Pause"],
   ];
   return (

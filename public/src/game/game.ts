@@ -43,6 +43,7 @@ import {
   SNIPER,
   AIR_RAIN,
   WHIRL_DASH,
+  EAGLE_DIVE,
   AIR_SNIPE,
   ARROW_SHOWER,
   HIT_TYPES,
@@ -245,6 +246,10 @@ const LOCK: Record<StepKind, (s: Step) => number> = {
   rain: () => AIR_RAIN.dur - 0.05, // the clip starts with the lead-in
   shower: () => ARROW_SHOWER.dur - 0.05,
   drill: () => WHIRL_DASH.spring + WHIRL_DASH.drill + WHIRL_DASH.land - 0.05,
+  dive: () => {
+    const { spin, drop, plant, flip, stand } = EAGLE_DIVE;
+    return spin + drop + plant + flip + stand - 0.05;
+  },
   vortex: () => 0.55,
   volley: (s) => 0.25 + (s.n ?? 1) * 0.035,
   roller: () => 0.5,
@@ -2131,7 +2136,7 @@ export class Game {
       this.dodged.shot = true;
       return;
     }
-    if (this.rainOnDoubleClick()) return;
+    if (this.diveOnClick() || this.rainOnDoubleClick()) return;
     const now = performance.now(),
       gap = (now - this.click.at) / 1000;
     this.click.at = now;
@@ -2140,6 +2145,18 @@ export class Game {
         ? clamp((BOW.shot / gap) * 1.15, BOW.pace, BOW.fastest) // a little ahead of the clicks, so none is lost
         : BOW.pace;
     this.queued = true;
+  }
+  /** A click in a jump with its row of the bar up: Eagle Dive, when it is ready. */
+  private diveOnClick() {
+    if (this.hero?.clipName !== "Jump" || this.heroPos.y <= 0.01) return false;
+    const slot = this.def.skills.findIndex((s) => s.anim === EAGLE_DIVE.clip),
+      skill = this.def.skills[slot];
+    if (!skill || skill.row !== hud.get().page || this.cds[slot] > 0)
+      return false;
+    this.bow = null;
+    this.queued = false;
+    this.cast(slot);
+    return true;
   }
   /** The second of two quick clicks in a jump: Air Rain from where she is, when it is ready. */
   private rainOnDoubleClick() {
@@ -2451,6 +2468,104 @@ export class Game {
           fx.ghost(hero.root, t, 0.3);
           fx.motes(H.clone().setY(H.y + 0.9), t, 4, 0.6, 2);
           sfx.swing();
+        }
+      },
+      () => {
+        H.y = 0;
+        this.vy = 0;
+        this.airCast = false;
+        hero.scrub(1);
+      },
+    );
+  }
+  /**
+   * Eagle Dive: up and forward through a somersault, down on the spot ahead in a Y, then a backflip off the floor, hitting
+   * from start to end. The clip is scrubbed to keep its pose with her height.
+   */
+  private eagleDive(s: Step, t: Tint) {
+    const E = EAGLE_DIVE,
+      { fx, heroPos: H } = this,
+      hero = this.hero!,
+      yaw = this.yaw,
+      from = H.y, // above the floor: called in a jump
+      top = Math.max(E.up, from + 0.6),
+      falls = E.spin + E.drop,
+      leaves = falls + E.plant,
+      lands = leaves + E.flip,
+      whole = lands + E.stand - 0.05;
+    let time = 0,
+      next = 0,
+      went = 0,
+      stamped = false;
+    this.airCast = true;
+    this.vy = 0;
+    sfx.swing(true);
+    fx.puff(H, 8, 1.5);
+    fx.ring(H, 2, t);
+    const mix = (a: number, b: number, k: number) => a + (b - a) * clamp(k);
+    const stamp = () => {
+      fx.decal("crack", H, E.burst, t[1], 0.9);
+      fx.ring(H, E.burst * 1.2, t, 0.35);
+      fx.puff(H, 12, 1.8);
+      sfx.boom(1.2);
+      this.shake(0.5);
+      this.post.kick(0.25);
+      this.area(H, E.burst, s.dmg, {
+        launch: 6,
+        push: 6,
+        tint: t,
+        heavy: true,
+      });
+    };
+    this.run(
+      whole,
+      (_k, dt) => {
+        time += dt;
+        // how far along the ground she is by now, counted forward from where she began
+        let gone: number, frame: number;
+        if (time < E.spin) {
+          const k = time / E.spin;
+          H.y = mix(from, top, 1 - (1 - k) ** 2);
+          gone = E.ahead * k;
+          frame = E.top * k;
+        } else if (time < falls) {
+          const k = (time - E.spin) / E.drop;
+          H.y = top * (1 - k * k);
+          gone = E.ahead + E.dive * k;
+          frame = mix(E.top, E.hit, k);
+        } else if (time < leaves) {
+          H.y = 0;
+          gone = E.ahead + E.dive;
+          frame = mix(E.hit, E.bounce, (time - falls) / E.plant);
+        } else {
+          const k = clamp((time - leaves) / E.flip);
+          H.y = 4 * E.hop * k * (1 - k);
+          gone = E.ahead + E.dive - E.back * k;
+          frame =
+            time < lands
+              ? mix(E.bounce, E.down, k)
+              : mix(E.down, E.frames, (time - lands) / E.stand);
+        }
+        H.addScaledVector(forward(yaw, 1), gone - went);
+        went = gone;
+        this.inside(H);
+        hero.scrub(Math.min(frame, E.frames - 0.01) / E.frames);
+        if (!stamped && time >= falls) {
+          stamped = true;
+          stamp();
+        }
+        while (time >= next * E.every) {
+          next++;
+          const low = H.clone().setY(H.y + 0.2);
+          this.strike(beam(low, low.clone().setY(H.y + 1.7), E.r), E.tick, {
+            push: 2,
+            tint: t,
+            from: H.clone(),
+          });
+          if (H.y > 0) {
+            fx.ghost(hero.root, t, 0.3);
+            sfx.swing();
+          }
         }
       },
       () => {
@@ -3791,6 +3906,10 @@ export class Game {
       }
       case "drill": {
         this.whirlDash(s, t);
+        break;
+      }
+      case "dive": {
+        this.eagleDive(s, t);
         break;
       }
       case "ward": {

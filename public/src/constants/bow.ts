@@ -177,6 +177,41 @@ export const WHIRL_DASH = {
 } as const;
 
 /**
+ * Eagle Dive (combat mode): she springs up turning a front somersault, opens into a Y (arms spread up, both legs straight to the ground),
+ * dives, and on hitting the floor flips back off it (art: archer01/draw.py, "Eagle dive"). The whole move hits.
+ * A click in a jump calls it, on its row of the bar. The clip holds the pose only; the game moves her. Frames are the clip's, the same as in draw.py.
+ * The stamp's damage: the skill's step; the other hits': here.
+ */
+export const EAGLE_DIVE = {
+  clip: "EagleDive",
+  frames: 40,
+  /** Frames: she is at the top in the Y, she hits the floor, she leaves it again, and her feet are back down. */
+  top: 12,
+  hit: 18,
+  bounce: 21,
+  down: 32,
+  /** Seconds to each of those from the one before, and to stand again. */
+  spin: 0.4,
+  drop: 0.22,
+  plant: 0.1,
+  flip: 0.45,
+  stand: 0.25,
+  /** Metres up at the top (more when called high in a jump), and at the top of the backflip. */
+  up: 3,
+  hop: 1.3,
+  /** Metres ahead she goes in the somersault and in the dive, and back in the backflip. */
+  ahead: 2.3,
+  dive: 1,
+  back: 2,
+  /** Seconds between the hits all through the move, their damage, and the reach round her (m). */
+  every: 0.1,
+  tick: 18,
+  r: 0.9,
+  /** Reach of the stamp where she lands (m). */
+  burst: 2.6,
+} as const;
+
+/**
  * Air Snipe: a right click in or just after any dodge. She springs up, turns five backward saltos in a second, hangs up to 1.5 s while
  * she aims, looses one arrow that goes through everything (on a click, or by itself at the end), and lands (art: archer01/draw.py, "Air snipe").
  * The clip holds the pose only; the game raises her. Frames are the clip's, the same as in draw.py.

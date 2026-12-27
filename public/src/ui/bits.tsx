@@ -52,6 +52,13 @@ const PATHS: Record<StepKind, ReactNode> = {
       <path d="M5 11c3 3 8-1 6-4M10 16c3 3 8-1 6-4" />
     </>
   ),
+  dive: (
+    <>
+      <path d="m5 3 7 8 7-8" />
+      <path d="M12 11v10" />
+      <path d="m8 17 4 4 4-4" />
+    </>
+  ),
   ward: (
     <>
       <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z" />

@@ -28,7 +28,8 @@ export type StepKind =
   | "sniper"
   | "rain"
   | "shower"
-  | "drill";
+  | "drill"
+  | "dive";
 
 /** What falling, flying or rolling things look like. */
 export type Missile =
@@ -150,6 +151,8 @@ export interface ClassDef {
   costumes?: Costume[];
   /** On the bar in order: keys 1-0, - and = on page one, Z flips to the next twelve. */
   skills: Skill[];
+  /** What the rows of the bar are called, where Z switches between them. */
+  modes?: string[];
   /** The awakening on R, if the class has one. */
   awakening?: Skill;
 }
