@@ -136,7 +136,6 @@ export interface Costume {
 export interface ClassDef {
   id: ClassId;
   name: string;
-  epithet: string;
   blurb: string;
   ranged: boolean;
   weapon: WeaponKind;

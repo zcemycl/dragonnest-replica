@@ -34,13 +34,10 @@ export function ClassSelectView({
         arena={arena}
         fight={fight}
       />
-      <header className="col-span-full flex items-baseline justify-between gap-4">
+      <header className="col-span-full">
         <h1 className="font-title text-xl text-gold md:text-2xl [@media(max-height:500px)]:text-lg">
           Awakening Arena
         </h1>
-        <p className="hidden text-sm text-bone/70 md:block [@media(max-height:500px)]:hidden">
-          Four waves, one very full gauge
-        </p>
       </header>
 
       <Classes />

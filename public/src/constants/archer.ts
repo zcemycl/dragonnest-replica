@@ -5,7 +5,6 @@ export const ARCHER: ClassDef = {
   // Her model and clips: art/characters/archer01 (draw.py, export.py).
   id: "archer",
   name: "Archer",
-  epithet: "Arrow of the Greenwood",
   ranged: true,
   modes: ["Arrow", "Combat"],
   weapon: "bow",
