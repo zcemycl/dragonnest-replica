@@ -1,7 +1,6 @@
 import { classById, useHud, type Game } from "@/game";
 import type { FightMode } from "@/types";
 import { tintVars } from "../bits";
-import { Classes } from "./Classes";
 import { ClassSelectController } from "./controller";
 import { Footer } from "./Footer";
 import { Kit } from "./Kit";
@@ -21,10 +20,11 @@ export function ClassSelectView({
 }) {
   const id = useHud((s) => s.classId),
     costume = useHud((s) => s.costume),
+    picked = useHud((s) => s.picked),
     c = classById(id);
   return (
     <div
-      className="pointer-events-none absolute inset-0 grid grid-cols-[minmax(0,11rem)_1fr] grid-rows-[auto_minmax(0,1fr)_auto] gap-x-6 gap-y-3 overflow-hidden bg-(image:--lobby-shade) p-4 md:p-7 lg:bg-(image:--lobby-shade-wide) [@media(max-height:500px)]:gap-y-1 [@media(max-height:500px)]:p-3 lg:grid-cols-[12rem_1fr_20rem]"
+      className={`pointer-events-none absolute inset-0 grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-x-6 gap-y-3 overflow-hidden bg-(image:--lobby-shade) p-4 md:p-7 lg:bg-(image:--lobby-shade-wide) [@media(max-height:500px)]:gap-y-1 [@media(max-height:500px)]:p-3 ${picked ? "lg:grid-cols-[1fr_20rem]" : ""}`}
       style={tintVars(c.tint)}
     >
       <ClassSelectController
@@ -40,9 +40,13 @@ export function ClassSelectView({
         </h1>
       </header>
 
-      <Classes />
-
-      <div className="hidden lg:block" />
+      {picked ? (
+        <div />
+      ) : (
+        <p className="self-end justify-self-center pb-6 text-sm font-semibold tracking-wide text-bone/80">
+          Click a character
+        </p>
+      )}
 
       <Kit />
 

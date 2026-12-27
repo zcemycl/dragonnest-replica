@@ -4,6 +4,7 @@ import { Key, SkillIcon, css } from "../bits";
 
 export function Kit() {
   const id = useHud((s) => s.classId),
+    picked = useHud((s) => s.picked),
     c = classById(id),
     more = Math.max(0, c.skills.length - 5),
     touch = useHud((s) => s.touch);
@@ -16,10 +17,11 @@ export function Kit() {
       .slice(0, 5),
     ...(c.awakening ? [{ s: c.awakening, key: "R" }] : []),
   ];
+  if (!picked) return null;
   return (
     <section
       key={id}
-      className="pointer-events-auto hidden animate-rise [@media(max-height:500px)]:!hidden max-h-full min-h-0 flex-col justify-center gap-4 self-center overflow-hidden [@media(max-height:799px)]:gap-2 md:flex md:max-lg:col-start-2 md:max-lg:row-start-2 md:max-lg:w-64 md:max-lg:justify-self-end"
+      className="pointer-events-auto hidden animate-rise [@media(max-height:500px)]:!hidden max-h-full min-h-0 flex-col justify-center gap-4 self-center overflow-hidden [@media(max-height:799px)]:gap-2 md:flex md:w-64 md:justify-self-end lg:col-start-2"
     >
       <p className="text-sm leading-relaxed text-bone/85 [@media(max-height:699px)]:hidden">
         {c.blurb}

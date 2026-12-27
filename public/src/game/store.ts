@@ -9,6 +9,8 @@ export interface Hud {
   paused: boolean;
   muted: boolean;
   classId: ClassId;
+  /** True after a lobby hero is clicked; skills stay hidden until then. */
+  picked: boolean;
   arena: number;
   /** Normal, or Abyss (twice the foes). Kept for retry and the next arena. */
   fight: FightMode;
@@ -81,6 +83,7 @@ let state: Hud = {
   paused: false,
   muted: false,
   classId: "cleric",
+  picked: false,
   arena: 0,
   fight: "normal",
   level: 0,

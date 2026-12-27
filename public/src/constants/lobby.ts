@@ -17,12 +17,30 @@ export const LOBBY = {
     low: 0x2c6a1c,
     high: 0x84c22c,
     crest: 0xe4f47a,
-    near: 1185,
+    near: 1364,
     far: 1481,
+    /** Near tufts reach this far toward the camera, past a pick's stand. */
+    front: 6.5,
   },
   bark: [0x4a3626, 0x8a6a48] as const,
   leaves: [0x2a5220, 0x4f8c28, 0x9acc3a, 0xf4ee86] as const,
   tree: [-1.1, 0, -2.5] as const,
+  /** Where each class stands in the lobby: [x, y, z]. */
+  stand: {
+    cleric: [-0.95, 0, 0.15] as const,
+    archer: [1.05, 0, 0.05] as const,
+  },
+  /** After a pick: walk here, filling about 80% of the screen height. */
+  front: {
+    cleric: [0, 0, 4.7] as const,
+    archer: [0, 0, 4.58] as const,
+  },
+  /** Camera look height once that class is in front. */
+  look: { cleric: 0.66, archer: 0.74 },
+  walk: 2.2,
+  sheathe: 1,
+  /** Models look along +Z at yaw 0, toward the lobby camera. */
+  face: 0,
 } as const;
 
 /** Wind fronts cross the meadow this way; each is span m behind the last and runs at speed m/s. */

@@ -152,9 +152,10 @@ function blades(n: number, from: number, to: number, levels: number[]) {
   for (let i = 0; i < n; i++) {
     // the strip widens as the view does
     const z = from - Math.pow(r(), 1.35) * (from - to),
-      x = (r() - 0.5) * 2 * (3.4 + (4.6 - z) * 0.95),
+      edge = LOBBY.grass.front,
+      x = (r() - 0.5) * 2 * (3.4 + (edge - z) * 0.95),
       near = clamp(Math.hypot(x, z) / 1.5),
-      far = clamp((4.6 - z) / 40),
+      far = clamp((edge - z) / 40),
       h =
         (0.3 + r() * 0.26) *
         (0.34 + near * 0.66) *
@@ -179,6 +180,6 @@ function blades(n: number, from: number, to: number, levels: number[]) {
 export const meadow = () =>
   new THREE.Group().add(
     ground(),
-    blades(LOBBY.grass.near, 4.6, -8, [0, 0.4, 0.75, 1]),
+    blades(LOBBY.grass.near, LOBBY.grass.front, -8, [0, 0.4, 0.75, 1]),
     blades(LOBBY.grass.far, -5, -36, [0, 0.6, 1]),
   );

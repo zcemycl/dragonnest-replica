@@ -34,9 +34,9 @@ export function ClassSelectController({
         e.preventDefault();
         sfx.unlock();
         sfx.ui();
-        hud.set({
-          classId: CLASSES[(i + d + CLASSES.length) % CLASSES.length].id,
-        });
+        const next = CLASSES[(i + d + CLASSES.length) % CLASSES.length].id;
+        hud.set({ classId: next, picked: true });
+        game.choose(next);
       }
       const all = classById(hud.get().classId).costumes ?? [],
         h = e.code === "ArrowRight" ? 1 : e.code === "ArrowLeft" ? -1 : 0;

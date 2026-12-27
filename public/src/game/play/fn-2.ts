@@ -76,6 +76,7 @@ export function toSelect(self: GameHost) {
   hud.set({
     phase: "select",
     paused: false,
+    picked: false,
     boss: null,
     notice: null,
   });
