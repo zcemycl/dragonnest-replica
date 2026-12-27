@@ -21,7 +21,7 @@ const FIGHT_MODES: { id: FightMode; name: string }[] = [
 
 export function ClassSelect({ game }: { game: Game }) {
   const id = useHud((s) => s.classId),
-    [arena, setArena] = useState(hud.get().arena),
+    [arena, setArena] = useState(Math.min(hud.get().arena, ARENAS.length - 1)),
     [fight, setFight] = useState(hud.get().fight);
   const c = classById(id),
     more = Math.max(0, c.skills.length - 5);
@@ -90,7 +90,7 @@ export function ClassSelect({ game }: { game: Game }) {
           Awakening Arena
         </h1>
         <p className="hidden text-sm text-bone/70 md:block [@media(max-height:500px)]:hidden">
-          Five arenas, four waves each, one very full gauge
+          Four waves, one very full gauge
         </p>
       </header>
 
@@ -223,34 +223,36 @@ export function ClassSelect({ game }: { game: Game }) {
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center justify-center gap-x-8 gap-y-3 lg:justify-between">
-          <div
-            role="radiogroup"
-            aria-label="Arena"
-            className="flex flex-wrap justify-center gap-2"
-          >
-            {ARENAS.map((a, i) => (
-              <button
-                key={a.id}
-                type="button"
-                role="radio"
-                aria-checked={arena === i}
-                title={a.sub}
-                onClick={() => {
-                  sfx.unlock();
-                  sfx.ui();
-                  setArena(i);
-                }}
-                className={`relative h-14 w-28 overflow-hidden [@media(max-height:500px)]:h-10 [@media(max-height:500px)]:w-24 rounded-sm border text-left transition ${arena === i ? "border-gold shadow-[0_0_16px_rgb(243_198_107/0.45)]" : "border-bone/20 opacity-70 hover:opacity-100"}`}
-                style={{
-                  background: `linear-gradient(180deg, ${css(a.sky[0])}, ${css(a.sky[1])} 45%, ${css(a.sky[2])} 58%, ${css(a.ground[0])} 60%, ${css(a.ground[2])})`,
-                }}
-              >
-                <span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink/90 to-transparent px-2 pt-4 pb-1 text-xs font-semibold text-white">
-                  {a.name}
-                </span>
-              </button>
-            ))}
-          </div>
+          {ARENAS.length > 1 && (
+            <div
+              role="radiogroup"
+              aria-label="Arena"
+              className="flex flex-wrap justify-center gap-2"
+            >
+              {ARENAS.map((a, i) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={arena === i}
+                  title={a.sub}
+                  onClick={() => {
+                    sfx.unlock();
+                    sfx.ui();
+                    setArena(i);
+                  }}
+                  className={`relative h-14 w-28 overflow-hidden [@media(max-height:500px)]:h-10 [@media(max-height:500px)]:w-24 rounded-sm border text-left transition ${arena === i ? "border-gold shadow-[0_0_16px_rgb(243_198_107/0.45)]" : "border-bone/20 opacity-70 hover:opacity-100"}`}
+                  style={{
+                    background: `linear-gradient(180deg, ${css(a.sky[0])}, ${css(a.sky[1])} 45%, ${css(a.sky[2])} 58%, ${css(a.ground[0])} 60%, ${css(a.ground[2])})`,
+                  }}
+                >
+                  <span className="absolute inset-x-0 bottom-0 bg-linear-to-t from-ink/90 to-transparent px-2 pt-4 pb-1 text-xs font-semibold text-white">
+                    {a.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
           <div role="radiogroup" aria-label="Mode" className="flex gap-2">
             {FIGHT_MODES.map((m) => (
               <button

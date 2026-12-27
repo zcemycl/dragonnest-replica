@@ -581,6 +581,7 @@ export class Game {
     const practice = mode === "practice";
     sfx.unlock();
     this.def = classById(id);
+    arena = Math.max(0, Math.min(arena, ARENAS.length - 1));
     hud.set({ fight });
     this.clearRun();
     this.practice = practice;
