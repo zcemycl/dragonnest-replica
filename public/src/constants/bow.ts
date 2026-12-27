@@ -15,7 +15,7 @@ export const BOW = {
   speed: 34,
   life: 0.8,
   dmg: 46,
-  /** Every arrow of hers sends what it hits into the air (m/s upward); bosses alone stand firm. */
+  /** How high a Sniper Stand arrow sends a foe; her other arrows only stagger. */
   lift: 6,
 } as const;
 

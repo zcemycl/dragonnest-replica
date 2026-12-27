@@ -140,6 +140,8 @@ interface Shot {
   spin?: number;
   /** Lobbed high: it strikes nothing on the way, only where it comes down. */
   lob?: boolean;
+  /** How hard it lands on a foe; left out, it goes by its launch and push. */
+  power?: 1 | 2 | 3;
   /** Falling to this height, it levels off and flies on. */
   level?: number;
   hostile?: boolean;
@@ -301,7 +303,9 @@ const PACE = { ahead: 6.4, side: 5.6, back: 4.4 };
 const GUARD_PACE = 2.4;
 /** The dodge of a class that has none of its own: one fencing step (ClassDef.dodge). */
 const STEP_ASIDE = { dur: 0.36, busy: 0.3, len: 2 };
-/** What any arrow of hers does to a foe: up it goes, a big one too. */
+/** What an arrow of hers does to a foe: it staggers it, a big one too (power 2; bosses shrug it off). */
+const ARROW_STAGGER: Throw = { effect: "stagger", launch: 0, push: 0 };
+/** A Sniper Stand arrow sends it up instead, a big one too. */
 const ARROW_THROW: Throw = { ...throwOf(BOW.lift, 3), lift: true };
 /** A direction key pressed again within this many ms of its last press dodges that way. */
 const DOUBLE_TAP = 180;
@@ -322,6 +326,8 @@ const EXPOSURE = 1.12;
 const SHEATHE_TIME = 1,
   DRAW_TIME = 0.8;
 /** Too many hits: this many landing within STAGGER_WINDOW seconds knock him off balance into the Stagger clip. */
+/** Damage taken in a Sniper Stand or an Arrow Shower, all told, that knocks her out of it. */
+const BREAK_DMG = 100;
 const STAGGER_HITS = 3,
   STAGGER_WINDOW = 2.5,
   STAGGER_TIME = 0.9;
@@ -418,6 +424,8 @@ export class Game {
   private sniper: { left: number; dmg: number } | null = null;
   /** The cast that is an Arrow Shower: unlike other skills, a dodge breaks it off. */
   private showerId = 0;
+  /** Damage taken since the Sniper Stand or Arrow Shower began. */
+  private endured = 0;
   /** When she was last clicked in this jump (ms): a second click soon after calls Air Rain. */
   private airClick = 0;
   private onInterrupt: (() => void)[] = [];
@@ -1907,6 +1915,8 @@ export class Game {
     const d = Math.round(left * rand(0.9, 1.1));
     if (!this.debugMode) this.hp -= d;
     const goesOn = this.acting && !stops;
+    const breaks =
+      (!!this.sniper || this.showering) && (this.endured += d) >= BREAK_DMG;
     this.combo = 0;
     sfx.hurt();
     this.shake(goesOn ? 0.2 : 0.45);
@@ -1927,7 +1937,7 @@ export class Game {
     );
     this.hitsTaken.push(this.time);
     if (
-      this.hitsTaken.length >= STAGGER_HITS &&
+      (this.hitsTaken.length >= STAGGER_HITS || breaks) &&
       this.hero!.hasClip("Stagger")
     ) {
       // one hit too many: knocked off balance, whatever he was doing stops, and he can't act until he finds his feet
@@ -2228,6 +2238,7 @@ export class Game {
       life,
       pierce: true,
       tint: SNIPER.tint as Tint,
+      float: true,
     });
     this.fx.ring(this.heroPos, 2, SNIPER.tint as Tint, 0.35);
     this.shake(0.08);
@@ -2335,6 +2346,7 @@ export class Game {
     life = BOW.life,
     pierce = false,
     tint = this.def.tint,
+    float = false,
   }: {
     dmg?: number;
     speed?: number;
@@ -2342,6 +2354,7 @@ export class Game {
     life?: number;
     pierce?: boolean;
     tint?: Tint;
+    float?: boolean;
   } = {}) {
     const t = tint,
       p =
@@ -2362,8 +2375,9 @@ export class Game {
     this.fx.flash(p, t, 0.6 * size);
     this.shoot({
       mesh: this.missile("arrow", t, size),
-      launch: BOW.lift,
-      throw: ARROW_THROW,
+      launch: float ? BOW.lift : 0,
+      throw: float ? ARROW_THROW : ARROW_STAGGER,
+      power: 2,
       pos: p,
       vel: vel.setLength(speed),
       dmg,
@@ -2393,8 +2407,9 @@ export class Game {
     sfx.shot();
     this.shoot({
       mesh: this.missile("arrow", this.def.tint, size),
-      launch: BOW.lift,
-      throw: ARROW_THROW,
+      launch: 0,
+      throw: ARROW_STAGGER,
+      power: 2,
       pos: p,
       vel: to.sub(p).setLength(speed),
       dmg,
@@ -2420,8 +2435,9 @@ export class Game {
     if (i % 3 === 0) sfx.shot(); // 20 a second would be one long noise
     this.shoot({
       mesh: this.missile("arrow", this.def.tint, size),
-      launch: BOW.lift,
-      throw: ARROW_THROW,
+      launch: 0,
+      throw: ARROW_STAGGER,
+      power: 2,
       pos: p,
       vel,
       gravity,
@@ -2907,7 +2923,7 @@ export class Game {
     this.snipeAim = { foe, fire: false };
     hero.stop();
     hero.skill(clip, dur);
-    this.busy = this.attackLock = dur - 0.15;
+    this.busy = this.attackLock = dur - 0.05; // nothing of hers cuts the clip before she is done
     this.swingId = 0;
     const id = ++this.ids;
     this.castId = id;
@@ -2922,7 +2938,8 @@ export class Game {
       this.run(
         dur - 0.05,
         () => {
-          let f = hero.currentAt * frames;
+          // the clip's own frame; with the clip gone it counts as over, or she would be carried back
+          let f = hero.moveKey === clip ? hero.currentAt * frames : frames;
           // a click while she hangs: on to the release, and she starts down at once
           if (this.snipeAim?.fire && f < top) this.snipeAim.fire = false;
           if (this.snipeAim?.fire && f < loose) {
@@ -2935,8 +2952,10 @@ export class Game {
           }
           H.y = airSnipeHeight(f);
           const spun = clamp((f - off) / (top - off));
-          H.addScaledVector(forward(way, shift), spun - gone);
-          gone = spun;
+          if (spun > gone) {
+            H.addScaledVector(forward(way, shift), spun - gone);
+            gone = spun; // only ever onward
+          }
           if (shot) return;
           const on = this.snipeAim?.foe;
           if (on?.alive) this.lookAtFoe(on);
@@ -2962,6 +2981,8 @@ export class Game {
             tint: t,
             life,
             level,
+            throw: ARROW_STAGGER,
+            power: 2,
             trail: 4,
             pierce: new Set(),
           });
@@ -3564,6 +3585,7 @@ export class Game {
       case "sniper": {
         // Sniper Stand: planted in a diagonal lunge; the clicks shoot her n arrows, each through every foe in its way (stepBow, moveShots).
         this.sniper = { left: n, dmg: s.dmg };
+        this.endured = 0;
         this.cds[this.def.skills.findIndex((k) => k.steps.includes(s))] = 0; // it starts when she stands up
         this.dodged = null;
         this.queued = false;
@@ -3615,6 +3637,7 @@ export class Game {
           at = forward(this.yaw, range).add(H);
         let loosed = 0;
         this.showerId = this.castId;
+        this.endured = 0;
         fx.ring(at, spread, t, 1.2);
         this.run(whole - 0.05, () => {
           const f = hero.currentAt * frames;
@@ -4609,6 +4632,7 @@ export class Game {
           push: 3,
           tint: s.tint,
           throw: s.throw,
+          power: s.power,
         });
       return false;
     });
@@ -4627,16 +4651,7 @@ export class Game {
       for (const f of this.foes)
         if (f.alive && !struck.has(f) && this.reaches(at, f)) {
           struck.add(f);
-          this.strikeFoe(
-            f,
-            s.dmg,
-            from,
-            s.launch,
-            3,
-            s.tint,
-            undefined,
-            s.throw,
-          );
+          this.strikeFoe(f, s.dmg, from, s.launch, 3, s.tint, s.power, s.throw);
           sfx.hit();
         }
     }
