@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { DebugPanel } from "@/components";
-import { MOUSE_MAX, classById, skillMove, useHud, type Game } from "@/game";
+import {
+  MOUSE_MAX,
+  barRows,
+  classById,
+  skillMove,
+  useHud,
+  type Game,
+} from "@/game";
 import { useDebug, useOnlyMove } from "@/hooks";
 import { Key, SkillIcon, css, tintVars } from "./bits";
 import { TouchControls } from "./Touch";
@@ -36,7 +43,7 @@ function SkillBanner() {
 
 const BAR_LABELS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="];
 
-/** The bar along the bottom: twelve slots on 1-0, - and =; Z flips to the next page; R is the awakening, when the class has one. */
+/** The bar along the bottom: twelve slots on 1-0, - and =; Z switches to the next row; R is the awakening, when the class has one. */
 function Skills({ game }: { game: Game }) {
   const c = classById(useHud((s) => s.classId)),
     cds = useHud((s) => s.cds),
@@ -44,14 +51,15 @@ function Skills({ game }: { game: Game }) {
     page = useHud((s) => s.page),
     only = useOnlyMove()?.[1], // debug mode: the picked move turns the others off
     ready = gauge >= 100;
-  const pages = Math.max(1, Math.ceil(c.skills.length / BAR_LABELS.length));
+  const rows = barRows(c, BAR_LABELS.length),
+    pages = rows.length;
   return (
     <div className="pointer-events-auto flex items-end gap-1.5 md:gap-2">
       {pages > 1 && (
         <button
           type="button"
           tabIndex={-1}
-          title="Next page of skills"
+          title="Switch to the other row of skills"
           onClick={() => game.flipPage()}
           className="mr-1 flex h-13 w-10 flex-col items-center justify-center rounded-md border border-bone/30 bg-ink/75 text-white md:h-14"
         >
@@ -64,7 +72,7 @@ function Skills({ game }: { game: Game }) {
         </button>
       )}
       {BAR_LABELS.map((key, slot) => {
-        const i = page * BAR_LABELS.length + slot,
+        const i = rows[page]?.[slot] ?? -1,
           s = c.skills[i];
         if (!s)
           return (
@@ -372,11 +380,14 @@ function Controls() {
     [["[", "]"], "Turn speed"],
     [["Click"], "Attack"],
     [["Shift"], "Dodge (or tap a direction twice)"],
-    [["Right click"], "In a dodge: Air Snipe (archer)"],
+    [
+      ["Right click"],
+      "In a dodge: Air Snipe, or Whirl Dash on the second row (archer)",
+    ],
     [["Space"], "Jump"],
     [["Tab"], "Put away / draw weapon"],
     [["1", "="], "Skills"],
-    [["Z"], "Next skill page"],
+    [["Z"], "Switch skill row"],
     [["Esc"], debugMode ? "Windows and mouse" : "Pause"],
   ];
   return (

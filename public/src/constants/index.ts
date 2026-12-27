@@ -1,6 +1,7 @@
 export {
   AIR_RAIN,
   AIR_SNIPE,
+  WHIRL_DASH,
   ARROW_SHOWER,
   BOW,
   DODGE_SHOT,

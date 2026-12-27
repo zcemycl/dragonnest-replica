@@ -45,6 +45,13 @@ const PATHS: Record<StepKind, ReactNode> = {
       <path d="M11 21h10" />
     </>
   ),
+  drill: (
+    <>
+      <path d="m4 4 15 15" />
+      <path d="M19 11v8h-8" />
+      <path d="M5 11c3 3 8-1 6-4M10 16c3 3 8-1 6-4" />
+    </>
+  ),
   ward: (
     <>
       <path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z" />

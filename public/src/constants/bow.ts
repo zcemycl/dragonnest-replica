@@ -145,6 +145,38 @@ export const ARROW_SHOWER = {
 } as const;
 
 /**
+ * Whirl Dash: she lifts off by half her height, drills at the foe feet first, spinning, the right leg straight and the left knee at 50
+ * degrees, and lands in a diagonal lunge that stamps with the straight right leg
+ * Everything of the move hits, from the lift to standing again, and the drill carries her two body lengths.
+ * A right click in or just after a dodge calls it, on its row of the bar (art: archer01/draw.py, "Whirl dash"). The clip holds the pose only; the game moves her. Frames are the clip's, the same as in draw.py.
+ * The stamp's damage: the skill's step; the other hits': here.
+ */
+export const WHIRL_DASH = {
+  clip: "WhirlDash",
+  frames: 40,
+  /** Frames: the dive starts, its spinning part ends (it loops until she lands), and the lunge is planted. */
+  dive: 8,
+  loop: 20,
+  plant: 23,
+  /** Seconds to spring up, to dive the whole way, and to stamp and stand again. */
+  spring: 0.18,
+  drill: 0.4,
+  land: 0.65,
+  /** Metres up (half her height), and degrees below level at which she dives: together they set how far the drill goes. */
+  up: 0.85,
+  angle: 14.5,
+  /** Turns of the clip's spin frames a second (one pass of dive..loop is two turns). */
+  rate: 4.5,
+  /** Seconds between the hits all through the move, their damage, and the reach round her body and legs (m). */
+  every: 0.1,
+  tick: 18,
+  r: 0.85,
+  /** Metres ahead of her the stamp lands, and its reach. */
+  ahead: 1,
+  burst: 2.2,
+} as const;
+
+/**
  * Air Snipe: a right click in or just after any dodge. She springs up, turns five backward saltos in a second, hangs up to 1.5 s while
  * she aims, looses one arrow that goes through everything (on a click, or by itself at the end), and lands (art: archer01/draw.py, "Air snipe").
  * The clip holds the pose only; the game raises her. Frames are the clip's, the same as in draw.py.

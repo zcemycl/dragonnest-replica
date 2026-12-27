@@ -27,7 +27,8 @@ export type StepKind =
   | "guard"
   | "sniper"
   | "rain"
-  | "shower";
+  | "shower"
+  | "drill";
 
 /** What falling, flying or rolling things look like. */
 export type Missile =
@@ -75,6 +76,8 @@ export interface Skill {
   steps: Step[];
   /** A clip of the skinned model to play for the whole cast, in place of the steps' own poses. */
   anim?: string;
+  /** The row of the bar it sits on, for a class that switches between rows with Z (see barRows). */
+  row?: number;
 }
 
 export type WeaponKind =

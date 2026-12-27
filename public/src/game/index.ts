@@ -1,6 +1,6 @@
 export { ARENAS } from "./arenas";
 export { sfx } from "./audio";
-export { CLASSES, classById, costumeOf } from "./classes";
+export { CLASSES, barRows, classById, costumeOf } from "./classes";
 export { bodyChanged, bodyDef, resetBody, setBody, stopsHim } from "./bodies";
 export { iframesOf, setIFrames } from "./iframes";
 export { outlineBox, smoothOutline, stretch } from "./outline";

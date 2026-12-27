@@ -8,7 +8,7 @@ import type {
   StepKind,
   Tint,
 } from "./types";
-import { CLASSES, classById, modelOf } from "./classes";
+import { barRows, CLASSES, classById, modelOf } from "./classes";
 import { ARENAS } from "./arenas";
 import {
   GOBLIN,
@@ -42,6 +42,7 @@ import {
   SHOT_RADIUS,
   SNIPER,
   AIR_RAIN,
+  WHIRL_DASH,
   AIR_SNIPE,
   ARROW_SHOWER,
   HIT_TYPES,
@@ -243,6 +244,7 @@ const LOCK: Record<StepKind, (s: Step) => number> = {
   sniper: () => SNIPER.plant,
   rain: () => AIR_RAIN.dur - 0.05, // the clip starts with the lead-in
   shower: () => ARROW_SHOWER.dur - 0.05,
+  drill: () => WHIRL_DASH.spring + WHIRL_DASH.drill + WHIRL_DASH.land - 0.05,
   vortex: () => 0.55,
   volley: (s) => 0.25 + (s.n ?? 1) * 0.035,
   roller: () => 0.5,
@@ -2339,6 +2341,126 @@ export class Game {
         },
       });
   }
+  /**
+   * Whirl Dash: up, then down the slope feet first, spinning, hitting from start to end; the floor, or a foe too big to
+   * drill through, ends the dive and she stamps down in the lunge. The clip is scrubbed to match, however long the dive was.
+   */
+  private whirlDash(s: Step, t: Tint) {
+    const {
+        frames,
+        dive,
+        loop,
+        plant,
+        spring,
+        drill,
+        land,
+        up,
+        angle,
+        rate,
+        every,
+        tick,
+        r,
+        ahead,
+        burst,
+      } = WHIRL_DASH,
+      { fx, heroPos: H } = this,
+      hero = this.hero!,
+      yaw = this.yaw,
+      from = H.y, // above the floor: called in a jump
+      top = Math.max(up, from),
+      slope = Math.tan(THREE.MathUtils.degToRad(angle)),
+      pose = (f: number) => hero.scrub(Math.min(f, frames - 0.01) / frames);
+    let time = 0,
+      next = 0,
+      landed = -1,
+      height = 0;
+    this.airCast = true;
+    this.vy = 0;
+    sfx.swing(true);
+    fx.puff(H, 8, 1.5);
+    fx.ring(H, 2, t);
+    // her body and legs: from the hips to past the feet
+    const body = () =>
+      beam(
+        H.clone().setY(H.y + 0.9),
+        forward(yaw, 1.2)
+          .add(H)
+          .setY(H.y + 0.65),
+        r,
+      );
+    const stamp = () => {
+      const at = forward(yaw, ahead).add(H).setY(0);
+      fx.decal("crack", at, burst, t[1], 0.9);
+      fx.ring(at, burst * 1.2, t, 0.35);
+      fx.puff(at, 10, 1.8);
+      sfx.boom(1);
+      this.shake(0.4);
+      this.post.kick(0.2);
+      this.area(at, burst, s.dmg, {
+        launch: 5,
+        push: 8,
+        tint: t,
+        heavy: true,
+        from: H.clone().setY(0),
+      });
+    };
+    // the lift, the drill, and the lunge down from wherever it stopped
+    const move = (dt: number) => {
+      if (time < spring) {
+        const x = time / spring;
+        H.y = from + (top - from) * (1 - (1 - x) ** 2);
+        pose(dive * x);
+        return;
+      }
+      if (landed < 0) {
+        const fall = Math.min(H.y, (top / drill) * dt);
+        H.y -= fall;
+        H.addScaledVector(forward(yaw, 1), (fall / top) * (up / slope)); // the same reach from a jump, only steeper
+        this.inside(H);
+        pose(dive + (((time - spring) * rate) % 1) * (loop - dive));
+        const shape = body();
+        const stopped = this.foes.some(
+          (f) => f.alive && f.mass === Infinity && this.reaches(shape, f),
+        );
+        if (H.y > 0 && !stopped) return;
+        landed = time;
+        height = H.y;
+      }
+      // down, stamp, hold, stand
+      const since = time - landed,
+        was = H.y;
+      H.y = height * Math.max(0, 1 - since / 0.12);
+      if (was > 0 && H.y === 0) stamp();
+      else if (height === 0 && since === 0) stamp();
+      const x = Math.min(1, since / (spring + drill + land - 0.05 - landed));
+      pose(
+        x < 0.15
+          ? loop + (plant - loop) * (x / 0.15)
+          : plant + (frames - plant) * ((x - 0.15) / 0.85),
+      );
+    };
+    this.run(
+      spring + drill + land - 0.05,
+      (_k, dt) => {
+        time += dt;
+        move(dt);
+        while (time >= next * every) {
+          next++;
+          this.strike(body(), tick, { push: 2, tint: t, from: H.clone() });
+          if (landed >= 0) continue;
+          fx.ghost(hero.root, t, 0.3);
+          fx.motes(H.clone().setY(H.y + 0.9), t, 4, 0.6, 2);
+          sfx.swing();
+        }
+      },
+      () => {
+        H.y = 0;
+        this.vy = 0;
+        this.airCast = false;
+        hero.scrub(1);
+      },
+    );
+  }
   /** pierce: it flies on level through every foe in its way, not down to the aimed spot. */
   private looseArrow({
     dmg = BOW.dmg,
@@ -2871,7 +2993,7 @@ export class Game {
         }
       : null;
   }
-  /** A right click in or just after a dodge asks for the Air Snipe; false: there is no dodge to take it. */
+  /** A right click in or just after a dodge asks for the Air Snipe, or the Whirl Dash on its row of the bar; false: there is no dodge to take it. */
   private askSnipe() {
     if (!this.snipe || this.debugTools.only) return false;
     this.snipe.asked = true;
@@ -2885,8 +3007,17 @@ export class Game {
     if (!this.heroAlive || this.ended || this.guardT > 0 || this.rooted)
       this.snipe = null;
     else if (s.asked && this.busy <= 0 && this.heroPos.y <= 0.01)
-      this.airSnipe();
+      this.afterDodge();
     else if (!s.asked && s.left <= 0) this.snipe = null;
+  }
+  /** What the right click does: Whirl Dash (if it has cooled down) with its row of the bar up, else the Air Snipe. */
+  private afterDodge() {
+    const slot = this.def.skills.findIndex((k) => k.anim === WHIRL_DASH.clip);
+    if (slot < 0 || this.def.skills[slot].row !== hud.get().page)
+      return this.airSnipe();
+    this.snipe = this.leap = this.dodged = this.bow = null;
+    this.queued = false;
+    this.cast(slot);
   }
   /** Up, two saltos backward, a second in the air to aim, one arrow, and down. */
   private airSnipe() {
@@ -3157,8 +3288,12 @@ export class Game {
 
   /** Show the next twelve skills on the bar, wrapping round. */
   flipPage() {
-    const pages = Math.max(1, Math.ceil(this.def.skills.length / BAR));
-    hud.set({ page: (hud.get().page + 1) % pages });
+    const rows = barRows(this.def, BAR);
+    if (rows.length < 2) return;
+    hud.set({ page: (hud.get().page + 1) % rows.length });
+    if (hud.get().phase !== "play") return;
+    sfx.cast();
+    this.fx.ring(this.heroPos, 1.6, this.def.tint, 0.3);
   }
 
   /** slot is an index into the class's skills, or 'ult' for the awakening. */
@@ -3167,7 +3302,12 @@ export class Game {
     if (!s || !this.may(skillMove(s))) return;
     if (this.sniper) {
       if (this.busy <= 0) this.endSniper(); // the key again: she stands up
-    } else this.castNow(slot, slot === "ult" ? "" : BAR_KEYS[slot % BAR]);
+    } else {
+      const at = barRows(this.def, BAR)
+        .map((row) => row.indexOf(slot as number))
+        .find((k) => k >= 0);
+      this.castNow(slot, at === undefined ? "" : BAR_KEYS[at]);
+    }
   }
   /** holdKey: the key that keeps a channel going; "" holds it for CHANNEL_HOLD seconds. */
   private castNow(slot: number | "ult", holdKey: string) {
@@ -3647,6 +3787,10 @@ export class Game {
             this.showerArrow(loosed++, s.dmg);
           }
         });
+        break;
+      }
+      case "drill": {
+        this.whirlDash(s, t);
         break;
       }
       case "ward": {
@@ -5051,7 +5195,8 @@ export class Game {
       if (WALK_KEYS.includes(e.code)) this.tapWalk(e.code, e.timeStamp);
       if (e.code === "KeyJ") this.debugTools.stop();
       const slot = BAR_KEYS.indexOf(e.code);
-      if (slot >= 0) this.cast(hud.get().page * BAR + slot);
+      const skill = barRows(this.def, BAR)[hud.get().page]?.[slot];
+      if (skill !== undefined) this.cast(skill);
       if (e.code === "KeyR") this.cast("ult");
       if (e.code === "KeyZ" && !e.repeat) this.flipPage();
       if (

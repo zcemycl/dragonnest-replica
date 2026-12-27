@@ -208,7 +208,7 @@ export function ClassSelect({ game }: { game: Game }) {
         </ul>
         {more > 0 && (
           <p className="text-sm text-bone/60">
-            +{more} more skills on the bar{touch ? "" : " (Z flips the page)"}
+            +{more} more skills on the bar{touch ? "" : " (Z switches rows)"}
           </p>
         )}
       </section>

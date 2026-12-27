@@ -216,9 +216,31 @@ export const CLASSES: ClassDef[] = [
         anim: "ArrowShower",
         steps: [{ kind: "shower", at: 0, dmg: 25, n: 100 }],
       },
+      {
+        name: "Whirl Dash",
+        ribbon: "Wind",
+        desc: "Lift off and drill into the foe feet first, then stamp down in a lunge; the whole move hits. A big foe stops the drill. Also from a dodge: right click.",
+        cd: 2,
+        tint: T.wind,
+        anim: "WhirlDash",
+        row: 1,
+        steps: [{ kind: "drill", at: 0, dmg: 110 }],
+      },
     ],
   },
 ];
+
+/**
+ * The rows of a class's bar, each the indices of its skills: by Skill.row where the class switches rows,
+ * else twelve at a time.
+ */
+export function barRows({ skills }: ClassDef, size = 12) {
+  const rows: number[][] = [];
+  skills.forEach((s, i) =>
+    (rows[s.row ?? Math.floor(i / size)] ??= []).push(i),
+  );
+  return rows;
+}
 
 export const classById = (id: string) =>
   CLASSES.find((c) => c.id === id) ?? CLASSES[0];
