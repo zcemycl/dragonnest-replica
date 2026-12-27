@@ -87,3 +87,19 @@ export type {
   TransportProps,
 } from "./debug-panel";
 export type { FightMode, RunMode } from "./game";
+export type {
+  ArenaDef,
+  ClassDef,
+  ClassId,
+  Costume,
+  HairStyle,
+  HatStyle,
+  Look,
+  Missile,
+  Skill,
+  Step,
+  StepKind,
+  Tint,
+  TreeKind,
+  WeaponKind,
+} from "./hero";

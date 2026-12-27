@@ -1,15 +1,15 @@
+export { BOW, DODGE_SHOT, SALTO } from "./bow";
+export { SNIPER } from "./sniper";
+export { AIR_RAIN, ARROW_SHOWER } from "./air-rain";
 export {
-  AIR_RAIN,
   AIR_SNIPE,
-  WHIRL_DASH,
   EAGLE_DIVE,
   RISING_SPIN,
-  ARROW_SHOWER,
-  BOW,
-  DODGE_SHOT,
-  SALTO,
-  SNIPER,
-} from "./bow";
+  WHIRL_DASH,
+} from "./archer-combat";
+export { BAR, BAR_KEYS, BAR_LABELS } from "./bar";
+export { FIGHT_MODES } from "./fight-modes";
+export { SKILL_HOLD, STICK, STICK_SIDE } from "./touch";
 export {
   ANCHOR_HINTS,
   AREA_SPAN,
@@ -46,11 +46,8 @@ export {
   SPEED_RANGE,
   THROW_FIELDS,
   TICK_FIELDS,
-  TIMELINE,
-  WINDOW_MARGIN,
-  WINDOWS,
-  XRAY_COLORS,
 } from "./debug";
+export { TIMELINE, WINDOW_MARGIN, WINDOWS, XRAY_COLORS } from "./debug-windows";
 export {
   FLOOR_CORNERS,
   FLOOR_PAD,
@@ -91,3 +88,6 @@ export {
   christmasAssetUrl,
   modelUrl,
 } from "./models";
+export { T } from "./class-tints";
+export { CLERIC } from "./cleric";
+export { ARCHER } from "./archer";
