@@ -18,18 +18,26 @@ const christmasProxy = {
     changeOrigin: true,
     rewrite: (p: string) => p.replace(/^\/s3-assets/, "/assets"),
   },
+  "/s3-audio": {
+    target: CHRISTMAS_S3_ORIGIN,
+    changeOrigin: true,
+    rewrite: (p: string) => p.replace(/^\/s3-audio/, "/audio"),
+  },
 };
 
-/** Dev server: models/<name>.glb from dir when it is there (a model not on S3 yet), else on to the S3 proxy. */
-function localModels(dir: string): Plugin {
+/**
+ * Dev server: a file that is in `dir` is served from there (not on S3 yet), else on to the S3 proxy.
+ * `url` captures the file's name.
+ */
+function localFiles(dir: string, url: RegExp, type: string): Plugin {
   return {
-    name: "local-models",
+    name: `local-files:${type}`,
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const name = req.url?.match(/\/models\/([\w.-]+\.glb)(?:[?#]|$)/)?.[1],
+        const name = req.url?.match(url)?.[1],
           file = name && path.join(dir, name);
         if (!file || !fs.existsSync(file)) return next();
-        res.setHeader("Content-Type", "model/gltf-binary");
+        res.setHeader("Content-Type", type);
         res.setHeader("Cache-Control", "no-cache");
         fs.createReadStream(file).pipe(res);
       });
@@ -46,7 +54,16 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      localModels(env.LOCAL_MODELS_DIR || path.join(__dirname, "local-models")),
+      localFiles(
+        env.LOCAL_MODELS_DIR || path.join(__dirname, "local-models"),
+        /\/models\/([\w.-]+\.glb)(?:[?#]|$)/,
+        "model/gltf-binary",
+      ),
+      localFiles(
+        path.join(__dirname, "static", "audio"),
+        /\/s3-audio\/((?:fx|music)-[\w-]+\.ogg)(?:[?#]|$)/,
+        "audio/ogg",
+      ),
     ],
     server: {
       host: true,

@@ -52,7 +52,7 @@ export function stepMelee2(self: GameHost, s: Step, t: Tint) {
           fx.spikes(H, r, 14, t, true);
           fx.debris(H, 16, 11);
           fx.dome(H, r, t, 0.4);
-          sfx.boom(1.3);
+          sfx.thunder();
           focusOn(self, chest(self));
           self.post.kick(0.24, 0.12, t[1]);
           shake(self, 0.7);

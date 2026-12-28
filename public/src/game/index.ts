@@ -48,4 +48,5 @@ export { baseClip, curveAt, skillKey, skillMove } from "./rhythm";
 export { reshape } from "./shapes";
 export { MOUSE_MAX, hud, setCostume, setMouse, useHud } from "./store";
 export type { Skill, StepKind, Tint } from "./types";
+export { loadFoeSkins, loadRequired } from "./assets";
 export { loadVfx } from "./vfx";

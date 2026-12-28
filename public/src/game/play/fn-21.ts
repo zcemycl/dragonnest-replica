@@ -1,5 +1,4 @@
 import type { Skill, Step } from "../types";
-import { hud } from "../store";
 import { sfx } from "../audio";
 import { forward } from "../util";
 import type { GameHost } from "./host";
@@ -42,17 +41,6 @@ export function castSteps(
         self.rooted = false;
         self.castId = 0;
       }
-    });
-  if (!self.debugTools.looping)
-    hud.set({
-      banner: {
-        id: ++self.ids,
-        name: skill.name,
-        ribbon: skill.ribbon,
-        kind: skill.steps[0].kind,
-        tint: skill.tint,
-        awakening: ult,
-      },
     });
   if (ult) {
     self.gauge = 0;

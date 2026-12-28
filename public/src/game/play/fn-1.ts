@@ -12,10 +12,10 @@ import {
   type FoeKind,
 } from "../models";
 import { Rig } from "../rig";
+import { loadFoeSkins } from "../assets";
 import { loadCostume, loadSkin } from "../skin";
 import { World } from "../world";
 import { hud } from "../store";
-import { LOBBY_START } from "@/constants";
 import type { FightMode, RunMode } from "@/types";
 import { sfx } from "../audio";
 import type { GameHost } from "./host";
@@ -73,30 +73,37 @@ export function begin(
     practice,
     pace: 1,
     debug: debugMode(self),
+    load: 0,
   });
   self.stage.setHero(self.def, modelOf(self.def, hud.get().costume));
-  const armed = self.stage.start();
+  self.stage.start();
   sfx.awaken();
-  // Build once his weapon is out (building stalls the picture), and stay until the arena's shaders have compiled.
-  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
-    run = ++self.runId;
-  const ready = armed
-    .then(() =>
-      run === self.runId
-        ? Promise.race([build(self, arena), wait(15000)])
-        : undefined,
-    )
-    .catch((e) => console.error(e));
-  void Promise.all([ready, wait(LOBBY_START.hold * 1000)]).then(() => {
+  const run = ++self.runId,
+    mark = (n: number) => {
+      if (run === self.runId) hud.set({ load: n });
+    };
+  void (async () => {
+    try {
+      if (!practice) await loadFoeSkins((n) => mark(n * 0.45));
+      mark(practice ? 0.2 : 0.5);
+      await Promise.race([
+        build(self, arena),
+        new Promise<void>((r) => setTimeout(r, 15000)),
+      ]);
+      mark(1);
+    } catch (e) {
+      console.error(e);
+    }
     if (run === self.runId && hud.get().phase === "splash") enter(self);
-  });
+  })();
 }
 
 export async function build(self: GameHost, arena: number) {
   const def = ARENAS[arena];
-  if (self.world?.def !== def) {
+  const abyss = hud.get().fight === "abyss";
+  if (self.world?.def !== def || self.world.abyss !== abyss) {
     self.world?.dispose();
-    self.world = new World(def);
+    self.world = new World(def, abyss);
     self.specs.clear();
   }
   if (self.hero) {
@@ -115,9 +122,9 @@ export async function build(self: GameHost, arena: number) {
   self.debugTools.attach(self.hero);
   self.world.scene.add(self.hero.root, self.fx.root, self.debugTools.xray.root);
   self.fx.earth.set(def.ground[2]).lerp(new THREE.Color(def.rock[1]), 0.45);
-  // Only the small foes hold up the start (the first waves are all goblins); the pig and the ox load once the fight is on (enter).
-  // The skill preview has no foes, so it waits for none.
-  if (!self.practice) await loadFoes(self, ["grunt", "thrower"]);
+  // Skill preview has no foes. Fight and debug wait for every kind, so the arena opens with them ready.
+  if (!self.practice)
+    await loadFoes(self, ["grunt", "thrower", "brute", "boss"]);
   self.fx.camera = self.camera;
   self.camera.position.set(0, 3, -8);
   await self.renderer.compileAsync(self.world.scene, self.camera);

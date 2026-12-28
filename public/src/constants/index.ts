@@ -79,13 +79,32 @@ export {
 } from "./hit-types";
 export { IFRAME, MADE_IFRAMES } from "./iframes";
 export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
+export {
+  LOAD_FONTS,
+  LOBBY_AUDIO,
+  LOBBY_AUDIO_FILES,
+  LOBBY_GAIN,
+  FX_CLIPS,
+  FX_GAIN,
+  BATTLE_MUSIC,
+  type FxName,
+} from "./audio";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
+export {
+  CRYSTAL_PROP,
+  PROP_MODELS,
+  ROCK_PROP,
+  TREE_PROP,
+  propFile,
+  type PropId,
+} from "./props";
 export { MADE_RHYTHM } from "./rhythms";
 export {
   CHRISTMAS_MODELS_PREFIX,
   CHRISTMAS_S3_ORIGIN,
   CHRISTMAS_VFX_FILES,
   christmasAssetUrl,
+  christmasAudioUrl,
   modelUrl,
 } from "./models";
 export { T } from "./class-tints";

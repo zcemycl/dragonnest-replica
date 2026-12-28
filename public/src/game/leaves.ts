@@ -21,8 +21,8 @@ export const CROWN: readonly (readonly [number, number, number, number])[] = [
   [-0.1, 2.85, 1.8, 0.7],
   [-3, 2.45, 0.5, 0.52],
 ];
-/** Cards of leaves in each round. */
-const CARDS = 480;
+/** Leaf cards on the whole crown. */
+const LEAVES = 2666;
 
 /** A sprig of leaves, white on clear: the shader colours it. */
 const sprig = () =>
@@ -58,7 +58,7 @@ vec2 c=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*position.xy*size;
 vec4 mvPosition=viewMatrix*at; mvPosition.xy+=c; gl_Position=projectionMatrix*mvPosition;`;
 
 export function leaves() {
-  const n = CROWN.length * CARDS,
+  const n = LEAVES,
     map = sprig(),
     tones = Object.fromEntries(
       LOBBY.leaves.map((c, i) => [`u${i}`, { value: new THREE.Color(c) }]),
@@ -91,9 +91,10 @@ export function leaves() {
     d = new THREE.Vector3(),
     m = new THREE.Matrix4();
   CROWN.forEach(([x, y, z, rad], b) => {
-    for (let j = 0; j < CARDS; j++) {
-      const i = b * CARDS + j,
-        up = 1 - 2 * r(),
+    const start = Math.floor((b * n) / CROWN.length),
+      end = Math.floor(((b + 1) * n) / CROWN.length);
+    for (let i = start; i < end; i++) {
+      const up = 1 - 2 * r(),
         a = r() * TAU,
         flat = Math.sqrt(1 - up * up);
       d.set(Math.cos(a) * flat, up, Math.sin(a) * flat);

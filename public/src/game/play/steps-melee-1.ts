@@ -80,6 +80,7 @@ export function stepMelee1(self: GameHost, s: Step, t: Tint) {
         step = 1;
       hero.play("dash", 0.36);
       sfx.swing(true);
+      if (rush) sfx.zap(go + 0.4); // crackling until the shield swings round
       if (!rush) {
         self.post.lines = 1;
         fx.trail(from, yaw, len, 2.4, t, 1);

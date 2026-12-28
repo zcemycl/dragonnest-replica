@@ -10,6 +10,10 @@ import {
   veinTexture,
 } from "./helpers-1";
 import { buildScenery } from "./build-scenery";
+import { dressAbyss, dressArena } from "./dress";
+import { dressVillage } from "./village";
+import { cover } from "./cover";
+import { SOLIDS } from "./solids";
 
 export function buildWorld(self: World, def: ArenaDef) {
   const rng = seeded([...def.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7)),
@@ -95,7 +99,16 @@ export function buildWorld(self: World, def: ArenaDef) {
     self.scene.add(floor);
   }
 
-  buildScenery(self, def, R);
+  SOLIDS.length = 0;
+  if (def.village) {
+    if (def.grass) self.addGrass(def, R);
+    dressVillage(self, R);
+    cover(self);
+    if (self.abyss) dressAbyss(self, R);
+  } else {
+    buildScenery(self, def, R);
+    dressArena(self, R, self.abyss);
+  }
 
   self.motes = new Particles(260, true);
   self.leaves = new Particles(260, false);

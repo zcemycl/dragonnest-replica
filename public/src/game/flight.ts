@@ -8,6 +8,7 @@ import { lay, middle, moved } from "./shapes";
 import type { Tint } from "./types";
 import { forward, lerp, rand } from "./util";
 import { ARENA_RADIUS } from "./world";
+import { blocked } from "./world/solids";
 import { tintOf } from "./zone";
 
 /** How deep a projectile goes into what stops it: half its width, so a small one strikes one foe and a big one all round it. */
@@ -102,6 +103,8 @@ export class Flying {
       this.shape = this.placed();
       this.over =
         (k >= 1 && i === n) || Math.hypot(this.at.x, this.at.z) > ARENA_RADIUS;
+      // cover stops what flies along the ground, not what drops from the sky
+      if (!this.sky && blocked(this.at)) this.over = true;
       if (!way) continue;
       if (this.left !== null) this.left -= each;
       else if (touches(this.shape)) {

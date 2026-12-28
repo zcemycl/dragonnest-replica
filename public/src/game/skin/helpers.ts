@@ -10,10 +10,19 @@ export interface SkinModel {
 
 export const cache = new Map<string, Promise<SkinModel>>();
 
-export function loadSkin(path: string): Promise<SkinModel> {
+function parseSkin(data: ArrayBuffer) {
+  return new Promise<Awaited<ReturnType<GLTFLoader["loadAsync"]>>>(
+    (resolve, reject) => {
+      new GLTFLoader().parse(data, "", resolve, reject);
+    },
+  );
+}
+
+export function loadSkin(path: string, data?: ArrayBuffer): Promise<SkinModel> {
   const url = modelUrl(path);
   if (!cache.has(url)) {
-    const get = () => new GLTFLoader().loadAsync(url),
+    const get = () =>
+        data ? parseSkin(data) : new GLTFLoader().loadAsync(url),
       model = get()
         .catch(get) // a dropped connection: once more
         .then((g) => ({ scene: g.scene, clips: g.animations }));

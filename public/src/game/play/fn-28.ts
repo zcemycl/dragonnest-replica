@@ -1,4 +1,5 @@
 import { barRows } from "../classes";
+import { sfx } from "../audio";
 import { hud, setMouse } from "../store";
 import { clamp } from "../util";
 import { BAR, BAR_KEYS } from "@/constants";
@@ -92,6 +93,15 @@ export function listen(self: GameHost) {
     self.keys.clear();
     self.mouse = self.drag = false;
     self.stick = null;
+  });
+  on(self.canvas, "pointerdown", (e) => {
+    if (hud.get().phase !== "select" || e.button !== 0) return;
+    const id = self.stage.pick(e.clientX, e.clientY, self.canvas);
+    if (!id) return;
+    sfx.unlock();
+    sfx.ui();
+    hud.set({ classId: id, picked: true });
+    self.game.choose(id);
   });
   on(self.canvas, "mousedown", (e) => {
     if (!playing()) return;

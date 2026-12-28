@@ -1,4 +1,4 @@
-/** Public HTTPS origin for the Christmas vibe-test bucket. GLBs and WebPs stay there, not in git. */
+/** Public HTTPS origin for the Christmas vibe-test bucket. GLBs, WebPs, and audio stay there, not in git. */
 export const CHRISTMAS_S3_ORIGIN =
   "https://leo-leung-dn-vibe-test-christmas.s3.eu-west-2.amazonaws.com";
 
@@ -22,6 +22,7 @@ const MODELS_VERSION = 13;
 
 const LOCAL_MODELS_BASE = "/models/";
 const LOCAL_ASSETS_BASE = "/s3-assets/";
+const LOCAL_AUDIO_BASE = "/s3-audio/";
 
 function isLocalHost() {
   return (
@@ -41,4 +42,10 @@ export function modelUrl(path: string): string {
 export function christmasAssetUrl(file: string): string {
   if (isLocalHost()) return `${LOCAL_ASSETS_BASE}${file}`;
   return `${CHRISTMAS_S3_ORIGIN}/assets/${file}`;
+}
+
+/** Resolve an `audio/` object to the Christmas bucket, or the local Vite proxy. */
+export function christmasAudioUrl(file: string): string {
+  if (isLocalHost()) return `${LOCAL_AUDIO_BASE}${file}`;
+  return `${CHRISTMAS_S3_ORIGIN}/audio/${file}`;
 }

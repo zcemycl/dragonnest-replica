@@ -1,12 +1,18 @@
 import * as THREE from "three";
 import type { ArenaDef } from "../types";
-import { TAU, fbm2, noise2, smooth } from "../util";
+import { TAU, clamp, fbm2, noise2, smooth } from "../util";
 import { World } from "./World";
 import { grassGeometry } from "./helpers-2";
 
 export function height(_self: World, x: number, z: number) {
   const r = Math.hypot(x, z);
-  return smooth(27, 52, r) * (5 + fbm2(x * 0.07 + 9, z * 0.07 + 9) * 12);
+  // a village needs level ground; its hills start well beyond the houses
+  const [from, to] = _self.def.village ? [48, 80] : [27, 52];
+  // and gentle there, so it does not sit in a bowl
+  const steep = _self.def.village ? 0.25 : 1;
+  return (
+    smooth(from, to, r) * steep * (5 + fbm2(x * 0.07 + 9, z * 0.07 + 9) * 12)
+  );
 }
 
 export function addGrass(
@@ -60,6 +66,9 @@ export function addGrass(
       x = Math.sin(an) * d,
       z = Math.cos(an) * d;
     if (def.floor === "tiles" && d < 22.6) continue;
+    // the paved square and its lanes keep only a few weeds
+    if (def.village && (d < 21 || Math.min(Math.abs(x), Math.abs(z)) < 1.8))
+      if (R(0, 1) < 0.94) continue;
     if (
       def.floor === "path" &&
       Math.abs(x + Math.sin(z * 0.17) * 3.4) + noise2(x, z) * 1.6 < 2.5 &&
@@ -85,6 +94,58 @@ export function addGrass(
 
 export function setDim(self: World, v: number) {
   self.dim = v;
+}
+
+/** A camera closer to a background building than this sees little else. */
+const NEAR = 3;
+
+const eye = new THREE.Vector3(),
+  to = new THREE.Vector3(),
+  up = new THREE.Vector3(0, 1, 0),
+  ray = new THREE.Ray(),
+  wide = new THREE.Box3();
+
+/** Whether a building is against the camera, or between it and the hero. */
+function inTheWay(
+  o: THREE.Object3D,
+  box: THREE.Box3,
+  focus: THREE.Vector3,
+  camera: THREE.Vector3,
+) {
+  // in the building's own frame, where its box is square to the axes
+  eye.copy(camera).sub(o.position).applyAxisAngle(up, -o.rotation.y);
+  if (box.distanceToPoint(eye) < NEAR) return true;
+  to.copy(focus).sub(o.position).applyAxisAngle(up, -o.rotation.y);
+  to.y += 1; // the hero's chest, not the feet
+  const far = eye.distanceTo(to);
+  ray.set(eye, to.sub(eye).normalize());
+  const hit = ray.intersectBox(wide.copy(box).expandByScalar(1), to);
+  return !!hit && eye.distanceTo(hit) < far;
+}
+
+/** Hides what gets between the camera and the hero. */
+function clearView(self: World, focus: THREE.Vector3, camera: THREE.Vector3) {
+  const dx = focus.x - camera.x,
+    dz = focus.z - camera.z,
+    len = dx * dx + dz * dz || 1;
+  for (const c of self.occluders) {
+    if (c.box) {
+      c.o.visible = !inTheWay(c.o, c.box, focus, camera);
+      continue;
+    }
+    const k = clamp(((c.x - camera.x) * dx + (c.z - camera.z) * dz) / len);
+    const clear =
+      Math.hypot(camera.x + dx * k - c.x, camera.z + dz * k - c.z) > c.r;
+    if (!c.fade) {
+      c.o.visible = clear;
+      continue;
+    }
+    for (const m of c.fade) {
+      if (m.transparent !== !clear) m.needsUpdate = true;
+      m.transparent = !clear;
+      m.opacity = clear ? 1 : 0.3;
+    }
+  }
 }
 
 export function update(
@@ -114,6 +175,7 @@ export function update(
     self.lava.emissiveIntensity =
       1.5 + Math.sin(self.wind.uTime.value * 1.4) * 0.4;
   self.ambient(dt, focus);
+  clearView(self, focus, camera);
   self.motes.update(dt);
   self.leaves.update(dt);
 }

@@ -1,5 +1,4 @@
 import type { Tint } from "../types";
-import { hud } from "../store";
 import { BOW, DODGE_SHOT, SNIPER } from "@/constants";
 import { sfx } from "../audio";
 import { clamp, forward } from "../util";
@@ -133,7 +132,7 @@ export function stepDodged(self: GameHost, dt: number) {
 
 export function dodgeShot(self: GameHost, d: NonNullable<GameHost["dodged"]>) {
   const hero = self.hero!,
-    { clip, dur, busy, there, loose, name, dmg, speed, size } = DODGE_SHOT,
+    { clip, dur, busy, there, loose, dmg, speed, size } = DODGE_SHOT,
     H = self.heroPos;
   self.dodged = self.bow = null;
   self.queued = false;
@@ -162,15 +161,4 @@ export function dodgeShot(self: GameHost, d: NonNullable<GameHost["dodged"]>) {
       if (on()) self.fx.puff(H, 5, 1);
     });
   });
-  if (!self.debugTools.looping)
-    hud.set({
-      banner: {
-        id: ++self.ids,
-        name,
-        ribbon: "Shot",
-        kind: "volley",
-        tint: self.def.tint,
-        awakening: false,
-      },
-    });
 }

@@ -5,6 +5,7 @@ import { ball } from "../shapes";
 import { sfx } from "../audio";
 import { clamp, damp, rand } from "../util";
 import type { GameHost } from "./host";
+import { blocked } from "../world/solids";
 import { Shot } from "./defs-1";
 import { CUT_IN, TILT } from "./defs-2";
 import { view } from "./fn-5";
@@ -44,6 +45,7 @@ export function moveShots(self: GameHost, real: number, move: number) {
       });
     }
     let end = s.life <= 0 || (s.pos.y < 0.1 && (s.floor || s.vel.y < 0));
+    end ||= blocked(s.pos); // a wall or a trunk takes it
     if (!end && s.hostile)
       end = reachesHero(self, ball(s.pos, SHOT_RADIUS.foe));
     else if (s.pierce) pierceFoes(self, s, s.pierce, dt);

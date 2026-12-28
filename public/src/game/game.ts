@@ -49,6 +49,9 @@ export class Game {
   preview(id: ClassId) {
     return preview(this.host, id);
   }
+  choose(id: ClassId) {
+    this.host.stage.choose(id);
+  }
   begin(
     id: ClassId,
     arena: number,
@@ -128,5 +131,8 @@ export class Game {
   }
   tick(real: number) {
     return tick(this.host, real);
+  }
+  whenLobbyReady() {
+    return this.host.stage.whenReady();
   }
 }

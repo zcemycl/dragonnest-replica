@@ -4,7 +4,6 @@ import { T } from "./class-tints";
 export const CLERIC: ClassDef = {
   id: "cleric",
   name: "Cleric",
-  epithet: "Hammer of the Morning",
   ranged: false,
   weapon: "mace",
   tint: T.gold,

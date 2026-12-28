@@ -1,0 +1,178 @@
+import {
+  CHRISTMAS_VFX_FILES,
+  LOAD_FONTS,
+  LOBBY_AUDIO_FILES,
+  PROP_MODELS,
+  christmasAssetUrl,
+  christmasAudioUrl,
+  modelUrl,
+  propFile,
+} from "@/constants";
+import { loadProps } from "./props";
+import { CLASSES } from "./classes";
+import { GOBLIN_MODEL, OX_MODEL, PIG_MODEL } from "./models";
+import { loadSkin } from "./skin";
+import { loadVfx } from "./vfx";
+
+type Progress = (value: number) => void;
+
+const listeners = new Set<Progress>();
+let last = 0;
+let pending: Promise<void> | undefined;
+
+function emit(value: number) {
+  last = Math.max(last, Math.min(1, value));
+  listeners.forEach((fn) => fn(last));
+}
+
+function heroModels() {
+  return [
+    ...new Set(
+      CLASSES.flatMap((c) => [
+        c.model,
+        ...(c.costumes?.map((x) => x.model) ?? []),
+      ]).filter((m): m is string => !!m),
+    ),
+  ];
+}
+
+function vfxUrls() {
+  return Object.values(CHRISTMAS_VFX_FILES).map(christmasAssetUrl);
+}
+
+const FOE_MODELS = [GOBLIN_MODEL, PIG_MODEL, OX_MODEL] as const;
+
+function extraUrls() {
+  return [
+    ...heroModels().map(modelUrl),
+    ...FOE_MODELS.map(modelUrl),
+    ...PROP_MODELS.map((id) => modelUrl(propFile(id))),
+    ...LOBBY_AUDIO_FILES.map(christmasAudioUrl),
+  ];
+}
+
+function concat(chunks: Uint8Array[], size: number) {
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return out.buffer;
+}
+
+async function fetchBytes(
+  url: string,
+  onChunk: (loaded: number, total: number) => void,
+) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} ${res.status}`);
+  const total = Number(res.headers.get("content-length")) || 0;
+  if (!res.body) {
+    const buf = await res.arrayBuffer();
+    onChunk(buf.byteLength, buf.byteLength);
+    return buf;
+  }
+  const reader = res.body.getReader(),
+    chunks: Uint8Array[] = [];
+  let loaded = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    loaded += value.byteLength;
+    onChunk(loaded, total || loaded);
+  }
+  onChunk(loaded, loaded);
+  return concat(chunks, loaded);
+}
+
+async function download(urls: string[], required: Set<string>) {
+  const files = new Map<string, ArrayBuffer>(),
+    got = urls.map(() => 0),
+    size = urls.map(() => 0);
+  const report = () => {
+    let loaded = 0,
+      total = 0,
+      unknown = 0;
+    for (let i = 0; i < urls.length; i++) {
+      loaded += got[i];
+      if (size[i] > 0) total += size[i];
+      else unknown++;
+    }
+    if (unknown) {
+      const known = urls.length - unknown;
+      total += unknown * Math.max(1, loaded / Math.max(1, known));
+    }
+    emit(total ? (loaded / total) * 0.86 : 0);
+  };
+  await Promise.all(
+    urls.map(async (url, i) => {
+      try {
+        files.set(
+          url,
+          await fetchBytes(url, (n, t) => {
+            got[i] = n;
+            size[i] = t;
+            report();
+          }),
+        );
+      } catch (e) {
+        if (required.has(url)) throw e;
+        got[i] = size[i] || 1;
+        size[i] = size[i] || 1;
+        report();
+      }
+    }),
+  );
+  return files;
+}
+
+async function loadFonts() {
+  await Promise.all(LOAD_FONTS.map((font) => document.fonts.load(font)));
+  await document.fonts.ready;
+}
+
+async function run() {
+  const required = new Set(vfxUrls());
+  const files = await download([...required, ...extraUrls()], required);
+  emit(0.86);
+  await loadVfx(files);
+  emit(0.92);
+  await Promise.all(
+    [...heroModels(), ...FOE_MODELS].map((path) =>
+      loadSkin(path, files.get(modelUrl(path))).catch(() => undefined),
+    ),
+  );
+  await loadProps(files).catch(() => undefined);
+  await loadFonts().catch(() => undefined);
+  emit(0.96);
+}
+
+/** Goblin, pig and ox, for fight, debug and the waves that use them. */
+export async function loadFoeSkins(onProgress?: Progress) {
+  let done = 0;
+  await Promise.all(
+    FOE_MODELS.map(async (path) => {
+      await loadSkin(path).catch(() => undefined);
+      done++;
+      onProgress?.(done / FOE_MODELS.length);
+    }),
+  );
+}
+
+/** Fetch and parse every lobby asset. Resolves when the scene can be shown. */
+export function loadRequired(onProgress?: Progress): Promise<void> {
+  if (onProgress) {
+    listeners.add(onProgress);
+    onProgress(last);
+  }
+  pending ??= run().catch((e) => {
+    pending = undefined;
+    last = 0;
+    throw e;
+  });
+  return pending.finally(() => {
+    if (onProgress) listeners.delete(onProgress);
+  });
+}

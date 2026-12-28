@@ -95,7 +95,7 @@ export function nextWave(self: GameHost) {
   });
   if (self.wave > 0) {
     self.hp = Math.min(maxHp(self), self.hp + WAVE_HEAL * hpMul(self));
-    if (boss) sfx.roar();
+    if (boss) sfx.foe("boss", "yell");
   }
   self.waveDelay = 1.5;
 }

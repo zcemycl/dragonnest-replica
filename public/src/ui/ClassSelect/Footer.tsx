@@ -1,4 +1,4 @@
-import { ARENAS, classById, sfx, useHud, type Game } from "@/game";
+import { ARENAS, sfx, useHud, type Game } from "@/game";
 import { FIGHT_MODES } from "@/constants";
 import type { FightMode } from "@/types";
 import { GoldButton, css } from "../bits";
@@ -16,18 +16,9 @@ export function Footer({
   fight: FightMode;
   setFight: (m: FightMode) => void;
 }) {
-  const id = useHud((s) => s.classId),
-    c = classById(id);
+  const id = useHud((s) => s.classId);
   return (
     <footer className="pointer-events-auto col-span-full flex flex-col items-center gap-4 [@media(max-height:500px)]:gap-2">
-      <div key={id} className="animate-rise text-center">
-        <h2 className="gilded text-4xl leading-tight md:text-6xl [@media(max-height:660px)]:text-4xl [@media(max-height:500px)]:text-3xl">
-          {c.name}
-        </h2>
-        <p className="wide mt-1 text-sm text-(--core) md:text-base">
-          {c.epithet}
-        </p>
-      </div>
       <div className="flex w-full flex-wrap items-center justify-center gap-x-8 gap-y-3 lg:justify-between">
         {ARENAS.length > 1 && (
           <div

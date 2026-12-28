@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ZONE_PACE, ZONE_PULL } from "@/constants";
 import type { Throw, ZoneEffect } from "@/types";
+import { sfx } from "../audio";
 import { Foe } from "./Foe";
 import { Reaction, AIR_MAX, WEIGHT, State } from "./helpers";
 
@@ -124,8 +125,10 @@ export function hit(
     self.vel.set((dx / l) * p, up, (dz / l) * p);
     glow.value = 0.5;
     self.rig.play(w === "boss" ? "down" : "air", 1.1, true);
+    sfx.foe(self.kind, "die");
     return "kill";
   }
+  if (dmg > 0) sfx.foe(self.kind, "hurt");
   const airborne = self.pos.y > 0.15 || self.state === "air";
   if (w === "boss" || (w === "big" && power === 1 && !airborne)) {
     glow.value = 0.12;

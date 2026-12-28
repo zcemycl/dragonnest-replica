@@ -7,9 +7,6 @@
   --color-gold: #f3c66b;
   --color-bone: #efe6d4;
   --animate-pop: pop 0.32s cubic-bezier(0.2, 1.5, 0.4, 1);
-  --animate-banner: banner 2.6s both;
-  --animate-line: line 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-  --animate-badge: badge 2.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
   --animate-notice: notice 2.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-note: note 1.8s both;
   --animate-title: title 2.6s cubic-bezier(0.15, 0.85, 0.25, 1) both;
@@ -95,42 +92,6 @@ button {
 @keyframes pop {
   from {
     transform: scale(1.5);
-  }
-}
-@keyframes banner {
-  0% {
-    opacity: 0;
-    transform: translateX(-28px);
-  }
-  8%,
-  80% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes line {
-  0%,
-  5% {
-    transform: scaleX(0);
-  }
-  24%,
-  100% {
-    transform: none;
-  }
-}
-@keyframes badge {
-  0%,
-  14% {
-    opacity: 0;
-    transform: scale(2.2) rotate(-90deg);
-  }
-  26%,
-  100% {
-    opacity: 1;
-    transform: none;
   }
 }
 @keyframes notice {

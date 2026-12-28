@@ -2,7 +2,7 @@ import { ARENAS } from "../arenas";
 import { hud } from "../store";
 import type { GameHost } from "./host";
 import { WAVES } from "./defs-1";
-import { debugMode, loadFoes, orbiting } from "./fn-1";
+import { debugMode, orbiting } from "./fn-1";
 import { endGuard, endSniper, endWard } from "./fn-8";
 import { enterLab, lockPointer } from "./fn-27";
 import { maxHp } from "./fn-3";
@@ -35,7 +35,6 @@ export function enter(self: GameHost) {
       phase: "play",
       wave: 0,
       waves: 0,
-      banner: null,
       boss: null,
       pace: 1,
       notice: {
@@ -52,7 +51,6 @@ export function enter(self: GameHost) {
     phase: "play",
     wave: 0,
     waves: debugMode(self) ? 0 : WAVES.length,
-    banner: null,
     boss: null,
     notice: debugMode(self)
       ? {
@@ -66,7 +64,6 @@ export function enter(self: GameHost) {
   });
   if (debugMode(self)) enterLab(self);
   else lockPointer(self);
-  void loadFoes(self, ["brute", "boss"]); // the big ones, in the background while the goblins are fought; ready long before wave 3
 }
 
 export function toSelect(self: GameHost) {
@@ -79,8 +76,8 @@ export function toSelect(self: GameHost) {
   hud.set({
     phase: "select",
     paused: false,
+    picked: false,
     boss: null,
-    banner: null,
     notice: null,
   });
 }

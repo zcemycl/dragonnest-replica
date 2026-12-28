@@ -366,6 +366,9 @@ local-agent/.agent_data/
 # ---------------------------------------------------------------------------
 .cache/pre-commit/
 
-# Character GLBs and VFX WebPs load from the Christmas S3 bucket, not git.
+# Character GLBs, VFX WebPs, and lobby audio load from the Christmas S3 bucket, not git.
 *.glb
 *.webp
+!docs/screenshots/*.webp
+*.ogg
+*.mp3
