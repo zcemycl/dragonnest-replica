@@ -2,18 +2,6 @@
 
 ![DragonNest Replica gameplay slideshow](docs/screenshots/slideshow.webp)
 
-<details>
-<summary>All screenshots</summary>
-
-|                                                                                     |                                                                       |                                                                              |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| ![Cleric](docs/screenshots/image.png)                                               | ![Saint Cross](<docs/screenshots/Screenshot 2026-12-25 161205.png>)   | ![Goblins](docs/screenshots/monsters-goblins.png)                            |
-| ![Pigs](docs/screenshots/monsters-pigs.png)                                         | ![Ox boss](docs/screenshots/monsters-ox.png)                          | ![Cleric](<docs/screenshots/Screenshot 2026-12-25 163031.png>)               |
-| ![Parry hitboxes](<docs/screenshots/Screenshot 2026-12-28 103528.png>)              | ![Archer attack](<docs/screenshots/Screenshot 2026-12-28 103954.png>) | ![Archer firing upward](<docs/screenshots/Screenshot 2026-12-28 104407.png>) |
-| ![Archer jump with afterimage](<docs/screenshots/Screenshot 2026-12-28 104546.png>) | ![Archer kick](<docs/screenshots/Screenshot 2026-12-28 104638.png>)   |                                                                              |
-
-</details>
-
 ### Tools
 
 | What                                          | Tool                                                                           | Where                                                                                                          |
