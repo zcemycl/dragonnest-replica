@@ -12,6 +12,8 @@ export const AERIAL_STEP = {
   /** Seconds to get onto the head, and from there to the clip's end. */
   leap: 0.25,
   hop: 0.25,
+  /** The most seconds the folded pose is held on the way down. */
+  hold: 12,
   /** How far off along the floor a foe can be (m). */
   range: 3,
   /** Where her toes go: this much of the foe's scale above where it is. In the clip they are `toe` metres under her own floor. */

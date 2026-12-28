@@ -38,8 +38,10 @@ export function askAerialStep(self: GameHost) {
     return false;
   // one tread at a time: while she is on her way to a head, Space does nothing
   if (stepping && self.rooted) return true;
-  // out of another move that has her, only once it lets her go
-  if (!stepping && (self.rooted || (self.airCast && !self.leap))) return false;
+  // on the floor, another move that has her keeps her; up in the air she steps straight out of it
+  const up = self.heroPos.y > 0.01;
+  if (!up && !stepping && (self.rooted || (self.airCast && !self.leap)))
+    return false;
   const foe = airFoe(self);
   if (!foe) return false;
   aerialStep(self, foe);
@@ -51,7 +53,8 @@ function aerialStep(self: GameHost, foe: Foe) {
     { fx, heroPos: H } = self,
     hero = self.hero!,
     dur = S.leap + S.hop;
-  if (self.leap) self.tasks = self.tasks.filter((t) => t !== self.leap!.run); // out of a cartwheel
+  // a dodge, cartwheel or salto left running would take her back to the floor
+  self.tasks = self.tasks.filter((t) => t.owner || !t.clock);
   interrupt(self);
   if (H.y <= 0.01) self.stepTop = 0; // a new climb
   const from = H.y,
@@ -74,8 +77,9 @@ function aerialStep(self: GameHost, foe: Foe) {
   // she faces it, unless it is all but under her already
   if (Math.hypot(dx, dz) > 0.3) self.yaw = self.anchor = Math.atan2(dx, dz);
   self.onInterrupt = [];
-  hero.stop();
-  hero.skill(S.clip, dur);
+  // from one tread to the next the clip stays on, folded to folded; anything else gives way to it
+  if (hero.moveKey !== S.clip) hero.stop();
+  hero.skill(S.clip, S.hold);
   sfx.dodge();
   fx.puff(H, 4, 1);
   let time = 0,
@@ -112,18 +116,17 @@ function aerialStep(self: GameHost, foe: Foe) {
     fx.puff(H, 8, 1.2);
     shake(self, 0.2);
   };
-  // its own task, not the cast's: once off the head she is free, and the next Space or move takes over
-  as(self, { owner: id, clock: startClock(self, S.clip, dur) }, () =>
-    run(self, dur, (_k, dt) => {
-      if (self.stepId !== id) return; // the next tread has the clip now
+  // its own task, not the cast's: once off the head she is free, and the next Space or move takes over. It lasts until she is
+  // down, holding her folded, so that she never stands on air between two treads
+  as(self, { owner: id, clock: startClock(self, S.clip, dur) }, () => {
+    run(self, S.hold, (_k, dt) => {
+      if (self.stepId !== id) return void (task.t = task.dur); // the next tread's now
       time += dt;
       const k = clamp(time / S.leap),
         f =
           time < S.leap
             ? S.tread * k
             : S.tread + (S.frames - S.tread) * clamp((time - S.leap) / S.hop);
-      if (hero.moveKey === S.clip)
-        hero.scrub(Math.min(f, S.frames - 0.01) / S.frames);
       if (!trod) {
         // she only goes up; the foe comes in under her feet and hangs there
         const ease = k * (2 - k);
@@ -142,6 +145,17 @@ function aerialStep(self: GameHost, foe: Foe) {
           tread();
         }
       }
-    }),
-  );
+      if (hero.moveKey !== S.clip) {
+        if (trod) task.t = task.dur; // another move has her
+        return;
+      }
+      // just short of the end, or the clip would be over and she would stand
+      hero.scrub(Math.min(f, S.frames - 0.25) / S.frames);
+      if (trod && H.y <= 0.05 && self.vy <= 0) {
+        hero.stop();
+        task.t = task.dur;
+      }
+    });
+    const task = self.tasks[self.tasks.length - 1]!;
+  });
 }
