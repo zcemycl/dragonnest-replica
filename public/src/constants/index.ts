@@ -84,6 +84,10 @@ export {
   LOBBY_AUDIO,
   LOBBY_AUDIO_FILES,
   LOBBY_GAIN,
+  FX_CLIPS,
+  FX_GAIN,
+  BATTLE_MUSIC,
+  type FxName,
 } from "./audio";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
 export {

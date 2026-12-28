@@ -1,190 +1,80 @@
-import { LobbyBed } from "./lobby-bed";
-import { rand } from "./util";
+import { FX_CLIPS, FX_GAIN, type FxName } from "@/constants";
+import { Bank } from "./bank";
+import { hud } from "./store";
+import { Synth } from "./synth";
+import { clamp } from "./util";
 
-/** Combat and UI sounds are synthesised; the lobby uses generated music and ambience. */
-export class Sfx {
-  private ctx?: AudioContext;
-  private out?: GainNode;
-  private noise?: AudioBuffer;
-  private last: Record<string, number> = {};
-  private readonly bed = new LobbyBed();
-  muted = false;
+/** Generated effects, wordless voices and music; the synthesiser covers any clip still missing. */
+export class Sfx extends Synth {
+  private readonly bank = new Bank(FX_CLIPS, FX_GAIN);
 
-  /** Browsers only allow sound after a click or key press; call this from one. */
-  unlock() {
-    if (this.ctx) {
-      void this.ctx.resume();
-      return;
-    }
-    try {
-      const c = new AudioContext();
-      this.ctx = c;
-      const comp = c.createDynamicsCompressor();
-      this.out = c.createGain();
-      this.out.gain.value = this.muted ? 0 : 0.5;
-      this.out.connect(comp).connect(c.destination);
-      this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
-      const d = this.noise.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.bed.bind(c, this.out);
-    } catch {
-      /* no audio device: play silently */
-    }
-  }
-  setMuted(m: boolean) {
-    this.muted = m;
-    if (this.out) this.out.gain.value = m ? 0 : 0.5;
+  override unlock() {
+    const first = !this.ctx;
+    super.unlock();
+    if (first && this.ctx && this.out) this.bank.bind(this.ctx, this.out);
   }
 
-  private gate(key: string, gap: number) {
-    if (!this.ctx || this.muted) return null;
-    const now = this.ctx.currentTime;
-    if (now - (this.last[key] ?? -1) < gap) return null;
-    this.last[key] = now;
-    return now;
+  /** True when the clip is dealt with: played, or held back so it does not pile up. */
+  private clip(name: FxName, gap: number, vol = 1, dur?: number) {
+    if (!this.bank.has(name)) return false;
+    if (this.gate(name, gap) !== null) this.bank.play(name, vol, dur);
+    return true;
   }
-  private hiss(
-    t: number,
-    dur: number,
-    f0: number,
-    f1: number,
-    vol: number,
-    q = 1,
-    type: BiquadFilterType = "bandpass",
-  ) {
-    const c = this.ctx!,
-      s = c.createBufferSource(),
-      f = c.createBiquadFilter(),
-      g = c.createGain();
-    s.buffer = this.noise!;
-    s.loop = true;
-    f.type = type;
-    f.Q.value = q;
-    f.frequency.setValueAtTime(f0, t);
-    f.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(vol, t + dur * 0.12);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    s.connect(f).connect(g).connect(this.out!);
-    s.start(t, Math.random());
-    s.stop(t + dur);
+
+  /** The hero's own voice. */
+  private voice(kind: "attack" | "hurt" | "dodge" | "skill", gap: number) {
+    this.clip(`${hud.get().classId}-${kind}`, gap);
   }
-  private tone(
-    t: number,
-    dur: number,
-    f0: number,
-    f1: number,
-    vol: number,
-    type: OscillatorType = "sine",
-  ) {
-    const c = this.ctx!,
-      o = c.createOscillator(),
-      g = c.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(f1, t + dur);
-    g.gain.setValueAtTime(vol, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(this.out!);
-    o.start(t);
-    o.stop(t + dur);
+
+  /** byHero: a monster's swing has the whoosh without his shout. */
+  override swing(big = false, byHero = true) {
+    if (byHero) this.voice("attack", 0.2);
+    if (!this.clip(big ? "swing-big" : "swing", 0.09)) super.swing(big);
   }
-  swing(big = false) {
-    const t = this.gate("swing", 0.05);
-    if (t === null) return;
-    this.hiss(
-      t,
-      big ? 0.32 : 0.18,
-      big ? 900 : 1700,
-      big ? 260 : 600,
-      0.5,
-      1.4,
-    );
+  override hit(heavy = false) {
+    if (!this.clip(heavy ? "hit-heavy" : "hit", 0.06)) super.hit(heavy);
   }
-  hit(heavy = false) {
-    const t = this.gate("hit", 0.045);
-    if (t === null) return;
-    this.tone(t, 0.14, rand(170, 220), 52, heavy ? 0.9 : 0.55, "triangle");
-    this.hiss(t, 0.09, 3600, 900, 0.5, 0.7);
-    if (heavy) this.tone(t, 0.3, 95, 34, 0.9);
+  override clank() {
+    if (!this.clip("clank", 0.08)) super.clank();
   }
-  /** A light blow glancing off armour: a dull metallic tick. */
-  clank() {
-    const t = this.gate("clank", 0.06);
-    if (t === null) return;
-    this.tone(t, 0.09, 1250, 980, 0.18, "square");
-    this.tone(t, 0.22, 2350, 2200, 0.08);
-    this.hiss(t, 0.06, 6000, 3000, 0.25, 2);
+  override boom(size = 1) {
+    if (!this.clip("boom", 0.12, clamp(0.45 + size * 0.35))) super.boom(size);
   }
-  boom(size = 1) {
-    const t = this.gate("boom", 0.07);
-    if (t === null) return;
-    this.tone(t, 0.5 + size * 0.3, 120, 28, 0.9);
-    this.hiss(t, 0.5 + size * 0.5, 1500, 90, 0.7, 0.5, "lowpass");
+  override shot() {
+    this.voice("attack", 0.28);
+    if (!this.clip("shot", 0.05)) super.shot();
   }
-  shot() {
-    const t = this.gate("shot", 0.04);
-    if (t === null) return;
-    this.tone(t, 0.13, 900, 240, 0.16, "sawtooth");
-    this.hiss(t, 0.12, 2600, 900, 0.3, 2);
+  override cast() {
+    this.voice("skill", 1.2);
+    if (!this.clip("cast", 0.15)) super.cast();
   }
-  cast() {
-    const t = this.gate("cast", 0.1);
-    if (t === null) return;
-    [392, 587, 784].forEach((f, i) =>
-      this.tone(t + i * 0.045, 0.4, f, f * 1.01, 0.14),
-    );
-    this.hiss(t, 0.4, 500, 4200, 0.16, 3);
+  override awaken() {
+    this.voice("skill", 1.2);
+    if (!this.clip("awaken", 1)) super.awaken();
   }
-  awaken() {
-    const t = this.gate("awaken", 1);
-    if (t === null) return;
-    [98, 147, 196, 294].forEach((f, i) =>
-      this.tone(t + i * 0.06, 1.7, f, f * 1.5, 0.2, "sawtooth"),
-    );
-    this.hiss(t, 1.4, 180, 6500, 0.4, 1.2);
+  override beam(dur: number) {
+    if (!this.clip("beam", 0.3, 1, dur)) super.beam(dur);
   }
-  beam(dur: number) {
-    const t = this.gate("beam", 0.3);
-    if (t === null) return;
-    this.tone(t, dur, 210, 180, 0.16, "sawtooth");
-    this.hiss(t, dur, 1400, 1100, 0.35, 2);
+  override hurt() {
+    this.voice("hurt", 0.35);
+    if (!this.bank.has(`${hud.get().classId}-hurt`)) super.hurt();
   }
-  hurt() {
-    const t = this.gate("hurt", 0.15);
-    if (t === null) return;
-    this.tone(t, 0.25, 240, 70, 0.6, "square");
+  override dodge() {
+    this.voice("dodge", 0.3);
+    if (!this.clip("dodge", 0.1)) super.dodge();
   }
-  roar() {
-    const t = this.gate("roar", 0.8);
-    if (t === null) return;
-    this.tone(t, 1.2, 92, 46, 0.6, "sawtooth");
-    this.tone(t, 1.2, 70, 38, 0.6, "square");
-    this.hiss(t, 1.1, 420, 130, 0.8, 1);
+  override roar() {
+    if (!this.clip("roar", 0.8)) super.roar();
   }
-  dodge() {
-    const t = this.gate("dodge", 0.1);
-    if (t === null) return;
-    this.hiss(t, 0.24, 500, 1700, 0.35, 1.6);
+  override ui() {
+    if (!this.clip("ui", 0.05)) super.ui();
   }
-  ui() {
-    const t = this.gate("ui", 0.03);
-    if (t === null) return;
-    this.tone(t, 0.09, 660, 880, 0.14);
+  override win() {
+    if (!this.clip("win", 1)) super.win();
   }
-  /** Meadow beds on the class-select and splash scenes. */
-  lobby(on: boolean) {
-    this.bed.set(on);
-  }
-  gust() {
-    this.bed.gust();
-  }
-  win() {
-    const t = this.gate("win", 1);
-    if (t === null) return;
-    [392, 494, 587, 784, 988].forEach((f, i) =>
-      this.tone(t + i * 0.12, 0.9, f, f, 0.2, "triangle"),
-    );
+  override lobby(on: boolean) {
+    super.lobby(on);
+    this.bank.music(!on);
   }
 }
 export const sfx = new Sfx();

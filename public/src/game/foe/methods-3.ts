@@ -103,7 +103,7 @@ export function update(self: Foe, real: number, g: Game) {
                 : "smash",
           self.move === "charge" ? 0.8 : self.move === "rocks" ? 1.1 : 0.55,
         );
-        if (self.move !== "rocks") sfx.swing(self.heavy);
+        if (self.move !== "rocks") sfx.swing(self.heavy, false);
       }
       break;
     }
