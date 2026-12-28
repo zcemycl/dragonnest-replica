@@ -57,7 +57,7 @@ export function Controls() {
     [["Shift"], "Dodge (or tap a direction twice)"],
     [
       ["Right click"],
-      "In a dodge: Air Snipe; in Combat mode Whirl Dash, or Rising Spin by an open foe",
+      "Cleric: wheel kicks, right leg then left. Archer, in a dodge: Air Snipe; in Combat mode Whirl Dash, or Rising Spin by an open foe",
     ],
     [["Space"], "Jump"],
     [["Tab"], "Put away / draw weapon"],

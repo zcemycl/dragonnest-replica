@@ -1,5 +1,6 @@
 export { BOW, DODGE_SHOT, SALTO, HANDSPRING } from "./bow";
 export { SNIPER } from "./sniper";
+export { KICKS } from "./kicks";
 export { AIR_RAIN, ARROW_SHOWER } from "./air-rain";
 export {
   AIR_SNIPE,

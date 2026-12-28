@@ -20,6 +20,7 @@ import {
 import { held, turnView } from "./fn-6";
 import { may } from "./fn-16";
 import { press } from "./fn-10";
+import { askKicks } from "./kicks";
 import { setPaused } from "./fn-2";
 import { tiltView } from "./fn-5";
 
@@ -125,7 +126,11 @@ export function listen(self: GameHost) {
       self.mouse = true;
       press(self);
     }
-    if (e.button === 2) self.drag = true;
+    if (e.button === 2) {
+      self.drag = true;
+      self.debugTools.stop();
+      askKicks(self);
+    }
   });
   on(window, "mouseup", (e) => {
     if (orbiting(self)) {
@@ -139,6 +144,17 @@ export function listen(self: GameHost) {
       ) {
         self.debugTools.stop();
         press(self);
+      }
+      // a right click that was no drag: the kicks
+      if (
+        self.drag &&
+        e.button === 2 &&
+        self.orb.moved < 5 &&
+        playing() &&
+        !frozen(self)
+      ) {
+        self.debugTools.stop();
+        askKicks(self);
       }
       self.drag = false;
       return;

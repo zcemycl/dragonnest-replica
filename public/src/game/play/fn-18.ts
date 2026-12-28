@@ -29,6 +29,8 @@ export function airSnipe(self: GameHost) {
       level,
     } = AIR_SNIPE,
     H = self.heroPos,
+    from = H.y, // above the floor: cut into a handspring
+    skipped = from > 0.01 ? (off / frames) * dur : 0, // so her crouch is left out
     way = self.snipe?.way ?? self.yaw; // the spins carry her on the way she dodged
   self.snipe = self.leap = self.dodged = self.bow = null;
   self.queued = false;
@@ -46,7 +48,8 @@ export function airSnipe(self: GameHost) {
   self.snipeAim = { foe, fire: false };
   hero.stop();
   hero.skill(clip, dur);
-  self.busy = self.attackLock = dur - 0.05; // nothing of hers cuts the clip before she is done
+  if (skipped) hero.scrub(off / frames);
+  self.busy = self.attackLock = dur - 0.05 - skipped; // nothing of hers cuts the clip before she is done
   self.swingId = 0;
   const id = ++self.ids;
   self.castId = id;
@@ -74,7 +77,7 @@ export function airSnipe(self: GameHost) {
           self.attackLock -= skipped;
           f = loose;
         }
-        H.y = airSnipeHeight(f);
+        H.y = airSnipeHeight(f, from);
         const spun = clamp((f - off) / (top - off));
         if (spun > gone) {
           H.addScaledVector(forward(way, shift), spun - gone);
@@ -119,6 +122,7 @@ export function airSnipe(self: GameHost) {
       },
     );
     const task = self.tasks[self.tasks.length - 1];
+    task.t += skipped;
   });
 }
 

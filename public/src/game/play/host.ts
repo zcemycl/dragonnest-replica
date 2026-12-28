@@ -53,6 +53,10 @@ export class GameHost {
   comboT = 0;
   chain = 0;
   chainT = 0;
+  /** The right click's kicks: which is next, how long that holds, and a click waiting. */
+  kickNext = 0;
+  kickT = 0;
+  kickAsk = 0;
   queued = false;
   gauge = 55;
   cds: number[] = [];
@@ -62,6 +66,8 @@ export class GameHost {
   rooted = false;
   airCast = false;
   soarId = 0;
+  /** The handspring's own, a soaring that the right click can cut too. */
+  springId = 0;
   holdKey = "";
   parries = 0;
   wardT = 0;

@@ -27,6 +27,8 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Attack 3", "Combo3"],
       ["Finisher", "Combo4"],
       ["Shield blow", "ShieldBlow"],
+      ["Right kick", "KickRight"],
+      ["Left kick", "KickLeft"],
       ["Dodge Shot", "DodgeShot"],
       ["Air Snipe", "AirSnipe"],
     ],
@@ -86,6 +88,8 @@ export const PHASES: Record<string, Phases> = {
   Combo2: { cuts: [7, 13], names: STRIKE },
   Combo3: { cuts: [7, 13], names: STRIKE },
   Combo4: { cuts: [13, 20], names: ["Wind-up", "Slam", "Recovery"] },
+  KickRight: { cuts: [11, 15], names: ["Spin", "Strike", "Deep landing"] },
+  KickLeft: { cuts: [9, 15], names: ["Spring", "Strike", "Ready"] },
   S03_GroundFist: {
     cuts: [10, 29, 37],
     names: [TO_HIP, "Hand raised", "Cross falls", "Mace back"],
@@ -101,7 +105,7 @@ export const PHASES: Record<string, Phases> = {
     names: ["Land", "Draw, still", "Thrown back", "Side lunge", "Ready"],
   },
   Handspring: {
-    cuts: [15, 23, 39],
+    cuts: [10, 14, 58],
     names: ["Run-up", "Arm curls", "Flight", "Landing"],
   },
   AirRain: {

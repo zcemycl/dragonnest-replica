@@ -119,7 +119,8 @@ export function update(self: SkinDriver, dt: number, s: SkinState) {
   const wheel =
     (s.action === "dodge" && self.clips.has("DodgeRight")) ||
     s.action === "salto" ||
-    (s.action === "skill" && s.clip === DODGE_SHOT.clip); // it turns with the fade into the clip
+    (s.action === "skill" &&
+      (s.clip === DODGE_SHOT.clip || !!s.clip?.startsWith("Handspring"))); // it turns with the fade into the clip
   // spins and rolls snap, everything else turns smoothly
   self.yaw =
     s.action === "spin" || s.action === "roll"

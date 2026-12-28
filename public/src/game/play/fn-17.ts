@@ -157,9 +157,26 @@ export function askSpin(self: GameHost) {
 }
 
 export function askSnipe(self: GameHost) {
+  // up in a handspring: the Whirl Dash, or the Air Snipe when that isn't to hand, as after a dodge
+  if (self.castId === self.springId && soaring(self) && !frozen(self)) {
+    if (!dashNow(self) && self.hero!.hasClip(AIR_SNIPE.clip)) {
+      interrupt(self);
+      airSnipe(self);
+    }
+    return true;
+  }
   if (!self.snipe || self.debugTools.only) return false;
   self.snipe.asked = true;
   self.snipe.spring = false;
+  return true;
+}
+
+function dashNow(self: GameHost) {
+  const slot = self.def.skills.findIndex((k) => k.anim === WHIRL_DASH.clip),
+    skill = self.def.skills[slot];
+  if (!skill || skill.row !== hud.get().page || self.cds[slot] > 0)
+    return false;
+  cast(self, slot);
   return true;
 }
 
@@ -175,7 +192,7 @@ export function stepSnipe(self: GameHost, dt: number) {
     self.heroPos.y <= 0.01 &&
     self.leap?.next == null // a salto asked for goes first
   )
-    if (s.spring) handspring(self);
+    if (s.spring) handspring(self, true);
     else afterDodge(self);
   else if (!s.asked && !s.spring && s.left <= 0) self.snipe = null;
 }

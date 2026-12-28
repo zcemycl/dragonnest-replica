@@ -158,7 +158,8 @@ export function diveOnClick(self: GameHost) {
 }
 
 export function rainOnDoubleClick(self: GameHost) {
-  const airborne = self.hero?.clipName === "Jump" || snipeFalling(self);
+  const airborne =
+    self.hero?.clipName === "Jump" || snipeFalling(self) || soaring(self);
   if (!airborne || self.heroPos.y <= 0.01) return false;
   const slot = self.def.skills.findIndex((s) => s.anim === AIR_RAIN.clip),
     now = performance.now();

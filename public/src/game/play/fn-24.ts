@@ -9,6 +9,7 @@ import { held } from "./fn-6";
 import { stepLeap } from "./fn-18";
 import { stepSnipe } from "./fn-17";
 import { stepHero } from "./fn-24b";
+import { stepKicks } from "./kicks";
 
 export function simulate(self: GameHost, dt: number) {
   self.time += self.ended ? 0 : dt;
@@ -47,6 +48,7 @@ export function simulate(self: GameHost, dt: number) {
     if (self.guardT <= 0) endGuard(self);
   }
   self.chainT -= move;
+  stepKicks(self, dt, move);
   self.dodgeCd -= dt;
   self.attackLock -= move;
   self.cut -= dt;

@@ -13,7 +13,8 @@ export const MADE_IFRAMES: Record<string, readonly Span[]> = {
   Dodge: [{ f: 0, to: 15 }],
   Salto: [{ f: 0, to: 18 }],
   SaltoRight: [{ f: 0, to: 18 }],
-  Handspring: [{ f: 0, to: 39 }], // until she lands
+  Handspring: [{ f: 0, to: 58 }], // until she lands
+  HandspringRight: [{ f: 0, to: 58 }],
   "S05_ThunderLeap@Thunder Leap": [{ f: 5, to: 24 }], // in the air
   Hurt: [{ f: 0, to: 17 }],
   Stagger: [{ f: 0, to: 28 }],

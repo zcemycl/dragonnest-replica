@@ -1,7 +1,7 @@
 import { foeSpec, type FoeKind } from "../models";
 import { Foe } from "../foe";
 import { hud } from "../store";
-import { DODGE_SHOT, HANDSPRING } from "@/constants";
+import { DODGE_SHOT, HANDSPRING, KICKS } from "@/constants";
 import { tempo } from "../debug";
 import { debug } from "../debug-store";
 import { baseClip, skillMove } from "../rhythm";
@@ -23,6 +23,7 @@ import { jump } from "./fn-19";
 import { scheduleHits } from "./fn-4";
 import { simulate } from "./fn-24";
 import { handspring } from "./handspring";
+import { kick } from "./kicks";
 
 export function dropDebugFoe(self: GameHost, kind: FoeKind, still: boolean) {
   if (!self.world) return;
@@ -99,6 +100,11 @@ export function doMove(self: GameHost, key: string) {
       shot: true,
     });
   else if (key === HANDSPRING.clip) handspring(self);
+  else if (KICKS.each.some((k) => k.clip === key))
+    kick(
+      self,
+      KICKS.each.findIndex((k) => k.clip === key),
+    );
   else if (key === "Jump") jump(self);
   else if (key === "IdleSheathe" || key === "IdleDraw") {
     self.sheathed = hero.sheathed = key === "IdleDraw";
@@ -165,6 +171,7 @@ export function clearMove(self: GameHost) {
   endSniper(self);
   self.rooted = self.airCast = self.queued = false;
   self.busy = self.safe = self.attackLock = self.chainT = 0;
+  self.kickT = self.kickAsk = 0;
   self.vy = self.heroPos.y = 0;
   self.knock.set(0, 0, 0);
   self.hero.stop();

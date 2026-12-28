@@ -2,7 +2,7 @@ import { HANDSPRING } from "@/constants";
 import { sfx } from "../audio";
 import { clamp, forward } from "../util";
 import type { GameHost } from "./host";
-import { as, heroAlive, startClock } from "./fn-3";
+import { as, heroAlive, shake, startClock } from "./fn-3";
 import { run } from "./fn-5";
 import { held } from "./fn-6";
 import { endSniper } from "./fn-8";
@@ -32,15 +32,21 @@ export function askHandspring(self: GameHost) {
   return midAir;
 }
 
-export function handspring(self: GameHost) {
+export function handspring(self: GameHost, dodged = false) {
   const hero = self.hero!,
-    { clip, dur, frames, hand, push, land, free, high, air, travel } =
-      HANDSPRING,
+    { dur, frames, push, land, free, stood, high, air, tuck } = HANDSPRING,
     H = self.heroPos,
+    keys = held(self) ?? 0,
+    // as her cartwheel has two sides: going back or right, her right leads
+    back = Math.sin(keys) < -0.01 || Math.cos(keys) < -0.99,
+    clip = back ? HANDSPRING.clipRight : HANDSPRING.clip,
+    travel = back ? HANDSPRING.travelRight : HANDSPRING.travel,
     from = H.y, // above the floor: called in a jump
-    start = from > 0.01 ? air : 0,
+    midAir = from > 0.01, // called in a jump: the run-up and the hand are left out
+    start = midAir ? air : dodged ? tuck : 0,
+    end = dodged ? stood : frames, // out of a dodge the standing up is left out too
     // forward is where the view looks, or the way of the keys held
-    way = self.camYaw + (held(self) ?? 0),
+    way = self.camYaw + keys,
     // the clip's frames are not whole steps of the table
     gone = (f: number) => {
       const i = Math.min(Math.floor(f), travel.length - 2);
@@ -62,37 +68,58 @@ export function handspring(self: GameHost) {
   self.rise = null;
   sfx.dodge();
   self.fx.puff(H, 4, 1);
+  const arc = (f: number) => {
+      const e = clamp((f - push) / (land - push));
+      return 4 * high * e * (1 - e);
+    },
+    // out of a jump she joins the flight part way: what her height is off the arc goes by the landing
+    off = midAir ? from - arc(start) : 0;
   let at: number = start,
-    pushed = false,
+    pushed = midAir,
     landed = false;
+  // as out of a Rising Spin, an air skill can cut in while she is up (soaring); it then goes where the view looks
+  const id = ++self.ids;
+  self.castId = self.soarId = self.springId = id;
+  self.onInterrupt = [() => (self.yaw = self.anchor = self.camYaw)];
   const move = (f: number) => {
     if (f > at) {
       H.addScaledVector(forward(way, 1), gone(f) - gone(at));
       at = f;
     }
-    const down = clamp((at - start) / (hand - start)),
-      e = clamp((at - push) / (land - push));
-    H.y = from * (1 - down * down) + 4 * high * e * (1 - e);
+    H.y = Math.max(
+      0,
+      arc(at) + off * (1 - clamp((at - start) / (land - start))),
+    );
     if (!pushed && at >= push) {
       pushed = true;
       sfx.swing(true);
-      self.fx.puff(H, 6, 1.2);
+      shake(self, 0.1);
+      self.fx.puff(H, 8, 1.4);
     }
     if (!landed && at >= land) {
       landed = true;
-      self.fx.puff(H, 5, 1.1);
+      shake(self, 0.28); // she comes down
+      sfx.swing(true);
+      self.fx.ring(H, 2.4, self.def.tint, 0.35);
+      self.fx.puff(H, 12, 1.8);
     }
-    if (at >= free) self.rooted = self.airCast = false;
+    if (at >= free) self.airCast = false;
+    // rooted until she stands, so it does not turn with the view
+    if (at >= end) self.rooted = false;
   };
-  as(self, { owner: 0, clock: startClock(self, clip, dur) }, () =>
+  as(self, { owner: id, clock: startClock(self, clip, dur) }, () =>
     run(
       self,
-      ((frames - start) / frames) * dur - 0.02,
+      ((end - start) / frames) * dur - 0.02,
       // with the clip gone it counts as over
       () => move(hero.moveKey === clip ? hero.currentAt * frames : frames),
       () => {
-        move(frames);
+        move(end);
         H.y = 0;
+        self.rooted = self.airCast = false;
+        if (self.castId === id) self.castId = 0;
+        if (hero.moveKey === clip) hero.stop();
+        self.yaw = self.anchor = self.camYaw;
       },
     ),
   );

@@ -65,6 +65,31 @@ export const MADE_HITS: Record<string, readonly Hit[]> = {
       shape: sphere(0.9, 0),
     },
   ],
+  KickRight: [
+    {
+      type: "physical",
+      f: 12,
+      to: 15,
+      dmg: 80,
+      ...stagger,
+      power: 2,
+      on: "body",
+      shape: sphere(0.9, 1.2, 1),
+    },
+  ],
+  KickLeft: [
+    {
+      // sprung into: the harder of the two
+      type: "physical",
+      f: 10,
+      to: 14,
+      dmg: 160,
+      ...blow(8),
+      power: 3,
+      on: "body",
+      shape: sphere(1, 1.2, 1.1),
+    },
+  ],
   "S02_LightningLunge@Lightning Lunge": [
     // the run: foes are caught on the shield, tossed up and caught again; then the shield swung right round
     bash(7, stagger, { to: 8, carry: 30, dmg: 40, power: 2 }),
