@@ -369,5 +369,6 @@ local-agent/.agent_data/
 # Character GLBs, VFX WebPs, and lobby audio load from the Christmas S3 bucket, not git.
 *.glb
 *.webp
+!docs/screenshots/*.webp
 *.ogg
 *.mp3

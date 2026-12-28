@@ -1,143 +1,185 @@
 # DragonNest Replica
 
-| | | |
-| --- | --- | --- |
-| ![Cleric](docs/screenshots/image.png) | ![Saint Cross](<docs/screenshots/Screenshot 2026-12-25 161205.png>) | ![Goblins](docs/screenshots/monsters-goblins.png) |
-| ![Pigs](docs/screenshots/monsters-pigs.png) | ![Ox boss](docs/screenshots/monsters-ox.png) | ![Cleric](<docs/screenshots/Screenshot 2026-12-25 163031.png>) |
+![DragonNest Replica gameplay slideshow](docs/screenshots/slideshow.webp)
 
-## Layout
+<details>
+<summary>All screenshots</summary>
 
-| Path | Role | Stack |
-|------|------|--------|
-| [`public/`](public/) | Static SPA (npm workspace) | Vite + React 19 + TypeScript + Tailwind + Amplify Cognito |
-| [`lambdas/api/`](lambdas/api/) | Backend API (local + AWS) | FastAPI + uvicorn + AWS Lambda Web Adapter |
-| [`infrastructure/`](infrastructure/) | IaC | Terraform AWS; reuses existing VPC/subnets |
-| [`scripts/`](scripts/) | CI parity and GitHub secrets sync | Bash |
+|                                                                                     |                                                                       |                                                                              |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![Cleric](docs/screenshots/image.png)                                               | ![Saint Cross](<docs/screenshots/Screenshot 2026-12-25 161205.png>)   | ![Goblins](docs/screenshots/monsters-goblins.png)                            |
+| ![Pigs](docs/screenshots/monsters-pigs.png)                                         | ![Ox boss](docs/screenshots/monsters-ox.png)                          | ![Cleric](<docs/screenshots/Screenshot 2026-12-25 163031.png>)               |
+| ![Parry hitboxes](<docs/screenshots/Screenshot 2026-12-28 103528.png>)              | ![Archer attack](<docs/screenshots/Screenshot 2026-12-28 103954.png>) | ![Archer firing upward](<docs/screenshots/Screenshot 2026-12-28 104407.png>) |
+| ![Archer jump with afterimage](<docs/screenshots/Screenshot 2026-12-28 104546.png>) | ![Archer kick](<docs/screenshots/Screenshot 2026-12-28 104638.png>)   |                                                                              |
 
-The SPA is the Awakening Arena UI. Terraform provisions Cognito and the API Lambda. Env samples are not filled in yet.
+</details>
+
+## What I learnt
+
+How to build a browser action game with a Claude agent, using local generative models for the art and sound.
+
+### Tools
+
+| What                                          | Tool                                                                           | Where                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Agent                                         | Claude Code                                                                    | Writes the game and the generator scripts, runs them, checks the result                                        |
+| Game                                          | Three.js, React, TypeScript, Vite, Tailwind                                    | [`public/src/`](public/src/)                                                                                   |
+| Skill effect meshes, textures, smoke and fire | Blender 5.3 (Blender MCP + `blender -b`), Cycles, Mantaflow, Pillow            | `art/vfx/` in the earlier `dn` prototype repo; loaded by [`vfx.ts`](public/src/game/vfx.ts)                    |
+| Effects in motion                             | Three.js shaders, particles, bloom and impact post-processing                  | [`fx/`](public/src/game/fx/), [`particles/`](public/src/game/particles/), [`post.ts`](public/src/game/post.ts) |
+| Sound effects and monster growls              | MOSS-SoundEffect v2.0                                                          | [`gen-audio.py`](scripts/gen-audio.py), [`gen-growls.py`](scripts/gen-growls.py)                               |
+| Hero shouts                                   | Qwen3-TTS VoiceDesign (1.7B)                                                   | [`gen-voices.py`](scripts/gen-voices.py)                                                                       |
+| Background music                              | ACE-Step 1.5 (turbo)                                                           | [`gen-music.py`](scripts/gen-music.py)                                                                         |
+| Fallback sounds                               | Web Audio synthesiser                                                          | [`synth.ts`](public/src/game/synth.ts)                                                                         |
+| Village and props                             | FLUX.2 klein (concept picture) → TRELLIS.2 (3D model), served by Auto3D Local  | [`gen-village-assets.py`](scripts/gen-village-assets.py)                                                       |
+| Cobbled ground                                | FLUX.2 klein texture, packed into a GLB with trimesh                           | [`gen-village-assets.py`](scripts/gen-village-assets.py)                                                       |
+| Wind over the lobby meadow                    | GLSL shader                                                                    | [`wind.ts`](public/src/game/wind.ts)                                                                           |
+| Heroes and monsters                           | Rigged GLBs exported from Blender (heroes use a VRoid-style skeleton)          | S3 `models/`                                                                                                   |
+| Checking the game                             | Playwright screenshots, then my own play-testing                               |                                                                                                                |
+| Hosting                                       | S3 for assets, GitHub Pages for the game, Cognito and Lambda through Terraform | [`infrastructure/`](infrastructure/)                                                                           |
+
+### How the Claude agent connects everything
+
+```mermaid
+flowchart TB
+    me["Me: reference video, requests, play-testing"] <--> claude["Claude Code agent"]
+
+    claude -->|"Blender MCP, blender -b"| blender["Blender<br/>effect meshes, textures,<br/>smoke and fire"]
+    claude -->|"gen-village-assets.py"| auto3d["Auto3D Local<br/>FLUX.2 klein → TRELLIS.2"]
+    claude -->|"gen-audio.py, gen-growls.py"| moss["MOSS-SoundEffect<br/>effects, growls"]
+    claude -->|"gen-voices.py"| qwen["Qwen3-TTS<br/>hero shouts"]
+    claude -->|"gen-music.py"| ace["ACE-Step 1.5<br/>music"]
+    claude -->|"writes"| code["Game code<br/>Three.js + React"]
+
+    blender -->|"GLB, WebP"| s3[("S3 bucket<br/>assets/ models/ audio/")]
+    auto3d -->|"prop GLBs"| s3
+    moss -->|"OGG"| s3
+    qwen -->|"OGG"| s3
+    ace -->|"OGG"| s3
+
+    code -->|"GitHub Actions"| pages["GitHub Pages"]
+    s3 -->|"loaded at runtime"| pages
+    claude -->|"Playwright screenshots"| code
+    pages --> me
+```
+
+The agent does not make the art or sound itself. It writes a script holding the prompts and seeds, runs it in that model's own Python environment, trims or converts the output, and wires it into the game. Uploads to S3 (`aws s3 sync`) happen when I ask.
+
+### Lessons
+
+- A speech model is the wrong tool for monsters: Qwen3-TTS cries sounded like people. A sound-effect model prompted with animal noises worked.
+- The reverse holds for hero voices: the sound-effect model was bad at them, and a voice described in words to Qwen3-TTS did better.
+- Making a concept picture first lets you judge the look before spending about 5 minutes on each 3D model.
+- Effect textures stored as masks, not colours, can be tinted per class from one file.
+- Keep prompts and seeds in scripts, so any asset can be remade.
+
+## Project structure
+
+| Path                                     | Role                                             | Stack                                                                |
+| ---------------------------------------- | ------------------------------------------------ | -------------------------------------------------------------------- |
+| [`public/`](public/)                     | Game SPA (npm workspace)                         | Vite + React 19 + TypeScript + Tailwind + Three.js + Amplify Cognito |
+| [`public/src/game/`](public/src/game/)   | Combat, rigs, effects, world, audio              | Three.js                                                             |
+| `public/static/audio/`                   | Generated sounds (not in git)                    | OGG, MP3                                                             |
+| `public/local-models/`                   | Generated models (not in git)                    | GLB                                                                  |
+| [`lambdas/api/`](lambdas/api/)           | Backend API (local + AWS)                        | FastAPI + uvicorn + AWS Lambda Web Adapter                           |
+| [`infrastructure/`](infrastructure/)     | IaC                                              | Terraform AWS                                                        |
+| [`scripts/`](scripts/)                   | Asset generators, CI parity, GitHub secrets sync | Python, Bash                                                         |
+| [`docs/screenshots/`](docs/screenshots/) | Screenshots                                      |                                                                      |
 
 ## Setup
 
+Requires Node 22, Python 3.12, uv and Terraform.
+
 ```bash
-uv sync
-uv run pre-commit install --hook-type pre-commit --hook-type pre-push
+uv sync && uv run pre-commit install --hook-type pre-commit --hook-type pre-push
+```
+
+```bash
 npm ci
 ```
 
-Requires Node 22, Python 3.12, uv, and Terraform.
-
-## `public/` — SPA
-
-GitHub Pages SPA. Character GLBs load from `leo-leung-dn-vibe-test-christmas` `models/`; VFX kit and WebPs load from `assets/`; lobby audio loads from `audio/`. Those binaries are not stored in git.
+Game, at http://localhost:3000:
 
 ```bash
-npm run dev          # → http://localhost:3000 (basename empty locally)
-npm run lint && npm run prettier:lint && npm run build
+npm run dev
 ```
 
-| Env | Purpose |
-|-----|---------|
-| `VITE_COGNITO_USER_POOL_ID` / `…_CLIENT_ID` | Required for login |
-| `VITE_COGNITO_REGION` | Default `eu-west-2` |
-| `VITE_COGNITO_IDENTITY_POOL_ID` | Optional |
-| `VITE_S3_USER_PRIVATE_BUCKET` | Optional Amplify Storage |
-| `VITE_API_BASE_URL` | Local `http://localhost:8000` or Lambda Function URL |
-| `VITE_APP_BASENAME` | Empty locally; `/dragonnest-replica` on production Pages; `/dragonnest-replica/pr-<N>` for PR previews |
-| `LOCAL_MODELS_DIR` | Dev server only: serves `models/*.glb` from this folder before S3 (a fresh export) |
-
-**Production:** CI builds with repo secrets and deploys `public/dist` → `gh-pages` root on push to `main` / `workflow_dispatch` (`clean-exclude: pr-*`). Repo Settings → Pages → branch `gh-pages` / `/ (root)`.
-
-**PR previews:** `.github/workflows/pages-preview.yml` deploys each open PR to `gh-pages/pr-<N>/` (URL `…/dragonnest-replica/pr-<N>/`), comments the link on the PR, and deletes that folder when the PR is closed or merged.
-
-## `lambdas/api/` — FastAPI (local + Lambda)
-
-Flat package layout (`main.py` + `routers/` / `agents/` / `models/` / …). Same image runs locally and on AWS via Lambda Web Adapter + uvicorn. Cognito JWT helper: `auth.py`. Health: `GET /health`.
+API, at http://localhost:8000:
 
 ```bash
-cd lambdas/api
-cp .env.sample .env   # Cognito pool/client IDs (same as SPA, no VITE_)
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
+cd lambdas/api && pip install -r requirements.txt && uvicorn main:app --reload --port 8000
 ```
 
-Point the SPA at the local API: `VITE_API_BASE_URL=http://localhost:8000` in `public/.env.development`.
-
-**AWS**
-
-1. `terraform apply` with `create_api_lambda = false` (creates ECR + IAM).
-2. Push image: Actions → **Push API Lambda to ECR** (builds `linux/amd64` with `--provenance=false`).
-3. Set `create_api_lambda = true`, `terraform apply` → Function URL.
-4. Copy `api_function_url` → `VITE_API_BASE_URL`.
-5. Later pushes update the function in place.
-
-CI secrets: `ECR_REGISTRY`, `LAMBDA_API_ECR_REPOSITORY`, `LAMBDA_API_FUNCTION_NAME` (see [`.github/.env.example`](.github/.env.example)).
-
-## `infrastructure/` — Terraform
-
-Cognito plus API Lambda (ECR, Function URL). Optional existing VPC/subnets; does not create networking. Remote state is S3 (+ DynamoDB lock).
+Infrastructure (fill in both copied files before planning):
 
 ```bash
 cd infrastructure
-cp terraform.tfvars.example terraform.tfvars   # vpc_id + private_subnet_ids optional
-cp backend.hcl.example backend.hcl             # set bucket + lock table
+cp terraform.tfvars.example terraform.tfvars
+cp backend.hcl.example backend.hcl
 terraform init -backend-config=backend.hcl
 terraform plan
 ```
 
-**GitHub Actions (`infrastructure`):** plans on PR / push to `main` when `infrastructure/**` changes (targets `dev`). Manual run: Actions → **infrastructure** → pick environment (`dev` / `staging` / `prod`); leave **Confirm apply** unchecked to plan only, tick it to apply.
+For the first API deploy, apply with `create_api_lambda = false`, push the image with the **Push API Lambda to ECR** action, then set it to `true` and apply again.
 
-After apply, copy Cognito / API outputs into `.github/.env` (or `public/.env.development`) and sync secrets:
+### Asset generators (optional)
 
-```bash
-# cognito_user_pool_id → VITE_COGNITO_USER_POOL_ID
-# cognito_user_pool_client_id → VITE_COGNITO_USER_POOL_CLIENT_ID
-# cognito_identity_pool_id → VITE_COGNITO_IDENTITY_POOL_ID
-# cognito_region → VITE_COGNITO_REGION
-# user_private_bucket_name → VITE_S3_USER_PRIVATE_BUCKET
-# api_function_url → VITE_API_BASE_URL
-# api_ecr_repository_name → LAMBDA_API_ECR_REPOSITORY
-# api_lambda_function_name → LAMBDA_API_FUNCTION_NAME
-# ECR_REGISTRY = <account>.dkr.ecr.<region>.amazonaws.com
-bash scripts/sync-gh-secrets.sh -f .github/.env \
-  VITE_COGNITO_USER_POOL_ID \
-  VITE_COGNITO_USER_POOL_CLIENT_ID \
-  VITE_COGNITO_IDENTITY_POOL_ID \
-  VITE_COGNITO_REGION \
-  VITE_S3_USER_PRIVATE_BUCKET \
-  VITE_API_BASE_URL \
-  ECR_REGISTRY \
-  LAMBDA_API_ECR_REPOSITORY \
-  LAMBDA_API_FUNCTION_NAME
-```
-
-## Root tooling
+Each needs its model checked out two levels above `scripts/`, with its own virtual environment, and a GPU.
 
 ```bash
-uv sync && uv run pre-commit install --hook-type pre-commit --hook-type pre-push
-./scripts/ci-precommit.sh            # same suite as CI pre-commit job
-bash scripts/check-gh-secrets-example.sh
+../../moss-soundeffect/.venv/bin/python scripts/gen-audio.py
 ```
-
-| Check | Pre-commit | GitHub Actions |
-|-------|------------|----------------|
-| Python format/lint | black, isort, flake8 | `pre-commit` |
-| Workflow secrets allowlist | `github-secrets-example` | `github-secrets-example` |
-| TypeScript / React | eslint, prettier | `frontend-lint` + `frontend` (build → gh-pages) + `pages-preview` (PR) |
-| Terraform | fmt + validate | `terraform` (CI) + `infrastructure` (auto plan; apply via `confirm_deploy`) |
-| Lambda API | flake8 via pre-commit | compile + import; `push-lambda-api.yml` → ECR + update |
-
-## GitHub Actions secrets
-
-Canonical allowlist: [`.github/.env.example`](.github/.env.example). Every `secrets.NAME` in `.github/workflows` must appear there.
 
 ```bash
-mkdir -p ~/.config/gh-secrets
-cp .github/.env.example ~/.config/gh-secrets/common.env
-# edit common.env with real values
-
-bash scripts/sync-gh-secrets.sh --all
-bash scripts/sync-gh-secrets.sh VITE_COGNITO_USER_POOL_ID
-bash scripts/sync-gh-secrets.sh -R owner/repo -f /path/to.env --all
+../../moss-soundeffect/.venv/bin/python scripts/gen-growls.py
 ```
 
-Default local file: `$GH_SECRETS_ENV_FILE` or `~/.config/gh-secrets/common.env`.
+```bash
+../../qwen-voice/.venv/bin/python scripts/gen-voices.py
+```
+
+```bash
+../../ACE-Step-1.5/.venv/bin/python scripts/gen-music.py
+```
+
+Models need the Auto3D server running (`../../Auto3D_Local/.venv/bin/auto3d serve`):
+
+```bash
+scripts/gen-village-assets.py models
+```
+
+## Environment variables
+
+### Game (`public/.env.development`, `public/.env.production`)
+
+| Env                                                              | Purpose                                                                                            |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `VITE_COGNITO_USER_POOL_ID` / `VITE_COGNITO_USER_POOL_CLIENT_ID` | Required for login                                                                                 |
+| `VITE_COGNITO_REGION`                                            | Default `eu-west-2`                                                                                |
+| `VITE_COGNITO_IDENTITY_POOL_ID`                                  | Optional                                                                                           |
+| `VITE_S3_USER_PRIVATE_BUCKET`                                    | Optional Amplify Storage                                                                           |
+| `VITE_API_BASE_URL`                                              | `http://localhost:8000` or the Lambda Function URL                                                 |
+| `VITE_APP_BASENAME`                                              | Empty locally; `/dragonnest-replica` on GitHub Pages; `/dragonnest-replica/pr-<N>` for PR previews |
+| `LOCAL_MODELS_DIR`                                               | Dev server only: folder of `*.glb` served before S3 (default `public/local-models`)                |
+
+### API
+
+| Env                                                    | Purpose                                     |
+| ------------------------------------------------------ | ------------------------------------------- |
+| `CORS_ALLOW_ORIGINS`                                   | Allowed origins; set by Terraform on Lambda |
+| `COGNITO_USER_POOL_ID` / `COGNITO_USER_POOL_CLIENT_ID` | Set by Terraform on Lambda                  |
+
+### Asset generators
+
+| Env                    | Purpose                                 |
+| ---------------------- | --------------------------------------- |
+| `AUTO3D_DIR`           | Auto3D Local checkout                   |
+| `ACE_DIR`              | ACE-Step 1.5 checkout                   |
+| `CUDA_VISIBLE_DEVICES` | GPU for the audio scripts (default `1`) |
+
+### GitHub Actions secrets
+
+All names are listed in [`.github/.env.example`](.github/.env.example). Fill in a copy, then sync it:
+
+```bash
+bash scripts/sync-gh-secrets.sh -f .github/.env --all
+```
