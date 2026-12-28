@@ -86,6 +86,14 @@ export {
   LOBBY_GAIN,
 } from "./audio";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
+export {
+  CRYSTAL_PROP,
+  PROP_MODELS,
+  ROCK_PROP,
+  TREE_PROP,
+  propFile,
+  type PropId,
+} from "./props";
 export { MADE_RHYTHM } from "./rhythms";
 export {
   CHRISTMAS_MODELS_PREFIX,

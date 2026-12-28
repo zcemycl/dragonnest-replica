@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { LOBBY, WIND } from "@/constants";
+import { Campfire } from "./campfire";
+import { dressLobby } from "./lobby-dress";
 import { meadow } from "./meadow";
 import { Particles, Shape } from "./particles";
-import { sunshine } from "./sunshine";
-import { tree } from "./tree";
 import { damp, rand } from "./util";
 import { wind } from "./wind";
 import { skyMaterial } from "./world";
+import { tree } from "./tree";
 
-/** The lobby's scenery: the tree on its hill, wind in the grass, falling leaves and sunshine. */
+/** The lobby's scenery: a campfire in the abandoned village at dusk, wind, leaves and fireflies. */
 export class Lobby {
   private readonly sky = new THREE.Mesh(
     new THREE.SphereGeometry(200, 32, 20),
@@ -17,6 +18,7 @@ export class Lobby {
   private readonly leaves = new Particles(120, false);
   private readonly pollen = new Particles(140, true);
   private readonly tmp = new THREE.Color();
+  private readonly fire: Campfire;
 
   constructor(scene: THREE.Scene) {
     scene.fog = new THREE.Fog(...LOBBY.fog);
@@ -46,10 +48,11 @@ export class Lobby {
       fill,
       meadow(),
       oak,
-      sunshine(),
       this.leaves.mesh,
       this.pollen.mesh,
     );
+    dressLobby(scene);
+    this.fire = new Campfire(scene);
   }
 
   /** A gust that bends the grass flat and tears leaves off the tree. */
@@ -86,6 +89,7 @@ export class Lobby {
     this.sky.material.uniforms.uTime.value += dt;
     this.sky.position.copy(camera);
     if (Math.random() < dt * 2.2) this.leaf(rand(0.5, 1.1));
+    this.fire.update(dt);
     if (Math.random() < dt * 12)
       this.pollen.emit({
         x: rand(-4, 4),

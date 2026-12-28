@@ -100,9 +100,10 @@ export function begin(
 
 export async function build(self: GameHost, arena: number) {
   const def = ARENAS[arena];
-  if (self.world?.def !== def) {
+  const abyss = hud.get().fight === "abyss";
+  if (self.world?.def !== def || self.world.abyss !== abyss) {
     self.world?.dispose();
-    self.world = new World(def);
+    self.world = new World(def, abyss);
     self.specs.clear();
   }
   if (self.hero) {

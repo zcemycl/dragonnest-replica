@@ -21,8 +21,15 @@ export class World {
   lava?: THREE.MeshStandardMaterial;
   tmp = new THREE.Color();
   dim = 0;
+  abyss = false;
+  /** Tall scenery: hidden while it stands between the camera and the hero. */
+  occluders: { o: THREE.Object3D; x: number; z: number; r: number }[] = [];
 
-  constructor(readonly def: ArenaDef) {
+  constructor(
+    readonly def: ArenaDef,
+    abyss = false,
+  ) {
+    this.abyss = abyss;
     buildWorld(this, def);
   }
 

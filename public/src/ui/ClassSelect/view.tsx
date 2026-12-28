@@ -4,6 +4,7 @@ import { tintVars } from "../bits";
 import { ClassSelectController } from "./controller";
 import { Footer } from "./Footer";
 import { Kit } from "./Kit";
+import { Roster } from "./Roster";
 
 export function ClassSelectView({
   game,
@@ -40,13 +41,7 @@ export function ClassSelectView({
         </h1>
       </header>
 
-      {picked ? (
-        <div />
-      ) : (
-        <p className="self-end justify-self-center pb-6 text-sm font-semibold tracking-wide text-bone/80">
-          Click a character
-        </p>
-      )}
+      <Roster game={game} />
 
       <Kit />
 

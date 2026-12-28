@@ -13,7 +13,7 @@ const RISES = [
 /** Flat where he stands, then hill behind hill. */
 export function meadowHeight(x: number, z: number) {
   let y =
-    (fbm2(x * 0.3, z * 0.3) - 0.5) * 0.35 * smooth(1.5, 6, Math.hypot(x, z));
+    (fbm2(x * 0.3, z * 0.3) - 0.5) * 0.35 * smooth(8, 12, Math.hypot(x, z));
   RISES.forEach(([at, h, w], i) => {
     const d = (z - at - Math.sin(x * 0.09 + i * 2) * 2.5) / w,
       k = 0.72 + 0.28 * Math.sin(x * (0.13 - i * 0.03) + i * 2.1 + 0.6);
@@ -149,6 +149,7 @@ function blades(n: number, from: number, to: number, levels: number[]) {
     up = new THREE.Vector3(0, 1, 0),
     v = new THREE.Vector3(),
     s = new THREE.Vector3();
+  let k = 0;
   for (let i = 0; i < n; i++) {
     // the strip widens as the view does
     const z = from - Math.pow(r(), 1.35) * (from - to),
@@ -162,8 +163,10 @@ function blades(n: number, from: number, to: number, levels: number[]) {
         (1 + far * 1.7) *
         (0.7 + fbm2(x * 0.4 + 3, z * 0.4) * 0.8),
       w = (0.85 + r() * 0.5) * (1 + far * 2.6);
+    // nothing grows on the camp's cobbles, where it would cross the characters
+    if (Math.hypot(x, (z - 2) * 0.7) < 3.2) continue;
     im.setMatrixAt(
-      i,
+      k++,
       m.compose(
         v.set(x, meadowHeight(x, z) - 0.02, z),
         q.setFromAxisAngle(up, r() * 6.28),
@@ -171,6 +174,7 @@ function blades(n: number, from: number, to: number, levels: number[]) {
       ),
     );
   }
+  im.count = k;
   im.receiveShadow = true;
   im.frustumCulled = false;
   return im;

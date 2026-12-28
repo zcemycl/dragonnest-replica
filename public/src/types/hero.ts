@@ -179,4 +179,6 @@ export interface ArenaDef {
   ambient: "pollen" | "leaves" | "fireflies" | "embers" | "snow";
   foe: { skin: number; cloth: number; accent: number };
   boss: string;
+  /** Ringed by the abandoned village rather than cliffs. */
+  village?: boolean;
 }

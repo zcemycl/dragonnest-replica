@@ -1,0 +1,91 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { PROP_MODELS, modelUrl, propFile, type PropId } from "@/constants";
+
+const cache = new Map<PropId, THREE.Object3D>();
+let pending: Promise<void> | undefined;
+
+function markShared(root: THREE.Object3D) {
+  root.traverse((o) => {
+    o.userData.shared = true;
+    if (o instanceof THREE.Mesh) {
+      o.castShadow = o.receiveShadow = true;
+      o.frustumCulled = true;
+    }
+  });
+}
+
+/** Sit the mesh on y=0, centred on xz, scaled to `height` metres. */
+function fit(root: THREE.Object3D, height: number) {
+  const box = new THREE.Box3().setFromObject(root),
+    size = box.getSize(new THREE.Vector3());
+  const s = height / Math.max(size.y, 1e-4);
+  root.scale.multiplyScalar(s);
+  box.setFromObject(root);
+  const c = box.getCenter(new THREE.Vector3());
+  root.position.x -= c.x;
+  root.position.z -= c.z;
+  root.position.y -= box.min.y;
+}
+
+function parseGlb(data: ArrayBuffer) {
+  return new Promise<Awaited<ReturnType<GLTFLoader["loadAsync"]>>>(
+    (resolve, reject) => {
+      new GLTFLoader().parse(data, "", resolve, reject);
+    },
+  );
+}
+
+async function loadOne(id: PropId, data?: ArrayBuffer) {
+  const gltf = data
+    ? await parseGlb(data)
+    : await new GLTFLoader().loadAsync(modelUrl(propFile(id)));
+  const root = gltf.scene;
+  markShared(root);
+  cache.set(id, root);
+}
+
+export function loadProps(files?: Map<string, ArrayBuffer>): Promise<void> {
+  pending ??= Promise.all(
+    PROP_MODELS.map((id) =>
+      loadOne(id, files?.get(modelUrl(propFile(id)))).catch((e) => {
+        console.warn(propFile(id), "failed", e);
+      }),
+    ),
+  ).then(() => undefined);
+  return pending;
+}
+
+export function hasProp(id: PropId) {
+  return cache.has(id);
+}
+
+/** Clone a loaded prop, scaled to `height` metres. */
+export function cloneProp(id: PropId, height: number): THREE.Group | null {
+  const src = cache.get(id);
+  if (!src) return null;
+  const wrap = new THREE.Group();
+  const copy = src.clone(true);
+  wrap.add(copy);
+  fit(copy, height);
+  markShared(wrap);
+  return wrap;
+}
+
+export function placeProp(
+  scene: THREE.Scene,
+  id: PropId,
+  height: number,
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  scale = 1,
+) {
+  const o = cloneProp(id, height * scale);
+  if (!o) return null;
+  o.position.set(x, y, z);
+  o.rotation.y = yaw;
+  scene.add(o);
+  return o;
+}
