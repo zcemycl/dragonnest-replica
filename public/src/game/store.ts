@@ -40,6 +40,8 @@ export interface Hud {
   /** Mouse speed, 1 to MOUSE_MAX, and a count of changes made so the readout knows when to show. */
   mouse: number;
   mouseNote: number;
+  /** Volume sliders of the pause menu, 0 to 100. */
+  volumes: Volumes;
   /** Skill preview: no foes and a free camera; pace is its slow motion (0 stops the animation). */
   practice: boolean;
   pace: number;
@@ -65,6 +67,21 @@ function savedMouse() {
     return n ? validMouse(n) : MOUSE_DEFAULT;
   } catch {
     return MOUSE_DEFAULT;
+  }
+}
+
+export type VolumeKind = "music" | "hero" | "foe";
+export type Volumes = Record<VolumeKind, number>;
+const VOLUME_KEY = "awakening-arena.volumes";
+function savedVolumes(): Volumes {
+  const full = { music: 100, hero: 100, foe: 100 };
+  try {
+    return {
+      ...full,
+      ...JSON.parse(localStorage.getItem(VOLUME_KEY) ?? "{}"),
+    };
+  } catch {
+    return full;
   }
 }
 
@@ -108,6 +125,7 @@ let state: Hud = {
   locked: false,
   mouse: savedMouse(),
   mouseNote: 0,
+  volumes: savedVolumes(),
   practice: false,
   pace: 1,
   debug: false,
@@ -148,6 +166,16 @@ export function setMouse(n: number) {
   hud.set({ mouse, mouseNote: state.mouseNote + 1 });
   try {
     localStorage.setItem(MOUSE_KEY, String(mouse));
+  } catch {
+    /* not saved */
+  }
+}
+
+export function saveVolume(kind: VolumeKind, n: number) {
+  const volumes = { ...state.volumes, [kind]: n };
+  hud.set({ volumes });
+  try {
+    localStorage.setItem(VOLUME_KEY, JSON.stringify(volumes));
   } catch {
     /* not saved */
   }

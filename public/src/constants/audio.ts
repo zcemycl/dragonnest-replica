@@ -33,7 +33,7 @@ export const LOBBY_GAIN = {
   gust: 0.48,
 } as const;
 
-/** Generated clips, `audio/fx-<name>-<take>.ogg`: how many takes of each (gen-audio.py, and gen-voices.py for the heroes). */
+/** Generated clips, `audio/fx-<name>-<take>.ogg`: how many takes of each (gen-audio.py; gen-voices.py for the heroes, gen-growls.py for monsters). */
 export const FX_CLIPS = {
   swing: 3,
   "swing-big": 2,
@@ -45,10 +45,11 @@ export const FX_CLIPS = {
   cast: 2,
   awaken: 1,
   beam: 1,
+  zap: 1,
+  thunder: 1,
   dodge: 2,
   ui: 1,
   win: 1,
-  roar: 2,
   "cleric-attack": 3,
   "cleric-hurt": 2,
   "cleric-dodge": 2,
@@ -57,6 +58,15 @@ export const FX_CLIPS = {
   "archer-hurt": 2,
   "archer-dodge": 2,
   "archer-skill": 2,
+  "goblin-yell": 2,
+  "goblin-hurt": 2,
+  "goblin-die": 2,
+  "brute-yell": 2,
+  "brute-hurt": 2,
+  "brute-die": 2,
+  "boss-yell": 2,
+  "boss-hurt": 2,
+  "boss-die": 2,
 } as const;
 
 export type FxName = keyof typeof FX_CLIPS;
@@ -72,6 +82,12 @@ export const FX_GAIN: Partial<Record<FxName, number>> = {
   "archer-attack": 0.8,
   "cleric-dodge": 0.65,
   "archer-dodge": 0.65,
+  "goblin-yell": 0.55,
+  "goblin-hurt": 0.6,
+  "goblin-die": 0.65,
+  "brute-yell": 0.85,
+  "brute-hurt": 0.7,
+  "boss-hurt": 0.8,
 };
 
 /** Plays in the arena, well under the effects. */

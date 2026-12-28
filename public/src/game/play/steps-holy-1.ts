@@ -73,12 +73,13 @@ export function stepHoly1(self: GameHost, s: Step, t: Tint) {
         return { p: p.clone(), yaw: self.yaw };
       };
       const end = fx.beam(at, r, len, t, dur + 0.2);
+      const hush = sfx.zap(dur);
       self.onInterrupt.push(() => {
         over = true;
         end();
+        hush();
       });
       hero.scrub(clipA);
-      sfx.beam(dur);
       fx.flash(at().p, t, 1);
       let lit = 0,
         held = 0,
@@ -94,6 +95,7 @@ export function stepHoly1(self: GameHost, s: Step, t: Tint) {
         over = true;
         if (go) go.over = true;
         end();
+        hush();
         const from = clipB;
         let u = 0;
         run(

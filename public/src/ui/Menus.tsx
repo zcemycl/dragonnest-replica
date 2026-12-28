@@ -17,9 +17,47 @@ const Sheet = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 
+const VOLUMES = [
+  ["music", "Music"],
+  ["hero", "Your voice"],
+  ["foe", "Monster voices"],
+] as const;
+
+function Slider({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  onChange: (n: number) => void;
+}) {
+  return (
+    <label className="mt-3 text-left text-white">
+      <span className="flex justify-between">
+        <span>{label}</span>
+        <span className="font-bold tabular-nums">{value}</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="mt-2 w-full cursor-pointer accent-gold"
+      />
+    </label>
+  );
+}
+
 export function Pause({ game }: { game: Game }) {
   const muted = useHud((s) => s.muted),
     mouse = useHud((s) => s.mouse),
+    volumes = useHud((s) => s.volumes),
     practice = useHud((s) => s.practice);
   return (
     <Sheet>
@@ -40,20 +78,23 @@ export function Pause({ game }: { game: Game }) {
         <GoldButton quiet onClick={() => game.toSelect()}>
           Choose another class
         </GoldButton>
-        <label className="mt-3 text-left text-white">
-          <span className="flex justify-between">
-            <span>Turn speed</span>
-            <span className="font-bold tabular-nums">{mouse}</span>
-          </span>
-          <input
-            type="range"
-            min={1}
-            max={MOUSE_MAX}
-            value={mouse}
-            onChange={(e) => setMouse(Number(e.target.value))}
-            className="mt-2 w-full cursor-pointer accent-gold"
+        <Slider
+          label="Turn speed"
+          min={1}
+          max={MOUSE_MAX}
+          value={mouse}
+          onChange={setMouse}
+        />
+        {VOLUMES.map(([kind, label]) => (
+          <Slider
+            key={kind}
+            label={label}
+            min={0}
+            max={100}
+            value={volumes[kind]}
+            onChange={(n) => sfx.setVolume(kind, n)}
           />
-        </label>
+        ))}
       </div>
     </Sheet>
   );

@@ -64,11 +64,16 @@ export function begin(self: Foe, g: Game, dist: number) {
             : "charge";
     if (self.move === "slam" && dist > 6.5) self.move = "charge";
   }
+  // a big one bellows before every attack; a goblin only sometimes
+  if (self.move === "rocks" || self.move === "charge")
+    sfx.foe(self.kind, "skill");
+  else if (self.heavy)
+    sfx.foe(self.kind, Math.random() < 0.5 ? "skill" : "yell");
+  else if (Math.random() < 0.5) sfx.foe(self.kind, "yell");
   self.yaw = Math.atan2(g.heroPos.x - self.pos.x, g.heroPos.z - self.pos.z);
   self.rig.play("windup", self.heavy ? 0.95 : 0.55, true);
   if (self.move === "charge") g.fx.warnLane(self.pos, self.yaw, 3.4, 17, 1.05);
-  else if (self.move === "rocks") sfx.roar();
-  else if (self.heavy) {
+  else if (self.heavy && self.move !== "rocks") {
     const r = self.kind === "boss" ? 5 : 2.7,
       p = forward(self.yaw, self.kind === "boss" ? 3.4 : 2).add(self.pos);
     g.fx.warn(p, r, self.kind === "boss" ? 1.15 : 1.05);

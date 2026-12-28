@@ -34,13 +34,15 @@ export function update(self: Foe, real: number, g: Game) {
       if (self.pos.y <= 0 && self.t > 0.2) {
         self.go("move");
         self.rig.stop();
+        if (self.kind !== "boss" && Math.random() < 0.35)
+          sfx.foe(self.kind, "yell");
         g.fx.puff(self.pos, self.heavy ? 12 : 4, self.heavy ? 2.4 : 1.1);
         if (self.kind === "boss") {
           g.fx.boom(self.pos, 4, [0xffe0c0, 0xd08040, 0x603010]);
           g.fx.decal("crack", self.pos, 5, 0xff8040, 3);
           g.shake(0.9);
           sfx.boom(2);
-          sfx.roar();
+          sfx.foe(self.kind, "yell");
           self.rig.play("roar", 1.4);
           self.rest = 1.6;
         }

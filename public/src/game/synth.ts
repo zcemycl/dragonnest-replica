@@ -1,10 +1,13 @@
 import { LobbyBed } from "./lobby-bed";
+import { hud, type VolumeKind } from "./store";
 import { rand } from "./util";
 
 /** Synthesised combat and UI sounds: what plays when a generated clip has not loaded. */
 export class Synth {
   protected ctx?: AudioContext;
   protected out?: GainNode;
+  /** One volume each for music, the hero's voice and the monsters'. */
+  protected mix?: Record<VolumeKind, GainNode>;
   private noise?: AudioBuffer;
   private last: Record<string, number> = {};
   private readonly bed = new LobbyBed();
@@ -26,11 +29,26 @@ export class Synth {
       this.noise = c.createBuffer(1, c.sampleRate, c.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const channel = () => {
+        const g = c.createGain();
+        g.connect(this.out!);
+        return g;
+      };
+      this.mix = { music: channel(), hero: channel(), foe: channel() };
       this.bed.bind(c, this.out);
+      for (const k of ["music", "hero", "foe"] as const)
+        this.setVolume(k, hud.get().volumes[k]);
     } catch {
       /* no audio device: play silently */
     }
   }
+  /** 0 to 100; squared, so the slider sounds even along its length. */
+  setVolume(kind: VolumeKind, n: number) {
+    const v = (n / 100) ** 2;
+    if (this.mix) this.mix[kind].gain.value = v;
+    if (kind === "music") this.bed.volume(v);
+  }
+
   setMuted(m: boolean) {
     this.muted = m;
     if (this.out) this.out.gain.value = m ? 0 : 0.5;

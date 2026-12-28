@@ -47,6 +47,34 @@ CLIPS = {
 }
 
 
+# Sounds mixed from several generations: name: ([(prompt, loudness, low cut Hz)],
+# longest, peak). The low cut keeps a layer out of the bass, so it is heard over it.
+ARC = (
+    "loud electricity arcing and crackling, a sharp buzzing zzzt of high voltage, "
+    "continuous"
+)
+LAYERED = {
+    # the held lightning beam and the lunge: crackle over a bass rumble
+    "zap": (
+        [
+            (ARC, 0.11, 1500),
+            ("a deep bass electric hum with low rolling thunder rumble", 0.2, 0),
+        ],
+        3.0,
+        0.8,
+    ),
+    # a single strike: the leap coming down
+    "thunder": (
+        [
+            ("one close thunder clap with a huge deep bass boom and rumble", 0.25, 0),
+            (ARC, 0.08, 1500),
+        ],
+        1.8,
+        0.95,
+    ),
+}
+
+
 def tidy(wav, rate, longest, peak):
     """Mono, starting at the sound, cut to length with a soft tail, at a set peak."""
     import numpy as np
@@ -61,6 +89,36 @@ def tidy(wav, rate, longest, peak):
     return x * (peak / max(np.abs(x).max(), 1e-6))
 
 
+def layered(pipe, name):
+    """Each layer is generated on its own, so none drowns the others out."""
+    import numpy as np
+    import soundfile as sf
+
+    layers, longest, peak = LAYERED[name]
+    mix = np.zeros(int(pipe.sample_rate * longest))
+    for i, (prompt, level, cut) in enumerate(layers):
+        audio = pipe(
+            prompt=prompt + DRY,
+            seconds=longest + 1.0,
+            num_inference_steps=60,
+            cfg_scale=4.0,
+            sigma_shift=5.0,
+            seed=101 * (i + 1) + len(name),
+            negative_prompt=NOT.replace("noise, hiss, ", ""),
+        )
+        x = tidy(audio, pipe.sample_rate, longest, 1.0)
+        spectrum = np.fft.rfft(x)
+        spectrum[np.fft.rfftfreq(len(x), 1 / pipe.sample_rate) < cut] = 0
+        x = np.fft.irfft(spectrum, len(x))
+        x *= level / max(np.sqrt(np.mean(x**2)), 1e-6)  # by loudness, not by peak
+        mix[: len(x)] += x
+    # rounding off the spikes of the crackle, so they do not push the rest down
+    mix = np.tanh(mix * 1.5)
+    mix *= peak / max(np.abs(mix).max(), 1e-6)
+    sf.write(OUT / f"fx-{name}-1.ogg", mix, pipe.sample_rate)
+    print(f"fx-{name}-1.ogg {longest:.2f}s", flush=True)
+
+
 def main():
     import soundfile as sf
     import torch
@@ -70,7 +128,11 @@ def main():
         "OpenMOSS-Team/MOSS-SoundEffect-v2.0", torch_dtype=torch.bfloat16, device="cuda"
     )
     OUT.mkdir(parents=True, exist_ok=True)
-    for name in sys.argv[1:] or list(CLIPS):
+    names = sys.argv[1:] or [*CLIPS, *LAYERED]
+    for name in names:
+        if name in LAYERED:
+            layered(pipe, name)
+            continue
         prompt, takes, longest, peak = CLIPS[name]
         for take in range(1, takes + 1):
             audio = pipe(

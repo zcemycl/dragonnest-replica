@@ -5,6 +5,7 @@ import { rand } from "./util";
 export class Bank<Name extends string> {
   private ctx?: AudioContext;
   private out?: AudioNode;
+  private tune?: AudioNode;
   private readonly buf = new Map<string, AudioBuffer>();
   private fight?: AudioBufferSourceNode;
   private readonly last = new Map<string, number>();
@@ -15,7 +16,8 @@ export class Bank<Name extends string> {
     private readonly gains: Partial<Record<Name, number>>,
   ) {}
 
-  bind(ctx: AudioContext, out: AudioNode) {
+  bind(ctx: AudioContext, out: AudioNode, music: AudioNode) {
+    this.tune = music;
     this.ctx = ctx;
     this.out = out;
     for (const [name, takes] of Object.entries(this.clips))
@@ -41,8 +43,9 @@ export class Bank<Name extends string> {
     return this.buf.has(`fx-${name}-1.ogg`);
   }
 
-  /** One of the takes, a touch higher or lower each time. dur cuts it short with a fade. */
-  play(name: Name, vol: number, dur?: number) {
+  /** One of the takes, a touch higher or lower each time. dur cuts it short with a fade; so does
+   * calling what is returned. */
+  play(name: Name, vol: number, dur?: number, out = this.out!) {
     const takes = this.clips[name],
       // any take but the one just heard, so a combo goes hah, hu, yah
       take =
@@ -54,7 +57,7 @@ export class Bank<Name extends string> {
         this.buf.get(`fx-${name}-${take + 1}.ogg`) ??
         this.buf.get(`fx-${name}-1.ogg`);
     this.last.set(name, take);
-    if (!buf) return;
+    if (!buf) return () => {};
     const c = this.ctx!,
       src = c.createBufferSource(),
       g = c.createGain(),
@@ -62,12 +65,20 @@ export class Bank<Name extends string> {
     src.buffer = buf;
     src.playbackRate.value = rand(0.96, 1.04);
     g.gain.value = level;
-    src.connect(g).connect(this.out!);
+    src.connect(g).connect(out);
     src.start();
-    if (dur === undefined || dur >= buf.duration) return;
-    g.gain.setValueAtTime(level, c.currentTime + Math.max(0, dur - 0.2));
-    g.gain.linearRampToValueAtTime(0, c.currentTime + dur);
-    src.stop(c.currentTime + dur);
+    if (dur !== undefined && dur < buf.duration) {
+      g.gain.setValueAtTime(level, c.currentTime + Math.max(0, dur - 0.2));
+      g.gain.linearRampToValueAtTime(0, c.currentTime + dur);
+      src.stop(c.currentTime + dur);
+    }
+    return () => {
+      const now = c.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(g.gain.value, now);
+      g.gain.linearRampToValueAtTime(0, now + 0.15);
+      src.stop(now + 0.15);
+    };
   }
 
   music(on: boolean) {
@@ -88,7 +99,7 @@ export class Bank<Name extends string> {
       src.loop = true;
       g.gain.setValueAtTime(0, now);
       g.gain.linearRampToValueAtTime(BATTLE_MUSIC.gain, now + 2);
-      src.connect(g).connect(this.out!);
+      src.connect(g).connect(this.tune!);
       src.start();
       this.fight = src;
     }

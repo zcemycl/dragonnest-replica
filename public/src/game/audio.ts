@@ -1,6 +1,7 @@
 import { FX_CLIPS, FX_GAIN, type FxName } from "@/constants";
 import { Bank } from "./bank";
-import { hud } from "./store";
+import type { FoeKind } from "./models";
+import { hud, saveVolume, type VolumeKind } from "./store";
 import { Synth } from "./synth";
 import { clamp } from "./util";
 
@@ -11,14 +12,34 @@ export class Sfx extends Synth {
   override unlock() {
     const first = !this.ctx;
     super.unlock();
-    if (first && this.ctx && this.out) this.bank.bind(this.ctx, this.out);
+    if (first && this.ctx && this.out && this.mix)
+      this.bank.bind(this.ctx, this.out, this.mix.music);
   }
 
   /** True when the clip is dealt with: played, or held back so it does not pile up. */
   private clip(name: FxName, gap: number, vol = 1, dur?: number) {
     if (!this.bank.has(name)) return false;
-    if (this.gate(name, gap) !== null) this.bank.play(name, vol, dur);
+    if (this.gate(name, gap) !== null)
+      this.bank.play(name, vol, dur, this.channel(name));
     return true;
+  }
+
+  /** Voices have their own volume; everything else goes straight out. */
+  private channel(name: FxName) {
+    if (/^(cleric|archer)-/.test(name)) return this.mix?.hero;
+    if (/^(goblin|brute|boss)-/.test(name)) return this.mix?.foe;
+    return this.out;
+  }
+
+  /** A monster's cry. The gap keeps a crowd from shouting all at once. */
+  foe(kind: FoeKind, cry: "yell" | "hurt" | "die" | "skill") {
+    const who = kind === "boss" || kind === "brute" ? kind : "goblin",
+      // a skill is announced with the same bellow as any threat
+      what = cry === "skill" ? "yell" : cry,
+      name = `${who}-${what}` as FxName,
+      gap = { yell: 1.6, hurt: 0.22, die: 0.12 }[what];
+    if (!this.clip(name, gap) && who === "boss" && what !== "hurt")
+      super.roar();
   }
 
   /** The hero's own voice. */
@@ -55,6 +76,16 @@ export class Sfx extends Synth {
   override beam(dur: number) {
     if (!this.clip("beam", 0.3, 1, dur)) super.beam(dur);
   }
+  /** Lightning held for dur seconds. Call what is returned to cut it off sooner. */
+  zap(dur: number) {
+    if (this.bank.has("zap") && this.gate("zap", 0.2) !== null)
+      return this.bank.play("zap", 1, dur);
+    if (!this.bank.has("zap")) super.beam(dur);
+    return () => {};
+  }
+  thunder() {
+    if (!this.clip("thunder", 0.2)) super.boom(1.3);
+  }
   override hurt() {
     this.voice("hurt", 0.35);
     if (!this.bank.has(`${hud.get().classId}-hurt`)) super.hurt();
@@ -63,14 +94,15 @@ export class Sfx extends Synth {
     this.voice("dodge", 0.3);
     if (!this.clip("dodge", 0.1)) super.dodge();
   }
-  override roar() {
-    if (!this.clip("roar", 0.8)) super.roar();
-  }
   override ui() {
     if (!this.clip("ui", 0.05)) super.ui();
   }
   override win() {
     if (!this.clip("win", 1)) super.win();
+  }
+  override setVolume(kind: VolumeKind, n: number) {
+    super.setVolume(kind, n);
+    if (n !== hud.get().volumes[kind]) saveVolume(kind, n);
   }
   override lobby(on: boolean) {
     super.lobby(on);
