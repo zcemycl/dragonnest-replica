@@ -21,6 +21,7 @@ export type StepKind =
   | "blow"
   | "cross"
   | "fan"
+  | "explode"
   | "sanctum"
   | "channel"
   | "beacon"

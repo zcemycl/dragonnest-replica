@@ -61,7 +61,7 @@ export const SALTO = {
 } as const;
 
 /**
- * The handspring: Space during a dodge or a salto (it waits for the landing), or in a jump. A side-on dive onto one hand, the bow
+ * The handspring: Space with a direction during a dodge or a salto (it waits for the landing), or in a jump. A side-on dive onto one hand, the bow
  * in the other; legs together, the arm curls and fires her over, she twists to face the way she goes, flies lying along the arc and lands into her idle. Two clips, mirrored as
  * her cartwheel is (art: archer01/draw.py, "Forward handspring"). The clips stay on the spot without the flight's arc: the game
  * moves and raises her. Frames are the clips', the same as in draw.py.

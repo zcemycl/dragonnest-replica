@@ -77,6 +77,9 @@ export function step(self: GameHost, s: Step, t: Tint) {
     case "fan":
       stepHoly2(self, s, t);
       break;
+    case "explode":
+      stepHoly2(self, s, t);
+      break;
     case "vortex":
       stepHoly2(self, s, t);
       break;

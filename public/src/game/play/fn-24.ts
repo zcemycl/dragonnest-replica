@@ -86,7 +86,8 @@ export function simulate(self: GameHost, dt: number) {
     heroAlive(self) &&
     !self.rooted &&
     !self.sniper &&
-    !self.ended
+    !self.ended &&
+    !(self.stepTop && self.heroPos.y > 0.01) // up off a foe she only goes up
       ? held(self)
       : null;
   stepHero(self, dt, move, began, heldNow);

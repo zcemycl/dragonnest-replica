@@ -76,6 +76,10 @@ export class GameHost {
   sheathed = false;
   hitsTaken: number[] = [];
   castId = 0;
+  /** The Aerial Step's latest tread. */
+  stepId = 0;
+  /** How high its last tread was; while she is up from it she does not move along the ground. */
+  stepTop = 0;
   swingId = 0;
   bow: {
     t: number;

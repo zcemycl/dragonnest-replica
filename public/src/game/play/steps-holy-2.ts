@@ -8,6 +8,7 @@ import { area } from "./fn-7";
 import { chest, focusOn, run } from "./fn-5";
 import { spot } from "./fn-6";
 import { missile, shoot } from "./fn-10";
+import { thunderShocked } from "./shock";
 
 export function stepHoly2(self: GameHost, s: Step, t: Tint) {
   const { fx, heroPos: H } = self,
@@ -139,6 +140,31 @@ export function stepHoly2(self: GameHost, s: Step, t: Tint) {
       shake(self, 0.4);
       self.post.kick(0.2, 0.1, t[1]);
       focusOn(self, chest(self));
+      break;
+    }
+    case "explode": {
+      // Lightning Explosion: a ball of lightning bursts off the raised shield.
+      const c = forward(yaw, s.len ?? 2.5).add(H),
+        mid = c.clone().setY(1.2);
+      fx.burst(mid, r, t, 0.35);
+      fx.dome(c, r, t, 0.45);
+      fx.ring(c, r, t, 0.5);
+      for (let i = 0; i < 10; i++) {
+        const way = (i / 10) * Math.PI * 2 + rand(0.4),
+          end = forward(way, r).add(c).setY(rand(0.2, 2.2));
+        fx.fork(mid, end, t, rand(0.2, 0.4));
+        fx.sparks(end, t, 6, 7, 0.8);
+      }
+      fx.bolt(c, 7, t, 0.5, 0.3);
+      fx.flash(forward(yaw, 0.8).add(chest(self)), t, 1.6);
+      fx.flash(mid, t, 3);
+      fx.light(mid, t[1], 80, 0.5);
+      sfx.zap(0.45);
+      sfx.boom(1.2);
+      shake(self, 0.55);
+      self.post.kick(0.3, 0.15, t[1]);
+      focusOn(self, mid);
+      thunderShocked(self);
       break;
     }
     case "vortex": {

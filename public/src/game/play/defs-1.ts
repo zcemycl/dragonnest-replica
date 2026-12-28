@@ -193,6 +193,7 @@ export const LOCK: Record<StepKind, (s: Step) => number> = {
   blow: () => 0.62,
   cross: () => 0.5,
   fan: () => 0.8, // to the end of its 50-frame clip
+  explode: () => 0.8, // to the end of its 46-frame clip
 };
 
 export const CHANNEL_HOLD = 1,

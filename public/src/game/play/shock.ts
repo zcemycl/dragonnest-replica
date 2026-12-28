@@ -55,6 +55,28 @@ function stroke(self: GameHost, f: Foe) {
   jolt(self, other, SHOCK.arc.dmg, at);
 }
 
+/** Lightning Explosion: every shocked foe, wherever it stands, loses the debuff to one great thunder out of the sky. */
+export function thunderShocked(self: GameHost) {
+  if (self.quiet) return;
+  const { fx } = self;
+  let struck = false;
+  for (const f of self.foes) {
+    if (!f.shock || !f.alive) continue;
+    struck = true;
+    clearShock(f);
+    for (let i = 0; i < 3; i++) fx.bolt(f.pos, 16, BLUE, 0.5, 0.3 + i * 0.08);
+    fx.burst(f.center(), 2.2, BLUE, 0.35);
+    fx.ring(f.pos, 2.6, BLUE, 0.45);
+    fx.flash(f.center(), BLUE, 3);
+    fx.sparks(f.center(), BLUE, 18, 9, 1);
+    fx.light(f.center(), BLUE[1], 90, 0.45);
+    jolt(self, f, SHOCK.thunder, f.pos);
+  }
+  if (!struck) return;
+  sfx.zap(0.6);
+  sfx.boom(1.5);
+}
+
 /** Each frame: counts the debuffs down and lets their strikes go. */
 export function stepShocks(self: GameHost, dt: number) {
   for (const f of self.foes) {

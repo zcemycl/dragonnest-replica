@@ -11,6 +11,7 @@ import { TOUCH_STEP, DOUBLE_TAP } from "./defs-2";
 import { as, heroAlive, startClock } from "./fn-3";
 import { castNow } from "./fn-20";
 import { askHandspring } from "./handspring";
+import { askAerialStep } from "./aerial-step";
 import { dodge, spinTarget } from "./fn-17";
 import { endSniper } from "./fn-8";
 import {
@@ -78,6 +79,7 @@ export function tapWalk(self: GameHost, code: string, at: number) {
 }
 
 export function jump(self: GameHost) {
+  if (askAerialStep(self)) return;
   if (!frozen(self) && askHandspring(self)) return;
   if (
     frozen(self) ||

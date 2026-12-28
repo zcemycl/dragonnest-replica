@@ -9,6 +9,7 @@ export {
   WHIRL_DASH,
 } from "./archer-combat";
 export { FLIP_KICK } from "./flip-kick";
+export { AERIAL_STEP } from "./aerial-step";
 export { BAR, BAR_KEYS, BAR_LABELS } from "./bar";
 export { SHOCK } from "./shock";
 export { FIGHT_MODES } from "./fight-modes";

@@ -77,6 +77,12 @@ export const PATHS_A: Partial<Record<StepKind, ReactNode>> = {
       <path d="M3 8a14 14 0 0 1 18 0" />
     </>
   ),
+  explode: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5 19 19M19 5l-3.5 3.5M8.5 15.5 5 19" />
+    </>
+  ),
   flipkick: (
     <>
       <path d="M17 18a8 8 0 1 0-10 0" />

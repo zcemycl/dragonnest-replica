@@ -98,6 +98,10 @@ export const PHASES: Record<string, Phases> = {
     cuts: [10, 18, 23, 34],
     names: [TO_HIP, "Turn back", "Wound", "Blast", "Mace back"],
   },
+  LightningExplosion: {
+    cuts: [12, 22, 34],
+    names: ["Shield up", "Swing round", "Burst", "Shield back"],
+  },
   S07_AegisBrace: {
     cuts: [10, 24, 34],
     names: [TO_HIP, "Down", "Rise", "Mace back"],

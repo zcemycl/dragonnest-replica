@@ -9,4 +9,6 @@ export const SHOCK = {
   arc: { dmg: 20, reach: 6 },
   /** How far the body is taken to dark blue (0-1). */
   shade: 0.8,
+  /** Lightning Explosion sets the debuff off: it goes, and one great thunder strikes its carrier. */
+  thunder: 320,
 } as const;

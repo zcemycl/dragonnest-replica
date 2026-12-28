@@ -163,6 +163,18 @@ export const MADE_HITS: Record<string, readonly Hit[]> = {
       shape: floorFan(9, Math.PI / 3),
     },
   ],
+  "LightningExplosion@Lightning Explosion": [
+    // one burst round a spot just ahead of the shield
+    {
+      type: "magic",
+      f: 23,
+      dmg: 260,
+      ...blow(8),
+      power: 3,
+      on: "body",
+      shape: floorCircle(4, 2.5),
+    },
+  ],
   "S09_Beacon@Beacon": [
     {
       type: "magic",

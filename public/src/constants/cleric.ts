@@ -154,5 +154,14 @@ export const CLERIC: ClassDef = {
       anim: "LightningBlast",
       steps: [{ kind: "fan", at: 0.82, dmg: 0, r: 9 }],
     }, // the twist that lets it go is frames 23-27 of 50
+    {
+      name: "Lightning Explosion",
+      ribbon: "Bolt",
+      desc: "Raise the shield to shoulder height, then swing the arm round straight ahead: lightning explodes before you, throwing back every foe around the blast. Every foe under Lightning Blast's shock loses it to a great thunder, however far off.",
+      cd: 12,
+      tint: T.ice,
+      anim: "LightningExplosion",
+      steps: [{ kind: "explode", at: 0.72, dmg: 0, r: 4, len: 2.5 }],
+    }, // the shield is up at frame 12 of 46, the arm straight ahead at 22, and it bursts at 23
   ],
 };

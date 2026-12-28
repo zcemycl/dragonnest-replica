@@ -8,11 +8,12 @@ import { held } from "./fn-6";
 import { endSniper } from "./fn-8";
 import { followView } from "./fn-27";
 
-/** Space: in or just after a dodge it waits for her to land; in a jump it goes at once. False: Space is only a jump. */
+/** Space with a direction: in or just after a dodge it waits for her to land; in a jump it goes at once. False: Space is not for this. */
 export function askHandspring(self: GameHost) {
   if (
     self.def.weapon !== "bow" ||
     !self.hero?.hasClip(HANDSPRING.clip) ||
+    held(self) === null ||
     !heroAlive(self)
   )
     return false;
@@ -53,6 +54,7 @@ export function handspring(self: GameHost, dodged = false) {
       return travel[i]! + (travel[i + 1]! - travel[i]!) * clamp(f - i);
     };
   endSniper(self);
+  self.stepTop = 0; // out of an Aerial Step she travels again
   self.snipe = self.leap = self.dodged = self.bow = null;
   self.queued = false;
   self.swingId = 0;

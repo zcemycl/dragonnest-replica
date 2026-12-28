@@ -1,0 +1,147 @@
+import { AERIAL_STEP } from "@/constants";
+import { sfx } from "../audio";
+import type { Foe } from "../foe";
+import { clamp } from "../util";
+import type { GameHost } from "./host";
+import { as, heroAlive, shake, startClock } from "./fn-3";
+import { frozen } from "./fn-19";
+import { run } from "./fn-5";
+import { held, strikeFoe } from "./fn-6";
+import { interrupt } from "./fn-8";
+
+/** The nearest foe off the floor that she can get to. */
+function airFoe(self: GameHost) {
+  let best: Foe | null = null,
+    near: number = AERIAL_STEP.range;
+  for (const f of self.foes) {
+    if (!f.alive || (f.state !== "air" && f.pos.y <= 0.15)) continue;
+    const d = Math.hypot(f.pos.x - self.heroPos.x, f.pos.z - self.heroPos.z);
+    if (d < near) [best, near] = [f, d];
+  }
+  return best;
+}
+
+/** Space on its own with a foe in the air: true if it is spent on the step. With a direction it is the handspring's. */
+export function askAerialStep(self: GameHost) {
+  const stepping = !!self.castId && self.castId === self.stepId;
+  if (
+    self.def.weapon !== "bow" ||
+    held(self) !== null ||
+    !self.hero?.hasClip(AERIAL_STEP.clip) ||
+    !heroAlive(self) ||
+    frozen(self) ||
+    self.ended ||
+    self.cut > 0 ||
+    self.sniper ||
+    self.guardT > 0
+  )
+    return false;
+  // one tread at a time: while she is on her way to a head, Space does nothing
+  if (stepping && self.rooted) return true;
+  // out of another move that has her, only once it lets her go
+  if (!stepping && (self.rooted || (self.airCast && !self.leap))) return false;
+  const foe = airFoe(self);
+  if (!foe) return false;
+  aerialStep(self, foe);
+  return true;
+}
+
+function aerialStep(self: GameHost, foe: Foe) {
+  const S = AERIAL_STEP,
+    { fx, heroPos: H } = self,
+    hero = self.hero!,
+    dur = S.leap + S.hop;
+  if (self.leap) self.tasks = self.tasks.filter((t) => t !== self.leap!.run); // out of a cartwheel
+  interrupt(self);
+  if (H.y <= 0.01) self.stepTop = 0; // a new climb
+  const from = H.y,
+    // higher than the last tread, however late the press, and no lower than the foe's head
+    to = Math.max(
+      Math.max(from, self.stepTop) + S.climb,
+      foe.pos.y + foe.rig.spec.scale * S.head + S.toe,
+    ),
+    under = to - foe.rig.spec.scale * S.head - S.toe, // where the foe is when she is on it
+    was = foe.pos.clone(),
+    dx = foe.pos.x - H.x,
+    dz = foe.pos.z - H.z,
+    id = ++self.ids;
+  self.castId = self.stepId = id;
+  self.queued = false;
+  self.busy = self.attackLock = S.leap;
+  self.rooted = self.airCast = true; // the way and the height are the step's
+  self.vy = 0;
+  self.rise = null;
+  // she faces it, unless it is all but under her already
+  if (Math.hypot(dx, dz) > 0.3) self.yaw = self.anchor = Math.atan2(dx, dz);
+  self.onInterrupt = [];
+  hero.stop();
+  hero.skill(S.clip, dur);
+  sfx.dodge();
+  fx.puff(H, 4, 1);
+  let time = 0,
+    trod = false;
+  const tread = () => {
+    trod = true;
+    self.stepTop = H.y;
+    // off the head: up and over, gravity has her from here
+    self.rooted = self.airCast = false;
+    self.vy = S.rise;
+    self.castId = 0;
+    self.busy = self.attackLock = 0;
+    if (!foe.alive) return;
+    foe.airT = 0; // its time in the air starts over
+    foe.vel.y = 0;
+    strikeFoe(
+      self,
+      foe,
+      S.dmg,
+      H.clone().setY(0),
+      S.lift,
+      0,
+      self.def.tint,
+      2,
+      {
+        effect: "float",
+        launch: S.lift,
+        push: 0,
+        lift: true,
+      },
+    );
+    sfx.swing(true);
+    fx.ring(H, 1.2, self.def.tint, 0.25);
+    fx.puff(H, 8, 1.2);
+    shake(self, 0.2);
+  };
+  // its own task, not the cast's: once off the head she is free, and the next Space or move takes over
+  as(self, { owner: id, clock: startClock(self, S.clip, dur) }, () =>
+    run(self, dur, (_k, dt) => {
+      if (self.stepId !== id) return; // the next tread has the clip now
+      time += dt;
+      const k = clamp(time / S.leap),
+        f =
+          time < S.leap
+            ? S.tread * k
+            : S.tread + (S.frames - S.tread) * clamp((time - S.leap) / S.hop);
+      if (hero.moveKey === S.clip)
+        hero.scrub(Math.min(f, S.frames - 0.01) / S.frames);
+      if (!trod) {
+        // she only goes up; the foe comes in under her feet and hangs there
+        const ease = k * (2 - k);
+        if (foe.alive) {
+          foe.pos.set(
+            was.x + (H.x - was.x) * ease,
+            was.y + (under - was.y) * ease,
+            was.z + (H.z - was.z) * ease,
+          );
+          foe.vel.set(0, 0, 0);
+          foe.airT = 0;
+        }
+        H.y = from + (to - from) * k + S.arc * Math.sin(Math.PI * k);
+        if (k >= 1) {
+          H.y = to;
+          tread();
+        }
+      }
+    }),
+  );
+}

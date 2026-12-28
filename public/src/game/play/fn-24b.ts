@@ -65,6 +65,7 @@ export function stepHero(
       if (self.vy < -7) self.fx.puff(H, 3, 0.8);
       H.y = 0;
       self.vy = 0;
+      self.stepTop = 0;
     }
   }
   inside(self, H);
