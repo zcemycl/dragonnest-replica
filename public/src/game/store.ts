@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { FightMode } from "@/types";
 import type { ClassId } from "./types";
+import { CLASSES } from "./classes";
 
 export type Phase = "select" | "splash" | "play" | "clear" | "defeat";
 
@@ -95,6 +96,33 @@ function isTouch() {
   }
 }
 
+/** The last sound switch, character, arena and difficulty, kept between visits. */
+const PICKS = ["muted", "classId", "arena", "fight"] as const;
+type Picks = Partial<Pick<Hud, (typeof PICKS)[number]>>;
+const PICKS_KEY = "awakening-arena.picks";
+function savedPicks(): Picks {
+  try {
+    const v = JSON.parse(localStorage.getItem(PICKS_KEY) ?? "{}") as Picks,
+      kept: Picks = {};
+    if (typeof v.muted === "boolean") kept.muted = v.muted;
+    if (CLASSES.some((c) => c.id === v.classId)) kept.classId = v.classId;
+    if (Number.isInteger(v.arena) && v.arena! >= 0) kept.arena = v.arena;
+    if (v.fight === "normal" || v.fight === "abyss") kept.fight = v.fight;
+    return kept;
+  } catch {
+    return {};
+  }
+}
+function savePicks() {
+  try {
+    const kept = Object.fromEntries(PICKS.map((k) => [k, state[k]]));
+    localStorage.setItem(PICKS_KEY, JSON.stringify(kept));
+  } catch {
+    /* not saved */
+  }
+}
+const picks = savedPicks();
+
 let state: Hud = {
   phase: "select",
   paused: false,
@@ -132,7 +160,10 @@ let state: Hud = {
   costume: "",
   touch: isTouch(),
   load: 0,
+  ...picks,
 };
+// a returning player finds their character already chosen
+state.picked = picks.classId !== undefined;
 const subs = new Set<() => void>();
 
 const COSTUME_KEY = "awakening-arena.costume";
@@ -156,7 +187,10 @@ state = { ...state, costume: savedCostume() };
 export const hud = {
   get: () => state,
   set(patch: Partial<Hud>) {
+    const changed = PICKS.some((k) => k in patch && patch[k] !== state[k]);
     state = { ...state, ...patch };
+    // picking the default character is a choice too
+    if (changed || patch.picked) savePicks();
     subs.forEach((f) => f());
   },
 };

@@ -23,6 +23,7 @@ export function boot(self: GameHost, overlay: HTMLCanvasElement) {
   listen(self);
   resize(self);
   preview(self, hud.get().classId);
+  if (hud.get().picked) self.stage.choose(hud.get().classId);
   self.last = performance.now();
   self.raf = requestAnimationFrame(self.frame);
 }

@@ -11,7 +11,7 @@ export class Synth {
   private noise?: AudioBuffer;
   private last: Record<string, number> = {};
   private readonly bed = new LobbyBed();
-  muted = false;
+  muted = hud.get().muted;
 
   /** Browsers only allow sound after a click or key press; call this from one. */
   unlock() {
