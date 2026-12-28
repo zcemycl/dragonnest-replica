@@ -70,16 +70,17 @@ function stand(
 ) {
   const o = cloneProp(id, height);
   if (!o) return;
-  const size = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()),
+  const box = new THREE.Box3().setFromObject(o),
+    size = box.getSize(new THREE.Vector3()),
     d = edge + size.z / 2,
     x = Math.sin(angle) * d,
     z = Math.cos(angle) * d;
   o.position.set(x, self.height(x, z) - sink, z);
   o.rotation.y = angle + Math.PI + turn;
   self.scene.add(o);
-  // tall things are hidden when they come between the camera and the hero
-  if (height > 2.5)
-    self.occluders.push({ o, x, z, r: Math.max(size.x, size.z) * 0.5 });
+  // whatever the camera can end up in or behind is hidden while it is in the way
+  if (height > 1.4)
+    self.occluders.push({ o, x, z, r: Math.max(size.x, size.z) * 0.5, box });
 }
 
 /** Many of one small or far-off thing in a band, as one draw call. */

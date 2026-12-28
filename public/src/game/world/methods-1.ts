@@ -96,12 +96,43 @@ export function setDim(self: World, v: number) {
   self.dim = v;
 }
 
-/** Hides what the line from the camera to the hero passes through. */
+/** A camera closer to a background building than this sees little else. */
+const NEAR = 3;
+
+const eye = new THREE.Vector3(),
+  to = new THREE.Vector3(),
+  up = new THREE.Vector3(0, 1, 0),
+  ray = new THREE.Ray(),
+  wide = new THREE.Box3();
+
+/** Whether a building is against the camera, or between it and the hero. */
+function inTheWay(
+  o: THREE.Object3D,
+  box: THREE.Box3,
+  focus: THREE.Vector3,
+  camera: THREE.Vector3,
+) {
+  // in the building's own frame, where its box is square to the axes
+  eye.copy(camera).sub(o.position).applyAxisAngle(up, -o.rotation.y);
+  if (box.distanceToPoint(eye) < NEAR) return true;
+  to.copy(focus).sub(o.position).applyAxisAngle(up, -o.rotation.y);
+  to.y += 1; // the hero's chest, not the feet
+  const far = eye.distanceTo(to);
+  ray.set(eye, to.sub(eye).normalize());
+  const hit = ray.intersectBox(wide.copy(box).expandByScalar(1), to);
+  return !!hit && eye.distanceTo(hit) < far;
+}
+
+/** Hides what gets between the camera and the hero. */
 function clearView(self: World, focus: THREE.Vector3, camera: THREE.Vector3) {
   const dx = focus.x - camera.x,
     dz = focus.z - camera.z,
     len = dx * dx + dz * dz || 1;
   for (const c of self.occluders) {
+    if (c.box) {
+      c.o.visible = !inTheWay(c.o, c.box, focus, camera);
+      continue;
+    }
     const k = clamp(((c.x - camera.x) * dx + (c.z - camera.z) * dz) / len);
     const clear =
       Math.hypot(camera.x + dx * k - c.x, camera.z + dz * k - c.z) > c.r;

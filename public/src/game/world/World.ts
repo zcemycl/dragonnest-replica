@@ -28,6 +28,8 @@ export class World {
     x: number;
     z: number;
     r: number;
+    /** a background building's own extent, before it is turned and placed */
+    box?: THREE.Box3;
     /** cover is only faded, so you can still see what you hide behind */
     fade?: THREE.Material[];
   }[] = [];
