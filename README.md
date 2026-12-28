@@ -14,10 +14,6 @@
 
 </details>
 
-## What I learnt
-
-How to build a browser action game with a Claude agent, using local generative models for the art and sound.
-
 ### Tools
 
 | What                                          | Tool                                                                           | Where                                                                                                          |
