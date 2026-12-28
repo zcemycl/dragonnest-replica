@@ -8,6 +8,7 @@ import { chest, run } from "./fn-5";
 import { inside, landingSpot } from "./fn-6";
 import { scheduleHits } from "./fn-4";
 import { step } from "./steps";
+import { shockFoe } from "./shock";
 
 export function castSteps(
   self: GameHost,
@@ -94,6 +95,9 @@ export function castSteps(
     );
   self.landing = landingOf(self, skill.steps[0]);
   if (key) scheduleHits(self, key, channel ? null : lead + lock);
+  // set with the hits, so it is there whenever in the clip they land: whoever the fan hits is shocked
+  if (self.go && skill.steps.some((s) => s.kind === "fan"))
+    self.go.each = (o) => shockFoe(self, o);
 }
 
 export function landingOf(self: GameHost, { kind, r = 2, len = 8 }: Step) {

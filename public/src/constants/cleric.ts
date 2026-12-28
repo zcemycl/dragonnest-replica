@@ -23,7 +23,7 @@ export const CLERIC: ClassDef = {
     outfit: "coat",
   },
   skills: [
-    // The user's skills, keys 1-8. Their blows are in MADE_HITS; the steps do the rest.
+    // The user's skills, keys 1-9. Their blows are in MADE_HITS; the steps do the rest.
     {
       name: "Lightning Lunge",
       ribbon: "Bolt",
@@ -145,5 +145,14 @@ export const CLERIC: ClassDef = {
       tint: T.azure,
       steps: [{ kind: "guard", at: 0.05, dmg: 0, dur: 5 }],
     },
+    {
+      name: "Lightning Blast",
+      ribbon: "Bolt",
+      desc: "Set the mace on the hip, point a flat hand ahead, give the body a short twist: lightning bursts out ahead in a fan. Those it hits turn dark blue for 10 s: every 2 s a strike stops their move and jumps along the ground to another foe.",
+      cd: 10,
+      tint: T.ice,
+      anim: "LightningBlast",
+      steps: [{ kind: "fan", at: 0.82, dmg: 0, r: 9 }],
+    }, // the twist that lets it go is frames 23-27 of 50
   ],
 };

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Step, Tint } from "../types";
 import { sfx } from "../audio";
-import { rand } from "../util";
+import { forward, rand } from "../util";
 import type { GameHost } from "./host";
 import { after, shake } from "./fn-3";
 import { area } from "./fn-7";
@@ -116,6 +116,29 @@ export function stepHoly2(self: GameHost, s: Step, t: Tint) {
         self.post.kick(0.22, 0.12, t[1]);
         focusOn(self, p.clone().setY(1));
       });
+      break;
+    }
+    case "fan": {
+      // Lightning Blast: forks of lightning burst from his hand all at once and fan out ahead.
+      const from = chest(self),
+        len = s.r ?? 9,
+        forks = 9;
+      for (let i = 0; i < forks; i++) {
+        const way = yaw + ((i / (forks - 1)) * 2 - 1) * (Math.PI / 3),
+          end = forward(way, len).add(H).setY(0.5),
+          start = forward(way, 0.6).add(from);
+        fx.fork(start, end, t, 0.35);
+        fx.fork(start, end, t, 0.22);
+        fx.sparks(end, t, 8, 7, 0.8);
+        fx.flash(end, t, 0.9);
+      }
+      fx.flash(forward(yaw, 0.8).add(from), t, 2.2);
+      fx.light(forward(yaw, 2).add(from), t[1], 60, 0.4);
+      sfx.zap(0.4);
+      sfx.boom(1);
+      shake(self, 0.4);
+      self.post.kick(0.2, 0.1, t[1]);
+      focusOn(self, chest(self));
       break;
     }
     case "vortex": {

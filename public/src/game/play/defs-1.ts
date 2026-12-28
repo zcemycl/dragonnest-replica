@@ -10,6 +10,7 @@ import {
   RISING_SPIN,
   AIR_SNIPE,
   ARROW_SHOWER,
+  FLIP_KICK,
 } from "@/constants";
 import type { Hit, HitType, Throw } from "@/types";
 import { MoveClock } from "../move-clock";
@@ -177,6 +178,7 @@ export const LOCK: Record<StepKind, (s: Step) => number> = {
     const { crouch, turns, turn, fall, land } = RISING_SPIN;
     return crouch + turns * turn + fall + land - 0.05;
   },
+  flipkick: () => FLIP_KICK.path[FLIP_KICK.path.length - 1]!.t - 0.05,
   dive: () => {
     const { spin, drop, plant, flip, stand } = EAGLE_DIVE;
     return spin + drop + plant + flip + stand - 0.05;
@@ -190,6 +192,7 @@ export const LOCK: Record<StepKind, (s: Step) => number> = {
   finisher: () => 1.7,
   blow: () => 0.62,
   cross: () => 0.5,
+  fan: () => 0.8, // to the end of its 50-frame clip
 };
 
 export const CHANNEL_HOLD = 1,

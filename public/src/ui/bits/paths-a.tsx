@@ -71,6 +71,18 @@ export const PATHS_A: Partial<Record<StepKind, ReactNode>> = {
       <path d="M5 6 3 4M19 6l2-2" />
     </>
   ),
+  fan: (
+    <>
+      <path d="M12 21 4 8M12 21 9 4M12 21l3-17M12 21l8-13" />
+      <path d="M3 8a14 14 0 0 1 18 0" />
+    </>
+  ),
+  flipkick: (
+    <>
+      <path d="M17 18a8 8 0 1 0-10 0" />
+      <path d="m7 13 0 5-5 0M12 12l8-8M16 4h4v4" />
+    </>
+  ),
   sanctum: (
     <>
       <ellipse cx="12" cy="18" rx="9" ry="3" />

@@ -1,7 +1,7 @@
 import type { Hit, HitAnchor, ShapeDef, Throw } from "@/types";
 import { box, capsule, sphere } from "./collision";
 import { HIT_EFFECTS } from "./debug";
-import { floorCircle } from "./floor";
+import { floorCircle, floorFan } from "./floor";
 
 const stagger = HIT_EFFECTS.stagger.made;
 const float = (launch: number): Throw => ({
@@ -149,6 +149,18 @@ export const MADE_HITS: Record<string, readonly Hit[]> = {
       power: 1,
       on: "right",
       shape: { ...capsule(0.8, 21, 0, 10), pitch: 90 },
+    },
+  ],
+  "LightningBlast@Lightning Blast": [
+    // the fan: 120 degrees ahead of him, out to 9 m, all at once with the twist
+    {
+      type: "magic",
+      f: 26,
+      dmg: 190,
+      ...blow(6),
+      power: 2,
+      on: "body",
+      shape: floorFan(9, Math.PI / 3),
     },
   ],
   "S09_Beacon@Beacon": [

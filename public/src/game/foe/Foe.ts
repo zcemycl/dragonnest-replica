@@ -38,6 +38,8 @@ export class Foe {
   held = false;
   spell: ZoneEffect | null = null;
   spellT = 0;
+  /** Lightning Blast's debuff: seconds it has been on, and when it next strikes. */
+  shock: { t: number; next: number } | null = null;
   spot = new THREE.Vector3();
   state: State = "enter";
   gone = false;

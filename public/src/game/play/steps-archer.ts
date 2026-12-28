@@ -6,6 +6,7 @@ import type { GameHost } from "./host";
 import { airRainHeight } from "./defs-1";
 import { run } from "./fn-5";
 import { eagleDive, risingSpin } from "./fn-13";
+import { flipKick } from "./flip-kick";
 import { rainArrow, showerArrow } from "./fn-14";
 import { whirlDash } from "./fn-12";
 
@@ -84,6 +85,10 @@ export function stepArcher(self: GameHost, s: Step, t: Tint) {
     }
     case "soar": {
       risingSpin(self, s, t);
+      break;
+    }
+    case "flipkick": {
+      flipKick(self, s, t);
       break;
     }
   }

@@ -85,5 +85,15 @@ export const ARCHER: ClassDef = {
       row: 1,
       steps: [{ kind: "soar", at: 0, dmg: 12 }],
     },
+    {
+      name: "Flip Kick",
+      ribbon: "Wind",
+      desc: "Charge in and ram the foe, bounce back in a backward handspring and loose five arrows from a lunge.",
+      cd: 2,
+      tint: T.wind,
+      anim: "FlipKick",
+      row: 1,
+      steps: [{ kind: "flipkick", at: 0, dmg: 160 }],
+    },
   ],
 };

@@ -47,6 +47,9 @@ export function step(self: GameHost, s: Step, t: Tint) {
     case "soar":
       stepArcher(self, s, t);
       break;
+    case "flipkick":
+      stepArcher(self, s, t);
+      break;
     case "ward":
       stepHoly1(self, s, t);
       break;
@@ -69,6 +72,9 @@ export function step(self: GameHost, s: Step, t: Tint) {
       stepHoly2(self, s, t);
       break;
     case "cross":
+      stepHoly2(self, s, t);
+      break;
+    case "fan":
       stepHoly2(self, s, t);
       break;
     case "vortex":

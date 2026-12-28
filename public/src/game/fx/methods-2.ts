@@ -112,6 +112,42 @@ export function bolt(
   );
 }
 
+/** A bolt from one point to another, in any direction. */
+export function fork(
+  self: Fx,
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  t: Tint,
+  life = 0.22,
+) {
+  const name = (["bolt_0", "bolt_1", "bolt_2"] as const)[
+      (Math.random() * 3) | 0
+    ],
+    way = b.clone().sub(a),
+    len = way.length(),
+    turn = new THREE.Quaternion()
+      .setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize())
+      .multiply(
+        new THREE.Quaternion().setFromAxisAngle(
+          new THREE.Vector3(0, 1, 0),
+          rand(TAU),
+        ),
+      ),
+    w = len * rand(0.4, 0.6),
+    from = a.clone();
+  self.meshFx(
+    vfxGeometry(name),
+    boltMaterial(t),
+    life,
+    (_k, m) => {
+      m.position.copy(from);
+      m.quaternion.copy(turn);
+      m.scale.set(w, len, w);
+    },
+    5,
+  );
+}
+
 export function trail(
   self: Fx,
   a: THREE.Vector3,

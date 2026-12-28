@@ -34,6 +34,7 @@ export class Rig {
   glow: RigGlow = {
     uRim: { value: new THREE.Color(0.12, 0.12, 0.14) },
     uFlash: { value: 0 },
+    uShock: { value: 0 },
   };
   weapon = new THREE.Group();
   hips = new THREE.Group();

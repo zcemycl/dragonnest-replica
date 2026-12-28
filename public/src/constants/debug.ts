@@ -94,6 +94,10 @@ export const PHASES: Record<string, Phases> = {
     cuts: [10, 29, 37],
     names: [TO_HIP, "Hand raised", "Cross falls", "Mace back"],
   },
+  LightningBlast: {
+    cuts: [10, 18, 23, 34],
+    names: [TO_HIP, "Turn back", "Wound", "Blast", "Mace back"],
+  },
   S07_AegisBrace: {
     cuts: [10, 24, 34],
     names: [TO_HIP, "Down", "Rise", "Mace back"],
@@ -119,6 +123,10 @@ export const PHASES: Record<string, Phases> = {
   ArrowShower: {
     cuts: [6, 14, 134],
     names: ["Lunge", "Draw", "Arrows", "Ready"],
+  },
+  FlipKick: {
+    cuts: [12, 15, 23, 34],
+    names: ["Charge", "Hit", "Back handspring", "Five arrows", "Ready"],
   },
   Jump: { cuts: [7, 17], names: ["Take-off", "In the air", "Landing"] },
 };

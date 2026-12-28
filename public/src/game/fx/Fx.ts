@@ -16,7 +16,7 @@ import {
   slash,
 } from "./methods-1";
 import { ring } from "./methods-1b";
-import { burst, dome, pillar, bolt, trail } from "./methods-2";
+import { burst, dome, pillar, bolt, fork, trail } from "./methods-2";
 import { beam } from "./methods-2b";
 import { vortex, orbit, tornado } from "./methods-3";
 import { buildFx } from "./build";
@@ -103,6 +103,9 @@ export class Fx {
   }
   bolt(p: THREE.Vector3, h: number, t: Tint, spread = 0.6, life = 0.22) {
     return bolt(this, p, h, t, spread, life);
+  }
+  fork(a: THREE.Vector3, b: THREE.Vector3, t: Tint, life = 0.22) {
+    return fork(this, a, b, t, life);
   }
   trail(
     a: THREE.Vector3,

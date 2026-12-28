@@ -12,6 +12,7 @@ import { followView } from "./fn-27";
 import { inside } from "./fn-6";
 import { landHits } from "./fn-4";
 import { moveShots } from "./fn-25";
+import { stepShocks } from "./shock";
 
 export function stepHero(
   self: GameHost,
@@ -83,7 +84,10 @@ export function stepHero(
     f.rig.root.visible = !near;
   }
   const foeDt = self.cut > 0 ? dt * 0.06 : dt;
-  if (!self.quiet) for (const f of self.foes) f.update(foeDt, self.game);
+  if (!self.quiet) {
+    for (const f of self.foes) f.update(foeDt, self.game);
+    stepShocks(self, foeDt);
+  }
   collide(self);
   self.foes = self.foes.filter((f) => {
     if (f.gone) {

@@ -20,6 +20,7 @@ export type StepKind =
   | "finisher"
   | "blow"
   | "cross"
+  | "fan"
   | "sanctum"
   | "channel"
   | "beacon"
@@ -30,7 +31,8 @@ export type StepKind =
   | "shower"
   | "drill"
   | "dive"
-  | "soar";
+  | "soar"
+  | "flipkick";
 
 /** What falling, flying or rolling things look like. */
 export type Missile =

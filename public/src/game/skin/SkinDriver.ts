@@ -35,6 +35,7 @@ export class SkinDriver {
   static HOLSTER: Record<string, [number, number]> = {
     S03_GroundFist: [10 / 46, 40 / 46],
     S07_AegisBrace: [10 / 39, 34 / 39],
+    LightningBlast: [10 / 50, 43 / 50],
     IdleSheathe: [13 / 30, 2], // on the hip from frame 13, and kept there while sheathed
     IdleDraw: [0, 18 / 30], // still on the hip until the hand takes it at frame 18
   };
