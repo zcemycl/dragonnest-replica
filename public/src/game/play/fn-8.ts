@@ -2,6 +2,10 @@ import * as THREE from "three";
 import type { Tint } from "../types";
 import { Foe, HERO_MASS } from "../foe";
 import { ARENA_RADIUS } from "../world";
+import { keepOut } from "../world/solids";
+
+/** How wide the hero is against a wall, m. */
+const HERO_BODY = 0.45;
 import { SNIPER } from "@/constants";
 import type { Solid } from "@/types";
 import { solidOf } from "../bodies";
@@ -156,6 +160,8 @@ export function collide(self: GameHost) {
     }
   }
   inside(self, H);
+  keepOut(H, HERO_BODY);
+  for (const f of self.foes) if (f.alive) keepOut(f.pos, f.radius, H);
 }
 
 export function part(_self: GameHost, a: Solid, b: Solid) {

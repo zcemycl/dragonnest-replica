@@ -23,7 +23,14 @@ export class World {
   dim = 0;
   abyss = false;
   /** Tall scenery: hidden while it stands between the camera and the hero. */
-  occluders: { o: THREE.Object3D; x: number; z: number; r: number }[] = [];
+  occluders: {
+    o: THREE.Object3D;
+    x: number;
+    z: number;
+    r: number;
+    /** cover is only faded, so you can still see what you hide behind */
+    fade?: THREE.Material[];
+  }[] = [];
 
   constructor(
     readonly def: ArenaDef,
