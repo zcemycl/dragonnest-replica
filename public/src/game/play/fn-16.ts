@@ -1,7 +1,7 @@
 import { foeSpec, type FoeKind } from "../models";
 import { Foe } from "../foe";
 import { hud } from "../store";
-import { DODGE_SHOT } from "@/constants";
+import { DODGE_SHOT, HANDSPRING } from "@/constants";
 import { tempo } from "../debug";
 import { debug } from "../debug-store";
 import { baseClip, skillMove } from "../rhythm";
@@ -22,6 +22,7 @@ import { held, inside } from "./fn-6";
 import { jump } from "./fn-19";
 import { scheduleHits } from "./fn-4";
 import { simulate } from "./fn-24";
+import { handspring } from "./handspring";
 
 export function dropDebugFoe(self: GameHost, kind: FoeKind, still: boolean) {
   if (!self.world) return;
@@ -97,6 +98,7 @@ export function doMove(self: GameHost, key: string) {
       left: 0,
       shot: true,
     });
+  else if (key === HANDSPRING.clip) handspring(self);
   else if (key === "Jump") jump(self);
   else if (key === "IdleSheathe" || key === "IdleDraw") {
     self.sheathed = hero.sheathed = key === "IdleDraw";

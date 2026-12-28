@@ -19,6 +19,7 @@ import { endSniper, interrupt, showering } from "./fn-8";
 import { followView } from "./fn-27";
 import { held } from "./fn-6";
 import { run } from "./fn-5";
+import { handspring } from "./handspring";
 
 export function toggleSheathe(self: GameHost) {
   const hero = self.hero;
@@ -158,6 +159,7 @@ export function askSpin(self: GameHost) {
 export function askSnipe(self: GameHost) {
   if (!self.snipe || self.debugTools.only) return false;
   self.snipe.asked = true;
+  self.snipe.spring = false;
   return true;
 }
 
@@ -167,9 +169,15 @@ export function stepSnipe(self: GameHost, dt: number) {
   s.left -= dt;
   if (!heroAlive(self) || self.ended || self.guardT > 0 || self.rooted)
     self.snipe = null;
-  else if (s.asked && self.busy <= 0 && self.heroPos.y <= 0.01)
-    afterDodge(self);
-  else if (!s.asked && s.left <= 0) self.snipe = null;
+  else if (
+    (s.asked || s.spring) &&
+    self.busy <= 0 &&
+    self.heroPos.y <= 0.01 &&
+    self.leap?.next == null // a salto asked for goes first
+  )
+    if (s.spring) handspring(self);
+    else afterDodge(self);
+  else if (!s.asked && !s.spring && s.left <= 0) self.snipe = null;
 }
 
 export function afterDodge(self: GameHost) {

@@ -10,6 +10,7 @@ import { Task } from "./defs-1";
 import { TOUCH_STEP, DOUBLE_TAP } from "./defs-2";
 import { as, heroAlive, startClock } from "./fn-3";
 import { castNow } from "./fn-20";
+import { askHandspring } from "./handspring";
 import { dodge, spinTarget } from "./fn-17";
 import { endSniper } from "./fn-8";
 import {
@@ -30,6 +31,7 @@ export function salto(self: GameHost, cartwheel: Task, way: number) {
   const hero = self.hero!,
     { clip, dur, busy, len, height, off, down } = SALTO,
     H = self.heroPos;
+  const spring = self.snipe?.spring; // Space, pressed before the salto began
   self.leap = self.dodged = self.bow = null;
   self.snipe = null;
   self.queued = false;
@@ -43,7 +45,7 @@ export function salto(self: GameHost, cartwheel: Task, way: number) {
   hero.stop();
   hero.play("salto", dur, false, wrapAngle(way - self.yaw));
   self.snipe = hero.hasClip(AIR_SNIPE.clip)
-    ? { left: dur + AIR_SNIPE.late, asked: false, way }
+    ? { left: dur + AIR_SNIPE.late, asked: false, way, spring }
     : null;
   sfx.dodge();
   self.fx.puff(H, 6, 1.2);
@@ -76,6 +78,7 @@ export function tapWalk(self: GameHost, code: string, at: number) {
 }
 
 export function jump(self: GameHost) {
+  if (!frozen(self) && askHandspring(self)) return;
   if (
     frozen(self) ||
     self.heroPos.y > 0.01 ||

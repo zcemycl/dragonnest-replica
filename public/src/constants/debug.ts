@@ -41,6 +41,7 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Left", "WalkLeft"],
       ["Right", "WalkRight"],
       ["Dodge", "Dodge"],
+      ["Handspring", "Handspring"],
       ["Jump", "Jump"],
     ],
   ],
@@ -98,6 +99,10 @@ export const PHASES: Record<string, Phases> = {
   DodgeShot: {
     cuts: [5, 16, 20, 28],
     names: ["Land", "Draw, still", "Thrown back", "Side lunge", "Ready"],
+  },
+  Handspring: {
+    cuts: [15, 23, 39],
+    names: ["Run-up", "Arm curls", "Flight", "Landing"],
   },
   AirRain: {
     cuts: [3, 10, 27, 32],

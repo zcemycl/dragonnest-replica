@@ -84,7 +84,12 @@ export class GameHost {
     left: number;
     next: number | null;
   } | null = null;
-  snipe: { left: number; asked: boolean; way: number } | null = null;
+  snipe: {
+    left: number;
+    asked: boolean;
+    way: number;
+    spring?: boolean; // Space: a handspring when she is down
+  } | null = null;
   snipeFall = 0;
   snipeAim: { foe: Foe | null; fire: boolean } | null = null;
   dodged: {

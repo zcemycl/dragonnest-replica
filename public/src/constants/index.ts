@@ -1,4 +1,4 @@
-export { BOW, DODGE_SHOT, SALTO } from "./bow";
+export { BOW, DODGE_SHOT, SALTO, HANDSPRING } from "./bow";
 export { SNIPER } from "./sniper";
 export { AIR_RAIN, ARROW_SHOWER } from "./air-rain";
 export {
