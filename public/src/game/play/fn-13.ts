@@ -92,10 +92,7 @@ export function eagleDive(self: GameHost, s: Step, t: Tint) {
           tint: t,
           from: H.clone(),
         });
-        if (H.y > 0) {
-          fx.ghost(hero.root, t, 0.3);
-          sfx.swing();
-        }
+        if (H.y > 0) sfx.swing();
       }
     },
     () => {

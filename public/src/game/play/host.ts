@@ -12,6 +12,7 @@ import { World } from "../world";
 import { BOW } from "@/constants";
 import type { Hit, Shape } from "@/types";
 import { Carried } from "../carried";
+import { GhostTrails } from "./ghosts";
 import { DebugTools } from "../debug-tools";
 import { MoveClock } from "../move-clock";
 import { Origin, Task, Shot, Go, Pop, HERO_HP } from "./defs-1";
@@ -98,6 +99,7 @@ export class GameHost {
   airClick = 0;
   onInterrupt: (() => void)[] = [];
   carried = new Carried();
+  ghosts = new GhostTrails();
   wardSign: ReturnType<Fx["shieldSign"]> | null = null;
   wave = -1;
   waveDelay = 0;

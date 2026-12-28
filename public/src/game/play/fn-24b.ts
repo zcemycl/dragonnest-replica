@@ -114,6 +114,7 @@ export function stepHero(
   stepSniperLook(self, dt);
   // a move begun in this step starts with its clock, on the next
   hero.update(dt, speed, H.y, steps, self.move === began ? dt : 0);
+  self.ghosts.step(self, move);
   followHits(self);
   landHits(self);
   if (speed && Math.random() < dt * 7)

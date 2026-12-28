@@ -78,6 +78,7 @@ export {
   SPOT_MARK,
 } from "./hit-types";
 export { IFRAME, MADE_IFRAMES } from "./iframes";
+export { GHOST, GHOST_TRAILS } from "./ghosts";
 export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
 export {
   LOAD_FONTS,
