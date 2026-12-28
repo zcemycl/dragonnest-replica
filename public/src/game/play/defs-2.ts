@@ -24,6 +24,9 @@ export const RUSH_TURN = 5;
 
 export const TILT = { step: 0.00035, max: 0.5 };
 
+/** The camera with her in the air: above `from` metres it rises with her all the way and backs off, `back` metres to a metre, `most` at most. */
+export const CAM_AIR = { from: 1.5, back: 0.6, most: 4.5 };
+
 export const SNIPE_DOWN = 0.9;
 
 export const SHOULDER = 0.2;

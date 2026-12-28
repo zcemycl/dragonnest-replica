@@ -7,7 +7,7 @@ import { clamp, damp, rand } from "../util";
 import type { GameHost } from "./host";
 import { blocked } from "../world/solids";
 import { Shot } from "./defs-1";
-import { CUT_IN, TILT } from "./defs-2";
+import { CAM_AIR, CUT_IN, TILT } from "./defs-2";
 import { view } from "./fn-5";
 import { area, foeBlow, reaches, reachesHero } from "./fn-7";
 import { hurtHero } from "./fn-9";
@@ -109,11 +109,13 @@ export function moveCamera(self: GameHost, dt: number) {
     TILT.max * dt,
   );
   const H = self.heroPos,
-    big = self.dimT > 0 && self.cut <= 0;
+    big = self.dimT > 0 && self.cut <= 0,
+    high = Math.max(0, H.y - CAM_AIR.from);
   self.camDist = damp(
     self.camDist,
     (big ? 7.5 : self.foes.some((f) => f.kind === "boss") ? 6.2 : 4.8) *
-      self.zoom,
+      self.zoom +
+      Math.min(CAM_AIR.most, high * CAM_AIR.back),
     3,
     dt,
   );
@@ -148,7 +150,7 @@ export function moveCamera(self: GameHost, dt: number) {
     );
     self.camAt.y = damp(
       self.camAt.y,
-      H.y * 0.6 + (c0 ? 3.2 : big ? 1.75 : 1.45),
+      H.y * 0.6 + high * 0.4 + (c0 ? 3.2 : big ? 1.75 : 1.45),
       8,
       dt,
     );
