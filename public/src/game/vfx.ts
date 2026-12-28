@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { CHRISTMAS_VFX_FILES, christmasAssetUrl } from "@/constants";
+import { CHRISTMAS_VFX_FILES, christmasAssetUrl, fullUrl } from "@/constants";
 import type { Missile } from "./types";
 
 const kitUrl = christmasAssetUrl(CHRISTMAS_VFX_FILES.kit);
@@ -133,7 +133,11 @@ async function load(files?: Map<string, ArrayBuffer>) {
   const loader = new THREE.TextureLoader();
   const kitBuf = files?.get(kitUrl);
   const [kit] = await Promise.all([
-    kitBuf ? parseGltf(kitBuf) : new GLTFLoader().loadAsync(kitUrl),
+    kitBuf
+      ? parseGltf(kitBuf)
+      : new GLTFLoader()
+          .loadAsync(kitUrl)
+          .catch(() => new GLTFLoader().loadAsync(fullUrl(kitUrl))),
     ...Object.entries(TEXTURES).map(async ([name, url]) => {
       const buf = files?.get(url);
       const t = buf ? await textureFrom(buf) : await loader.loadAsync(url);

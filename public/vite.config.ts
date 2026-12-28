@@ -31,7 +31,7 @@ const christmasProxy = {
  */
 function localFiles(dir: string, url: RegExp, type: string): Plugin {
   return {
-    name: `local-files:${type}`,
+    name: `local-files:${url.source}`,
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const name = req.url?.match(url)?.[1],
@@ -57,6 +57,12 @@ export default defineConfig(({ mode }) => {
       localFiles(
         env.LOCAL_MODELS_DIR || path.join(__dirname, "local-models"),
         /\/models\/([\w.-]+\.glb)(?:[?#]|$)/,
+        "model/gltf-binary",
+      ),
+      // the phone's effects kit, until it is on S3
+      localFiles(
+        env.LOCAL_MODELS_DIR || path.join(__dirname, "local-models"),
+        /\/s3-assets\/(kit-[\w-]+-low\.glb)(?:[?#]|$)/,
         "model/gltf-binary",
       ),
       localFiles(

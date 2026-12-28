@@ -111,6 +111,7 @@ export {
   christmasAssetUrl,
   christmasAudioUrl,
   modelUrl,
+  fullUrl,
 } from "./models";
 export { T } from "./class-tints";
 export { CLERIC } from "./cleric";

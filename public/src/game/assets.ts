@@ -5,6 +5,7 @@ import {
   PROP_MODELS,
   christmasAssetUrl,
   christmasAudioUrl,
+  fullUrl,
   modelUrl,
   propFile,
 } from "@/constants";
@@ -65,7 +66,12 @@ async function fetchBytes(
   url: string,
   onChunk: (loaded: number, total: number) => void,
 ) {
-  const res = await fetch(url);
+  const full = fullUrl(url);
+  // a low copy that is not there throws on S3 (its 403 has no CORS header)
+  let res =
+    full === url ? await fetch(url) : await fetch(url).catch(() => undefined);
+  if (!res?.ok && full !== url) res = await fetch(full);
+  if (!res) throw new Error(url);
   if (!res.ok) throw new Error(`${url} ${res.status}`);
   const total = Number(res.headers.get("content-length")) || 0;
   if (!res.body) {

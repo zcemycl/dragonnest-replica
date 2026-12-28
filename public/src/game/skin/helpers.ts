@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SNIPER, modelUrl } from "@/constants";
+import { SNIPER, fullUrl, modelUrl } from "@/constants";
 import type { Tempo } from "@/types";
 
 export interface SkinModel {
@@ -21,10 +21,10 @@ function parseSkin(data: ArrayBuffer) {
 export function loadSkin(path: string, data?: ArrayBuffer): Promise<SkinModel> {
   const url = modelUrl(path);
   if (!cache.has(url)) {
-    const get = () =>
-        data ? parseSkin(data) : new GLTFLoader().loadAsync(url),
-      model = get()
-        .catch(get) // a dropped connection: once more
+    const get = (from: string) =>
+        data ? parseSkin(data) : new GLTFLoader().loadAsync(from),
+      model = get(url)
+        .catch(() => get(fullUrl(url))) // once more: a dropped connection, or no low copy
         .then((g) => ({ scene: g.scene, clips: g.animations }));
     model.catch(() => cache.delete(url)); // and afresh the next time it is asked for
     cache.set(url, model);
