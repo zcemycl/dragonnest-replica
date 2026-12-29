@@ -16,6 +16,8 @@ export const SNIPER = {
   back: 0.1,
   /** Seconds she takes to sink into the lunge. */
   plant: 0.2,
+  /** Seconds the afterimage of each release lasts. */
+  ghost: 0.5,
   /** Metres ahead at which the arrow's way meets the crosshair's, or at the aimed spot when that is farther. */
   meet: 30,
   /** The arrow: speed (m/s), size and seconds it flies, through everything in its way. */

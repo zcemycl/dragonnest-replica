@@ -40,10 +40,9 @@ export function interrupt(self: GameHost) {
   self.carried.release();
 }
 
-export function snipeFalling(self: GameHost) {
-  return (
-    !!self.castId && self.castId === self.snipeFall && self.heroPos.y > 0.01
-  );
+/** Up in one of her air moves. */
+export function airMoving(self: GameHost) {
+  return !!self.castId && self.castId === self.airId && self.heroPos.y > 0.01;
 }
 
 export function showering(self: GameHost) {

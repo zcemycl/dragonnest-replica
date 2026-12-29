@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Tint } from "../types";
+import type { Throw } from "@/types";
 import { type Action } from "../rig";
 import { BOW, SNIPER, AIR_RAIN, ARROW_SHOWER } from "@/constants";
 import { sfx } from "../audio";
@@ -19,6 +20,7 @@ export function looseArrow(
     pierce = false,
     tint = self.def.tint,
     float = false,
+    thrown = float ? ARROW_THROW : ARROW_STAGGER,
   }: {
     dmg?: number;
     speed?: number;
@@ -27,6 +29,8 @@ export function looseArrow(
     pierce?: boolean;
     tint?: Tint;
     float?: boolean;
+    /** What a hit does to the foe. */
+    thrown?: Throw;
   } = {},
 ) {
   const t = tint,
@@ -49,7 +53,7 @@ export function looseArrow(
   shoot(self, {
     mesh: missile(self, "arrow", t, size),
     launch: float ? BOW.lift : 0,
-    throw: float ? ARROW_THROW : ARROW_STAGGER,
+    throw: thrown,
     power: 2,
     pos: p,
     vel: vel.setLength(speed),

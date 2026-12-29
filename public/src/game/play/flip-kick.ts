@@ -45,6 +45,8 @@ export function flipKick(self: GameHost, s: Step, t: Tint) {
       shape = beam(low, forward(yaw, 0.9).add(low), 0.3);
     return self.foes.some((f) => f.alive && reaches(self, shape, f));
   };
+  // the ram takes the small ones along, back to her lunge, where the arrows find them
+  const grip = { power: 2 } as const;
   const ram = () => {
     const at = forward(yaw, F.ahead).add(H).setY(0);
     fx.ring(at, F.r * 1.3, t, 0.35);
@@ -53,9 +55,10 @@ export function flipKick(self: GameHost, s: Step, t: Tint) {
     shake(self, 0.45);
     self.post.kick(0.2);
     area(self, at, F.r, s.dmg, {
-      launch: 3,
-      push: 12,
+      push: 0,
       tint: t,
+      power: 3,
+      grip: { hit: grip, secs: whole },
       heavy: true,
       from: H.clone().setY(0),
     });
@@ -89,10 +92,19 @@ export function flipKick(self: GameHost, s: Step, t: Tint) {
       }
       while (loosed < F.arrows && f >= F.first + loosed * F.every) {
         loosed++;
-        looseArrow(self, { dmg: F.dmg });
+        const last = loosed === F.arrows;
+        if (last) self.carried.release(grip);
+        looseArrow(self, {
+          dmg: F.dmg,
+          pierce: true, // through all she holds
+          thrown: last
+            ? { effect: "float", launch: F.lift, push: 0, lift: true }
+            : undefined,
+        });
       }
     },
     () => {
+      self.carried.release(grip);
       H.y = 0;
       self.vy = 0;
       self.airCast = false;

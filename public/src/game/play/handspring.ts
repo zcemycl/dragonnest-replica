@@ -5,18 +5,26 @@ import type { GameHost } from "./host";
 import { as, heroAlive, shake, startClock } from "./fn-3";
 import { run } from "./fn-5";
 import { held } from "./fn-6";
-import { endSniper } from "./fn-8";
+import { airMoving, endSniper, interrupt } from "./fn-8";
 import { followView } from "./fn-27";
 
-/** Space with a direction: in or just after a dodge it waits for her to land; in a jump it goes at once. False: Space is not for this. */
+/**
+ * Space with a direction: in or just after a dodge it waits for her to land; in a jump it goes at once. Up in an air move
+ * it cuts in, direction or not. False: Space is not for this.
+ */
 export function askHandspring(self: GameHost) {
   if (
     self.def.weapon !== "bow" ||
     !self.hero?.hasClip(HANDSPRING.clip) ||
-    held(self) === null ||
     !heroAlive(self)
   )
     return false;
+  if (airMoving(self) && self.guardT <= 0) {
+    interrupt(self);
+    handspring(self); // no way held: ahead, where the view looks
+    return true;
+  }
+  if (held(self) === null) return false;
   if (self.snipe && !self.debugTools.only) {
     self.snipe.spring = true;
     self.snipe.asked = false;

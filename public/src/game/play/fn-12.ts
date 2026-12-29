@@ -53,7 +53,12 @@ export function whirlDash(self: GameHost, s: Step, t: Tint) {
         .setY(H.y + 0.65),
       r,
     );
+  // the drill's hits hold the small ones to her until the stamp sends them up
+  const grip = { power: 2 } as const;
+  let stamped = false;
   const stamp = () => {
+    stamped = true;
+    self.carried.release(grip);
     const at = forward(yaw, ahead).add(H).setY(0);
     fx.decal("crack", at, burst, t[1], 0.9);
     fx.ring(at, burst * 1.2, t, 0.35);
@@ -62,9 +67,9 @@ export function whirlDash(self: GameHost, s: Step, t: Tint) {
     shake(self, 0.4);
     self.post.kick(0.2);
     area(self, at, burst, s.dmg, {
-      launch: 5,
-      push: 8,
       tint: t,
+      throw: { effect: "float", launch: WHIRL_DASH.lift, push: 0, lift: true },
+      power: 3,
       heavy: true,
       from: H.clone().setY(0),
     });
@@ -112,7 +117,12 @@ export function whirlDash(self: GameHost, s: Step, t: Tint) {
       move(dt);
       while (time >= next * every) {
         next++;
-        strike(self, body(), tick, { push: 2, tint: t, from: H.clone() });
+        strike(self, body(), tick, {
+          push: 0,
+          tint: t,
+          from: H.clone(),
+          grip: stamped ? undefined : { hit: grip, secs: 1 },
+        });
         if (landed >= 0) continue;
         fx.ghost(hero.root, t, 0.3);
         fx.motes(H.clone().setY(H.y + 0.9), t, 4, 0.6, 2);
@@ -120,6 +130,7 @@ export function whirlDash(self: GameHost, s: Step, t: Tint) {
       }
     },
     () => {
+      self.carried.release(grip);
       H.y = 0;
       self.vy = 0;
       self.airCast = false;

@@ -1,4 +1,5 @@
 import { GHOST, GHOST_TRAILS } from "@/constants";
+import type { Tint } from "../types";
 import { clipFrames } from "../debug";
 import { within } from "../iframes";
 import { baseClip, skillMove } from "../rhythm";
@@ -9,10 +10,20 @@ export class GhostTrails {
   private key = "";
   private wait = 0;
   private at = 0;
+  private due: { tint: Tint; life: number } | null = null;
+
+  /** One copy of the pose the hero takes in this step: the next `step` leaves it, after the hero has moved. */
+  snap(tint: Tint, life: number) {
+    this.due = { tint, life };
+  }
 
   step(self: GameHost, dt: number) {
-    const hero = self.hero!,
-      key = hero.moveKey ?? hero.currentClip,
+    const hero = self.hero!;
+    if (this.due) {
+      self.fx.ghost(hero.root, this.due.tint, this.due.life);
+      this.due = null;
+    }
+    const key = hero.moveKey ?? hero.currentClip,
       trail = GHOST_TRAILS[key] ?? GHOST_TRAILS[baseClip(key)];
     if (!trail || (hero.playing && hero.t >= hero.dur)) {
       this.key = "";

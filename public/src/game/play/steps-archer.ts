@@ -36,6 +36,7 @@ export function stepArcher(self: GameHost, s: Step, t: Tint) {
         skip = from > 0.01 ? AIR_RAIN.off / CLIP_FPS : 0;
       let loosed = 0;
       self.airCast = true;
+      self.airId = self.castId;
       self.vy = 0;
       sfx.swing(true);
       fx.puff(H, 8, 1.5);
@@ -76,10 +77,12 @@ export function stepArcher(self: GameHost, s: Step, t: Tint) {
       break;
     }
     case "drill": {
+      self.airId = self.castId;
       whirlDash(self, s, t);
       break;
     }
     case "dive": {
+      self.airId = self.castId;
       eagleDive(self, s, t);
       break;
     }
@@ -88,6 +91,7 @@ export function stepArcher(self: GameHost, s: Step, t: Tint) {
       break;
     }
     case "flipkick": {
+      self.airId = self.castId;
       flipKick(self, s, t);
       break;
     }

@@ -12,7 +12,7 @@ import { attackNow } from "./fn-15";
 import { cast } from "./fn-19";
 import { doMove } from "./fn-16";
 import { inside } from "./fn-6";
-import { snipeFalling } from "./fn-8";
+import { airMoving } from "./fn-8";
 import { soaring } from "./fn-17";
 import { takeAim } from "./fn-5";
 
@@ -129,11 +129,11 @@ export function press(self: GameHost) {
     self.snipeAim.fire = true; // the Air Snipe's arrow, before its time is up
     return;
   }
+  if (diveOnClick(self) || rainOnDoubleClick(self)) return;
   if (self.dodged && !self.debugTools.only) {
     self.dodged.shot = true;
     return;
   }
-  if (diveOnClick(self) || rainOnDoubleClick(self)) return;
   const now = performance.now(),
     gap = (now - self.click.at) / 1000;
   self.click.at = now;
@@ -145,7 +145,7 @@ export function press(self: GameHost) {
 }
 
 export function diveOnClick(self: GameHost) {
-  const up = self.hero?.clipName === "Jump" || soaring(self);
+  const up = self.hero?.clipName === "Jump" || soaring(self) || airMoving(self);
   if (!up || self.heroPos.y <= 0.01) return false;
   const slot = self.def.skills.findIndex((s) => s.anim === EAGLE_DIVE.clip),
     skill = self.def.skills[slot];
@@ -159,7 +159,10 @@ export function diveOnClick(self: GameHost) {
 
 export function rainOnDoubleClick(self: GameHost) {
   const airborne =
-    self.hero?.clipName === "Jump" || snipeFalling(self) || soaring(self);
+    self.hero?.clipName === "Jump" ||
+    self.hero?.playing === "dodge" ||
+    airMoving(self) ||
+    soaring(self);
   if (!airborne || self.heroPos.y <= 0.01) return false;
   const slot = self.def.skills.findIndex((s) => s.anim === AIR_RAIN.clip),
     now = performance.now();
@@ -169,6 +172,7 @@ export function rainOnDoubleClick(self: GameHost) {
     return false;
   }
   self.airClick = 0;
+  self.dodged = null; // the first click's Dodge Shot is dropped for the Rain
   cast(self, slot);
   return true;
 }

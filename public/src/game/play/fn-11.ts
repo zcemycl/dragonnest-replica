@@ -78,6 +78,7 @@ export function stepSniperShot(self: GameHost, dt: number) {
     tint: SNIPER.tint as Tint,
     float: true,
   });
+  self.ghosts.snap(SNIPER.tint as Tint, SNIPER.ghost);
   self.fx.ring(self.heroPos, 2, SNIPER.tint as Tint, 0.35);
   shake(self, 0.08);
 }

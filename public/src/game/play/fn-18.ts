@@ -52,7 +52,7 @@ export function airSnipe(self: GameHost) {
   self.busy = self.attackLock = dur - 0.05 - skipped; // nothing of hers cuts the clip before she is done
   self.swingId = 0;
   const id = ++self.ids;
-  self.castId = id;
+  self.castId = self.airId = self.snipeId = id;
   self.onInterrupt = [];
   self.rooted = self.airCast = true;
   self.vy = 0;
@@ -90,7 +90,6 @@ export function airSnipe(self: GameHost) {
         if (f < loose) return;
         shot = true;
         self.snipeAim = null;
-        self.snipeFall = id;
         self.tilt = Math.min(self.tilt, LOOK.down);
         const p =
             hero.nodeWorld("Bow_Rest", new THREE.Vector3()) ??

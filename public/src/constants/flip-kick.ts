@@ -32,4 +32,6 @@ export const FLIP_KICK = {
   every: 2,
   arrows: 5,
   dmg: 60,
+  /** The last arrow sends them straight up this fast (m/s). */
+  lift: 8,
 } as const;

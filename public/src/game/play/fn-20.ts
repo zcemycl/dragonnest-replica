@@ -1,6 +1,12 @@
 import type { Skill } from "../types";
 import { hud } from "../store";
-import { CLIP_FPS, AIR_RAIN, WHIRL_DASH, EAGLE_DIVE } from "@/constants";
+import {
+  CLIP_FPS,
+  AIR_RAIN,
+  WHIRL_DASH,
+  EAGLE_DIVE,
+  RISING_SPIN,
+} from "@/constants";
 import { skillKey, skillMove } from "../rhythm";
 import type { GameHost } from "./host";
 import { LOCK, CHANNEL_HOLD, CHANNEL_END } from "./defs-1";
@@ -8,7 +14,7 @@ import { CUT_IN } from "./defs-2";
 import { as, heroAlive, startClock } from "./fn-3";
 import { castSteps } from "./fn-21";
 import { frozen } from "./fn-19";
-import { interrupt, snipeFalling } from "./fn-8";
+import { airMoving, interrupt } from "./fn-8";
 import { soaring } from "./fn-17";
 import { takeAim } from "./fn-5";
 
@@ -19,7 +25,7 @@ export function castNow(self: GameHost, slot: number | "ult", holdKey: string) {
     frozen(self) ||
     !heroAlive(self) ||
     self.ended ||
-    (self.rooted && !snipeFalling(self) && !soaring(self)) ||
+    (self.rooted && !airMoving(self) && !soaring(self)) ||
     self.cut > 0 ||
     self.guardT > 0
   )
@@ -27,14 +33,16 @@ export function castNow(self: GameHost, slot: number | "ult", holdKey: string) {
   const ult = slot === "ult",
     skill: Skill | undefined = ult ? self.def.awakening : self.def.skills[slot];
   if (!skill || (ult ? self.gauge < 100 : self.cds[slot] > 0)) return;
-  if (snipeFalling(self)) {
-    if (skill.anim !== AIR_RAIN.clip) return; // only an air skill follows
-    interrupt(self);
-  }
-  if (soaring(self)) {
-    const air = [EAGLE_DIVE.clip, WHIRL_DASH.clip, AIR_RAIN.clip];
+  if (airMoving(self) || soaring(self)) {
+    const air = [
+      EAGLE_DIVE.clip,
+      WHIRL_DASH.clip,
+      AIR_RAIN.clip,
+      RISING_SPIN.clip, // only with a foe to carry up (cast)
+    ];
     if (!air.some((c) => c === skill.anim)) return; // only an air attack follows
     interrupt(self);
+    self.rise = null; // a jump's clock, when the move was called in one
   }
   takeAim(self);
   // Air Rain called in a jump: she is off the floor already, so its crouch and spring-off are left out

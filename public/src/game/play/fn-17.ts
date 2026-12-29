@@ -15,7 +15,7 @@ import { airSnipe } from "./fn-18";
 import { as, heroAlive, startClock } from "./fn-3";
 import { behind } from "./fn-11";
 import { cast, frozen } from "./fn-19";
-import { endSniper, interrupt, showering } from "./fn-8";
+import { airMoving, endSniper, interrupt, showering } from "./fn-8";
 import { followView } from "./fn-27";
 import { held } from "./fn-6";
 import { run } from "./fn-5";
@@ -54,17 +54,19 @@ export function dodge(self: GameHost) {
     leap.next = heldNow === null ? leap.way : self.camYaw + heldNow;
     return;
   }
+  const cut = airMoving(self); // out of an air move, while still up
   if (
     frozen(self) ||
     self.dodgeCd > 0 ||
     !heroAlive(self) ||
     self.ended ||
-    (self.rooted && !showering(self)) ||
+    (self.rooted && !showering(self) && !cut) ||
     self.cut > 0 ||
     self.guardT > 0
   )
     return;
-  if (showering(self)) interrupt(self);
+  if (showering(self) || cut) interrupt(self);
+  if (cut) self.rise = null; // a jump's clock, when the skill was called in one: gravity has her again
   self.dodgeCd = 0.75;
   endSniper(self);
   self.bow = null;
@@ -157,10 +159,21 @@ export function askSpin(self: GameHost) {
 }
 
 export function askSnipe(self: GameHost) {
-  // up in a handspring: the Whirl Dash, or the Air Snipe when that isn't to hand, as after a dodge
-  if (self.castId === self.springId && soaring(self) && !frozen(self)) {
-    if (!dashNow(self) && self.hero!.hasClip(AIR_SNIPE.clip)) {
+  // up in a handspring or an air move, the page picks as after a dodge: the Whirl Dash on its own page (nothing while it
+  // cools), else the Air Snipe. While the Snipe is still aiming, the click is its own
+  if (
+    !self.snipeAim &&
+    !frozen(self) &&
+    (airMoving(self) || (self.castId === self.springId && soaring(self)))
+  ) {
+    const dash = dashSlot(self);
+    if (dash >= 0) cast(self, dash);
+    else if (
+      self.castId !== self.snipeId &&
+      self.hero!.hasClip(AIR_SNIPE.clip)
+    ) {
       interrupt(self);
+      self.rise = null;
       airSnipe(self);
     }
     return true;
@@ -171,13 +184,10 @@ export function askSnipe(self: GameHost) {
   return true;
 }
 
-function dashNow(self: GameHost) {
-  const slot = self.def.skills.findIndex((k) => k.anim === WHIRL_DASH.clip),
-    skill = self.def.skills[slot];
-  if (!skill || skill.row !== hud.get().page || self.cds[slot] > 0)
-    return false;
-  cast(self, slot);
-  return true;
+/** The Whirl Dash's place on the bar when the page shown has it, else -1. */
+function dashSlot(self: GameHost) {
+  const slot = self.def.skills.findIndex((k) => k.anim === WHIRL_DASH.clip);
+  return self.def.skills[slot]?.row === hud.get().page ? slot : -1;
 }
 
 export function stepSnipe(self: GameHost, dt: number) {
@@ -188,8 +198,9 @@ export function stepSnipe(self: GameHost, dt: number) {
     self.snipe = null;
   else if (
     (s.asked || s.spring) &&
-    self.busy <= 0 &&
-    self.heroPos.y <= 0.01 &&
+    // on the floor once the dodge lets her go; an air dodge gives way to the snipe at once
+    ((self.busy <= 0 && self.heroPos.y <= 0.01) ||
+      (!s.spring && self.heroPos.y > 0.01 && !self.airCast)) &&
     self.leap?.next == null // a salto asked for goes first
   )
     if (s.spring) handspring(self, true);
@@ -198,9 +209,8 @@ export function stepSnipe(self: GameHost, dt: number) {
 }
 
 export function afterDodge(self: GameHost) {
-  const slot = self.def.skills.findIndex((k) => k.anim === WHIRL_DASH.clip);
-  if (slot < 0 || self.def.skills[slot].row !== hud.get().page)
-    return airSnipe(self);
+  const slot = dashSlot(self);
+  if (slot < 0) return airSnipe(self);
   self.snipe = self.leap = self.dodged = self.bow = null;
   self.queued = false;
   cast(self, slot);

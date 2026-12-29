@@ -65,8 +65,8 @@ export const SALTO = {
  * in the other; legs together, the arm curls and fires her over, she twists to face the way she goes, flies lying along the arc and lands into her idle. Two clips, mirrored as
  * her cartwheel is (art: archer01/draw.py, "Forward handspring"). The clips stay on the spot without the flight's arc: the game
  * moves and raises her. Frames are the clips', the same as in draw.py.
- * While she is up an air skill can cut in: Eagle Dive (key or click), Whirl Dash (key or right click), Air Snipe (right click when the
- * Dash is off the page or cooling down), Air Rain (key or two clicks).
+ * While she is up an air skill can cut in: Eagle Dive (key or click), Whirl Dash (key or right click on its page), Air Snipe (right click
+ * on the other page), Air Rain (key or two clicks).
  */
 export const HANDSPRING = {
   clip: "Handspring",

@@ -1,3 +1,4 @@
+import type { Grip } from "../carried";
 import * as THREE from "three";
 import type { Step, StepKind, Tint } from "../types";
 import { GOBLIN_MODEL, OX_MODEL, PIG_MODEL, type FoeKind } from "../models";
@@ -45,7 +46,7 @@ export interface Blow {
   /** The kind of hit it comes from, for X-ray. */
   type?: HitType;
   /** Holds the foes it strikes (carry), leaves those held where they are (keep), or without it takes them off him. */
-  grip?: "keep" | { hit: Hit; secs: number };
+  grip?: "keep" | { hit: Grip; secs: number };
 }
 
 export interface Shot {

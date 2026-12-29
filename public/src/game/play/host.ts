@@ -100,7 +100,10 @@ export class GameHost {
     way: number;
     spring?: boolean; // Space: a handspring when she is down
   } | null = null;
-  snipeFall = 0;
+  /** The latest air move (Air Rain, Air Snipe, Whirl Dash, Eagle Dive, Flip Kick): others can cut it while she is up. */
+  airId = 0;
+  /** The latest Air Snipe: it does not follow itself. */
+  snipeId = 0;
   snipeAim: { foe: Foe | null; fire: boolean } | null = null;
   dodged: {
     to: THREE.Vector3;

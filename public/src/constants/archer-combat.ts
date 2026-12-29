@@ -28,6 +28,8 @@ export const WHIRL_DASH = {
   /** Metres ahead of her the stamp lands, and its reach. */
   ahead: 1,
   burst: 2.2,
+  /** The stamp sends them straight up this fast (m/s). */
+  lift: 8,
 } as const;
 
 /**
