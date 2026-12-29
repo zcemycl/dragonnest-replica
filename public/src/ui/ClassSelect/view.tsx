@@ -1,10 +1,11 @@
-import { classById, useHud, type Game } from "@/game";
+import { classById, sfx, useHud, type Game } from "@/game";
 import type { FightMode } from "@/types";
-import { tintVars } from "../bits";
+import { UiIcon, tintVars } from "../bits";
 import { ClassSelectController } from "./controller";
 import { Footer } from "./Footer";
 import { Kit } from "./Kit";
 import { Roster } from "./Roster";
+import { Settings } from "./Settings";
 
 export function ClassSelectView({
   game,
@@ -12,12 +13,16 @@ export function ClassSelectView({
   setArena,
   fight,
   setFight,
+  settings,
+  setSettings,
 }: {
   game: Game;
   arena: number;
   setArena: (n: number) => void;
   fight: FightMode;
   setFight: (m: FightMode) => void;
+  settings: boolean;
+  setSettings: (open: boolean) => void;
 }) {
   const id = useHud((s) => s.classId),
     costume = useHud((s) => s.costume),
@@ -34,11 +39,24 @@ export function ClassSelectView({
         costume={costume}
         arena={arena}
         fight={fight}
+        settings={settings}
       />
-      <header className="col-span-full">
+      <header className="col-span-full flex items-start justify-between gap-3">
         <h1 className="font-title text-xl text-gold md:text-2xl [@media(max-height:500px)]:text-lg">
           Awakening Arena
         </h1>
+        <button
+          type="button"
+          onClick={() => {
+            sfx.unlock();
+            sfx.ui();
+            setSettings(true);
+          }}
+          className="pointer-events-auto flex items-center gap-2 rounded-sm border border-bone/25 bg-ink/70 px-4 py-2 text-sm font-semibold text-bone/75 transition hover:border-bone/55 hover:text-white"
+        >
+          <UiIcon name="settings" />
+          Settings
+        </button>
       </header>
 
       <Roster game={game} />
@@ -52,6 +70,8 @@ export function ClassSelectView({
         fight={fight}
         setFight={setFight}
       />
+
+      {settings && <Settings onClose={() => setSettings(false)} />}
     </div>
   );
 }

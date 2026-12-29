@@ -2,9 +2,10 @@ import {
   CHRISTMAS_VFX_FILES,
   LOAD_FONTS,
   LOBBY_AUDIO_FILES,
-  PROP_MODELS,
+  VILLAGE_PROPS,
   christmasAssetUrl,
   christmasAudioUrl,
+  fullUrl,
   modelUrl,
   propFile,
 } from "@/constants";
@@ -46,7 +47,7 @@ function extraUrls() {
   return [
     ...heroModels().map(modelUrl),
     ...FOE_MODELS.map(modelUrl),
-    ...PROP_MODELS.map((id) => modelUrl(propFile(id))),
+    ...VILLAGE_PROPS.map((id) => modelUrl(propFile(id))),
     ...LOBBY_AUDIO_FILES.map(christmasAudioUrl),
   ];
 }
@@ -65,7 +66,12 @@ async function fetchBytes(
   url: string,
   onChunk: (loaded: number, total: number) => void,
 ) {
-  const res = await fetch(url);
+  const full = fullUrl(url);
+  // a low copy that is not there throws on S3 (its 403 has no CORS header)
+  let res =
+    full === url ? await fetch(url) : await fetch(url).catch(() => undefined);
+  if (!res?.ok && full !== url) res = await fetch(full);
+  if (!res) throw new Error(url);
   if (!res.ok) throw new Error(`${url} ${res.status}`);
   const total = Number(res.headers.get("content-length")) || 0;
   if (!res.body) {
@@ -144,7 +150,7 @@ async function run() {
       loadSkin(path, files.get(modelUrl(path))).catch(() => undefined),
     ),
   );
-  await loadProps(files).catch(() => undefined);
+  await loadProps(VILLAGE_PROPS, files).catch(() => undefined);
   await loadFonts().catch(() => undefined);
   emit(0.96);
 }

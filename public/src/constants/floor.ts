@@ -17,6 +17,11 @@ export const floorCircle = (r: number, ahead = 0): FloorDef => ({
     .slice(1)
     .map(([x, z]) => [x, z + ahead]),
 });
+/** A wedge ahead of him, half radians to each side. */
+export const floorFan = (r: number, half: number): FloorDef => ({
+  kind: "floor",
+  points: [[0, 0], ...arc(r, -half, half, 12)],
+});
 /** Where he can aim between two distances. */
 export const reachBand = (near: number, far: number): FloorDef => ({
   kind: "floor",

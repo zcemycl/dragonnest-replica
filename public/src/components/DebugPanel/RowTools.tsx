@@ -11,14 +11,16 @@ export function RowTools({ show, remove }: RowToolsProps) {
       >
         ◎
       </button>
-      <button
-        type="button"
-        className="text-bone/60 hover:text-red-400"
-        title="Remove"
-        onClick={remove}
-      >
-        ✕
-      </button>
+      {remove && (
+        <button
+          type="button"
+          className="text-bone/60 hover:text-red-400"
+          title="Remove"
+          onClick={remove}
+        >
+          ✕
+        </button>
+      )}
     </>
   );
 }

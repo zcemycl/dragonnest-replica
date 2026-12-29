@@ -11,7 +11,7 @@ alwaysApply: false
 A hit on the character is settled in this order:
 
 1. **Does it land?** Only on his body hitbox. In i-frames it misses and nothing below happens.
-2. **Buffs** (`throughBuffs` in `game.ts`): each may lower the damage, take the hit whole, or cut the active skill.
+2. **Buffs** (`throughBuffs` in `game/play/combat/buffs.ts`): each may lower the damage, take the hit whole, or cut the active skill. They act in the order of `BUFFS`.
 3. **Active skill**: goes on, or a strong blow stops it.
 4. **Health and reaction**: hurt or stagger, from the damage the buffs left.
 
@@ -22,4 +22,18 @@ A hit on the character is settled in this order:
 
 **Exception:** Shield Wall goes ahead of buffs. It blocks the hit, stays up, and uses no Ward hits.
 
-A new buff goes in `throughBuffs`, never inside a skill.
+A new buff goes in `BUFFS`, never inside a skill.
+
+## Damage comes off the hit table
+
+Every blow a hero lands is a `Hit` in `constants/hits/`, so debug mode shows it and can tune it.
+
+- A hit with a frame `f` is landed by `scheduleHits`.
+- A hit with a `cue` is fired by the move's own code (`cueHit` in `game/hits.ts`), when the move decides where and when.
+- What a hit leaves on a monster is its `debuff`; a new one goes in `DEBUFFS` (`game/play/combat/debuffs.ts`).
+
+## Air attacks
+
+- A skill marked as one (`MADE_AERIAL`, or "Aerial" in the Collision window; read `aerialInPlay(key)`) stays up when used in the air: nothing forces the hero down, and its last blow need not be on the floor. Whirl Dash on the ground drills low and ends in a lunge; in the air it is the whirl alone, a few degrees below level (`WHIRL_DASH.pitch`, 2 to 10).
+- Skills whose step moves the hero along a height of its own have no switch (`OWN_PATH_STEPS`).
+- Off the floor only an air attack can be cast (`fitsHeight`). The skill bar blacks out whatever would not connect now (`connects` in `game/play/moves/connects.ts`); a new condition on a skill goes there so the bar shows it.

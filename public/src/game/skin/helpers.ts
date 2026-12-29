@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { SNIPER, modelUrl } from "@/constants";
+import { SNIPER, fullUrl, modelUrl } from "@/constants";
 import type { Tempo } from "@/types";
 
 export interface SkinModel {
@@ -21,10 +21,10 @@ function parseSkin(data: ArrayBuffer) {
 export function loadSkin(path: string, data?: ArrayBuffer): Promise<SkinModel> {
   const url = modelUrl(path);
   if (!cache.has(url)) {
-    const get = () =>
-        data ? parseSkin(data) : new GLTFLoader().loadAsync(url),
-      model = get()
-        .catch(get) // a dropped connection: once more
+    const get = (from: string) =>
+        data ? parseSkin(data) : new GLTFLoader().loadAsync(from),
+      model = get(url)
+        .catch(() => get(fullUrl(url))) // once more: a dropped connection, or no low copy
         .then((g) => ({ scene: g.scene, clips: g.animations }));
     model.catch(() => cache.delete(url)); // and afresh the next time it is asked for
     cache.set(url, model);
@@ -49,30 +49,13 @@ export async function loadCostume(path: string, own = path) {
   return { ...m, clips: [...m.clips, ...fit] };
 }
 
+/** The hero's clip for each action; a monster's come from its profile (foe-profiles.ts). */
 export const CLIP: Record<string, string> = {
   bashA: "Combo1",
   bashB: "Combo2",
   bashC: "Combo3",
   finish: "Combo4",
-  blow: "ShieldBlow",
-  swingA: "Attack1",
-  swingB: "Attack2",
-  shootA: "Attack1",
-  shootB: "Attack2",
-  throw: "Attack2",
-  over: "Smash",
-  smash: "Smash",
-  spin: "Spin",
-  dash: "Dash",
-  charge: "Dash",
-  leap: "Leap",
-  roll: "Roll",
-  raise: "Cast",
-  windup: "Cast",
   cheer: "Cheer",
-  channel: "Channel",
-  burst: "Burst",
-  roar: "Burst",
   hurt: "Hurt",
   dodge: "Dodge",
   salto: "Salto",

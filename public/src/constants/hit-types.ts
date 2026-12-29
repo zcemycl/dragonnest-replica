@@ -14,7 +14,7 @@ import { NEW_TICK, floorCircle } from "./floor";
 export const HIT_TYPES: Record<HitType, HitTypeInfo> = {
   physical: {
     name: "Physical",
-    hint: "The mace, shield or body itself strikes.",
+    hint: "Your weapon or body itself strikes.",
     css: "rgb(103 232 249)",
     hex: 0x40e0ff,
     from: "Hits with",
@@ -81,7 +81,7 @@ export const PROJECTILES: readonly ProjectileKind[] = [
   },
   {
     name: "From the sky",
-    hint: "Falls where you aim and strikes a big area, like Saint Cross.",
+    hint: "Falls where you aim and strikes a big area.",
     on: "spot",
     shape: sphere(0.8, 0),
     frames: 8,

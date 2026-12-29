@@ -12,9 +12,11 @@ import { World } from "../world";
 import { BOW } from "@/constants";
 import type { Hit, Shape } from "@/types";
 import { Carried } from "../carried";
+import { GhostTrails } from "./core/ghosts";
 import { DebugTools } from "../debug-tools";
 import { MoveClock } from "../move-clock";
-import { Origin, Task, Shot, Go, Pop, HERO_HP } from "./defs-1";
+import { HERO_HP } from "./constants";
+import type { Go, Origin, Pop, Shot, Task } from "./types";
 
 export class GameHost {
   game!: Game;
@@ -52,8 +54,11 @@ export class GameHost {
   comboT = 0;
   chain = 0;
   chainT = 0;
+  /** The right click's kicks: which is next, how long that holds, and a click waiting. */
+  kickNext = 0;
+  kickT = 0;
+  kickAsk = 0;
   queued = false;
-  gauge = 55;
   cds: number[] = [];
   dodgeCd = 0;
   knock = new THREE.Vector3();
@@ -61,6 +66,8 @@ export class GameHost {
   rooted = false;
   airCast = false;
   soarId = 0;
+  /** The handspring's own, a soaring that the right click can cut too. */
+  springId = 0;
   holdKey = "";
   parries = 0;
   wardT = 0;
@@ -69,6 +76,10 @@ export class GameHost {
   sheathed = false;
   hitsTaken: number[] = [];
   castId = 0;
+  /** The Aerial Step's latest tread. */
+  stepId = 0;
+  /** How high its last tread was; while she is up from it she does not move along the ground. */
+  stepTop = 0;
   swingId = 0;
   bow: {
     t: number;
@@ -83,8 +94,16 @@ export class GameHost {
     left: number;
     next: number | null;
   } | null = null;
-  snipe: { left: number; asked: boolean; way: number } | null = null;
-  snipeFall = 0;
+  snipe: {
+    left: number;
+    asked: boolean;
+    way: number;
+    spring?: boolean; // Space: a handspring when she is down
+  } | null = null;
+  /** The latest air move (Air Rain, Air Snipe, Whirl Dash, Eagle Dive, Flip Kick): others can cut it while she is up. */
+  airId = 0;
+  /** The latest Air Snipe: it does not follow itself. */
+  snipeId = 0;
   snipeAim: { foe: Foe | null; fire: boolean } | null = null;
   dodged: {
     to: THREE.Vector3;
@@ -92,12 +111,13 @@ export class GameHost {
     left: number;
     shot: boolean;
   } | null = null;
-  sniper: { left: number; dmg: number } | null = null;
+  sniper: { left: number } | null = null;
   showerId = 0;
   endured = 0;
   airClick = 0;
   onInterrupt: (() => void)[] = [];
   carried = new Carried();
+  ghosts = new GhostTrails();
   wardSign: ReturnType<Fx["shieldSign"]> | null = null;
   wave = -1;
   waveDelay = 0;
@@ -111,10 +131,6 @@ export class GameHost {
   slow = 1;
   slowT = 0;
   trauma = 0;
-  cut = 0;
-  shot: THREE.Vector3 | null = null;
-  dim = 0;
-  dimT = 0;
   ids = 0;
   clocks: MoveClock[] = [];
   move: MoveClock | null = null;
@@ -130,7 +146,6 @@ export class GameHost {
   waiting = 0;
   spawnRun = 0;
   hudT = 0;
-  wide = 0;
   tilt = 0.1;
   swipe = { x: 0, y: 0, at: 0 };
   aimed = new THREE.Vector3();

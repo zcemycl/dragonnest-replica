@@ -1,14 +1,11 @@
 import type { StepKind } from "@/game";
-import { PATHS_A } from "./paths-a";
-import { PATHS_B } from "./paths-b";
-
-const PATHS = { ...PATHS_A, ...PATHS_B };
+import { PATHS } from "./paths";
 
 export const SkillIcon = ({
   kind,
   className,
 }: {
-  kind: StepKind;
+  kind: StepKind | "attack";
   className?: string;
 }) => (
   <svg

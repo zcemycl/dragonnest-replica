@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { CHRISTMAS_VFX_FILES, christmasAssetUrl } from "@/constants";
+import { CHRISTMAS_VFX_FILES, christmasAssetUrl, fullUrl } from "@/constants";
 import type { Missile } from "./types";
 
 const kitUrl = christmasAssetUrl(CHRISTMAS_VFX_FILES.kit);
@@ -29,7 +29,8 @@ const TEXTURES = {
   sprites: spritesUrl,
   warn: warnUrl,
 };
-const MISSILES: readonly Missile[] = [
+/** Every projectile mesh in the kit, of which the game throws the ones of type Missile. */
+const MISSILES: readonly string[] = [
   "rock",
   "ice",
   "arrow",
@@ -52,10 +53,6 @@ export type GeoName =
   | "muzzle"
   | "column"
   | "ribbons"
-  | "tornado"
-  | "vortex"
-  | "disc"
-  | "core"
   | "dome"
   | "crater"
   | `bolt_${0 | 1 | 2}`
@@ -88,7 +85,7 @@ function paint(
 }
 
 /** These are drawn unlit in the skill's colour, so their glowing parts need far less of a push. */
-const UNLIT = /^(arrow|sword|lance|orb|ice)$/;
+const UNLIT = /^(arrow|orb)$/;
 function projectile(root: THREE.Object3D) {
   const parts: THREE.BufferGeometry[] = [];
   root.traverse((o) => {
@@ -133,7 +130,11 @@ async function load(files?: Map<string, ArrayBuffer>) {
   const loader = new THREE.TextureLoader();
   const kitBuf = files?.get(kitUrl);
   const [kit] = await Promise.all([
-    kitBuf ? parseGltf(kitBuf) : new GLTFLoader().loadAsync(kitUrl),
+    kitBuf
+      ? parseGltf(kitBuf)
+      : new GLTFLoader()
+          .loadAsync(kitUrl)
+          .catch(() => new GLTFLoader().loadAsync(fullUrl(kitUrl))),
     ...Object.entries(TEXTURES).map(async ([name, url]) => {
       const buf = files?.get(url);
       const t = buf ? await textureFrom(buf) : await loader.loadAsync(url);
@@ -144,7 +145,7 @@ async function load(files?: Map<string, ArrayBuffer>) {
     }),
   ]);
   for (const o of kit.scene.children) {
-    if ((MISSILES as readonly string[]).includes(o.name)) {
+    if (MISSILES.includes(o.name)) {
       geo.set(o.name, projectile(o));
       continue;
     }

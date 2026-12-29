@@ -1,7 +1,7 @@
 /**
  * Air Rain: she springs three of her own heights up and scatters arrows over the ground ahead, all inside a second and a half (art: archer01/draw.py, "Air rain").
  * The clip holds the pose only; the game raises her along the arc, so her body and the camera go with her. Frames are the clip's, the same as in draw.py.
- * How many arrows and their damage: the skill's step.
+ * How many arrows: the skill's step.
  */
 export const AIR_RAIN = {
   clip: "AirRain",
@@ -22,10 +22,9 @@ export const AIR_RAIN = {
   near: 3,
   far: 9,
   side: 3,
-  /** The arrow: speed (m/s), size, and the reach of its burst where it comes down (m). */
+  /** The arrow: speed (m/s) and size. */
   speed: 30,
   size: 1.35,
-  burst: 1.2,
   /** Seconds within which two clicks in a jump call it. */
   double: 0.35,
 } as const;
@@ -33,7 +32,7 @@ export const AIR_RAIN = {
 /**
  * Arrow Shower: in the diagonal lunge, bent back toward the sky, she pours arrows up, 20 to a second, and they come down
  * all over a big circle ahead (art: archer01/draw.py, "Arrow shower"). Frames are the clip's, the same as in draw.py.
- * How many arrows and their damage: the skill's step.
+ * How many arrows: the skill's step.
  */
 export const ARROW_SHOWER = {
   clip: "ArrowShower",
@@ -46,9 +45,8 @@ export const ARROW_SHOWER = {
   /** Metres ahead to the middle of the circle, and its radius. */
   range: 15,
   spread: 6,
-  /** The arrow: seconds in the air, how fast it falls (m/s²), size, and the reach of its burst where it lands (m). */
+  /** The arrow: seconds in the air, how fast it falls (m/s²), and size. */
   flight: 1.6,
   gravity: 20,
   size: 1.2,
-  burst: 1.1,
 } as const;

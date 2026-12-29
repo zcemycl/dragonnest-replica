@@ -1,9 +1,16 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { PROP_MODELS, modelUrl, propFile, type PropId } from "@/constants";
+import {
+  ABYSS_PROPS,
+  OUTSIDE_PROPS,
+  fullUrl,
+  modelUrl,
+  propFile,
+  type PropId,
+} from "@/constants";
 
 const cache = new Map<PropId, THREE.Object3D>();
-let pending: Promise<void> | undefined;
+const pending = new Map<PropId, Promise<void>>();
 
 function markShared(root: THREE.Object3D) {
   root.traverse((o) => {
@@ -36,24 +43,47 @@ function parseGlb(data: ArrayBuffer) {
   );
 }
 
+function fetchGlb(url: string) {
+  const loader = new GLTFLoader();
+  return loader.loadAsync(url).catch((e) => {
+    if (fullUrl(url) === url) throw e;
+    return loader.loadAsync(fullUrl(url));
+  });
+}
+
 async function loadOne(id: PropId, data?: ArrayBuffer) {
   const gltf = data
     ? await parseGlb(data)
-    : await new GLTFLoader().loadAsync(modelUrl(propFile(id)));
+    : await fetchGlb(modelUrl(propFile(id)));
   const root = gltf.scene;
   markShared(root);
   cache.set(id, root);
 }
 
-export function loadProps(files?: Map<string, ArrayBuffer>): Promise<void> {
-  pending ??= Promise.all(
-    PROP_MODELS.map((id) =>
-      loadOne(id, files?.get(modelUrl(propFile(id)))).catch((e) => {
-        console.warn(propFile(id), "failed", e);
-      }),
-    ),
-  ).then(() => undefined);
-  return pending;
+/** The props a fight needs on top of the village ones, which load with the game. */
+export function arenaProps(village: boolean, abyss: boolean): PropId[] {
+  if (!village) return OUTSIDE_PROPS;
+  return abyss ? ABYSS_PROPS : [];
+}
+
+/** Loads each prop once. One that fails is left out, and tried again next time. */
+export async function loadProps(
+  ids: readonly PropId[],
+  files?: Map<string, ArrayBuffer>,
+) {
+  await Promise.all(
+    ids.map((id) => {
+      let load = pending.get(id);
+      if (!load) {
+        load = loadOne(id, files?.get(modelUrl(propFile(id)))).catch((e) => {
+          pending.delete(id);
+          console.warn(propFile(id), "failed", e);
+        });
+        pending.set(id, load);
+      }
+      return load;
+    }),
+  );
 }
 
 export function hasProp(id: PropId) {

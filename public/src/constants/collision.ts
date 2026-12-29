@@ -61,7 +61,8 @@ export const BODIES: Record<BodyKind, BodyDef> = {
     solid: capsule(0.72, 2.2, 1.1),
     hurt: [box(1.6, 1.8, 1.2, 0.9), sphere(0.5, 2.1, 0.15)],
     attacks: {
-      slam: { ...capsule(2.8, 6.8, 0.6, 2), stops: true },
+      // the slams are ground blows: flat, so that they pass under her when she is well up
+      slam: { ...box(5, 1.8, 5, 0.9, 2), stops: true },
       charge: { ...box(2.6, 2, 2.6, 1, 0.8), stops: true },
     },
   },
@@ -69,7 +70,7 @@ export const BODIES: Record<BodyKind, BodyDef> = {
     solid: capsule(1.2, 4, 2),
     hurt: [box(3, 3.4, 2.2, 1.7), sphere(0.9, 3.9, 0.3)],
     attacks: {
-      slam: { ...capsule(4.8, 10.8, 0.6, 3.4), stops: true },
+      slam: { ...box(8.6, 2.4, 8.6, 1.2, 3.4), stops: true },
       charge: { ...box(3.6, 3, 3.4, 1.5, 1), stops: true },
     },
   },

@@ -1,23 +1,20 @@
-import { HIT_EFFECTS, HIT_TYPES, HIT_TYPE_LIST } from "@/constants";
+import { anchorName, HIT_EFFECTS, HIT_TYPES, HIT_TYPE_LIST } from "@/constants";
 import { debug, hitsOf, retype, setHits } from "@/game";
 import { useDebug, useDebugPanel, usePlayhead } from "@/hooks";
-import type { Hit, HitRowProps } from "@/types";
+import type { ClassId, Hit, HitRowProps } from "@/types";
 import { Choice } from "./Choice";
+import { HitCue } from "./HitCue";
 import { HitDoes } from "./HitDoes";
 import { HitWhen } from "./HitWhen";
 import { HitWhere } from "./HitWhere";
 import { RowTools } from "./RowTools";
 
-const ON: Record<Hit["on"], string> = {
-  right: "mace",
-  left: "shield",
-  body: "body",
-  spot: "landing spot",
-};
 const TYPES = HIT_TYPE_LIST.map((t) => [HIT_TYPES[t].name, t] as const);
 /** What strikes, in a word. */
-const source = ({ type, on, shape, fly }: Hit) => {
-  if (type === "physical") return ON[on];
+const source = ({ type, on, shape, fly, cue }: Hit, id: ClassId) => {
+  if (cue) return "fired by the move";
+  if (type === "physical")
+    return on === "spot" ? "landing spot" : anchorName(id, on).toLowerCase();
   if (!fly) return shape.kind === "floor" ? "floor area" : "area";
   const way = fly.pierce ? "penetrates" : "stops at the first";
   return fly.way ? `${way}${fly.land ? " + area" : ""}` : "lands on an area";
@@ -27,6 +24,7 @@ const source = ({ type, on, shape, fly }: Hit) => {
 export function HitRow({ moveKey, index, hit }: HitRowProps) {
   const { game } = useDebugPanel(),
     { n } = usePlayhead(moveKey),
+    classId = useDebug((s) => s.classId),
     id = `hit:${index}`,
     open = useDebug((s) => s.focus === id),
     { f, to = f, tick, type } = hit,
@@ -61,24 +59,34 @@ export function HitRow({ moveKey, index, hit }: HitRowProps) {
           </b>{" "}
           · frame {f}
           {to > f && (hit.fly ? ` → ${to}` : `-${to}`)} · {hit.dmg} dmg
-          {tick && ` every ${tick.every}s for ${tick.secs}s`} ·{" "}
+          {tick && ` every ${tick.every}s`}
+          {tick && !hit.cue && ` for ${tick.secs}s`} ·{" "}
           {hit.carry !== undefined && "carry, "}
-          {HIT_EFFECTS[hit.effect].name.toLowerCase()} · {source(hit)}
+          {HIT_EFFECTS[hit.effect].name.toLowerCase()} · {source(hit, classId)}
         </button>
-        <RowTools show={() => game.debugTools.scrub(f / n)} remove={remove} />
+        <RowTools
+          show={() => game.debugTools.scrub(f / n)}
+          remove={hit.cue ? undefined : remove}
+        />
       </div>
       {open && (
         <div className="flex flex-col gap-1.5 px-2 pb-2">
-          <Choice
-            label="Type"
-            value={type}
-            options={TYPES}
-            hint={hint}
-            onChange={(t) => put((h) => retype(moveKey, h, t))}
-          />
-          <HitWhere {...part} />
-          <hr className="border-bone/15" />
-          <HitWhen {...part} />
+          {hit.cue ? (
+            <HitCue {...part} />
+          ) : (
+            <>
+              <Choice
+                label="Type"
+                value={type}
+                options={TYPES}
+                hint={hint}
+                onChange={(t) => put((h) => retype(moveKey, h, t))}
+              />
+              <HitWhere {...part} />
+              <hr className="border-bone/15" />
+              <HitWhen {...part} />
+            </>
+          )}
           <hr className="border-bone/15" />
           <HitDoes {...part} />
         </div>

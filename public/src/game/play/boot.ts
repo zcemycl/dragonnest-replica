@@ -2,10 +2,10 @@ import * as THREE from "three";
 import { Post } from "../post";
 import { hud } from "../store";
 import type { GameHost } from "./host";
-import { EXPOSURE } from "./defs-2";
-import { listen } from "./fn-28";
-import { preview } from "./fn-1";
-import { resize } from "./fn-27";
+import { EXPOSURE } from "./constants";
+import { listen } from "./core/input";
+import { preview } from "./core/lifecycle";
+import { resize } from "./core/lab";
 
 export function boot(self: GameHost, overlay: HTMLCanvasElement) {
   self.renderer = new THREE.WebGLRenderer({
@@ -23,6 +23,7 @@ export function boot(self: GameHost, overlay: HTMLCanvasElement) {
   listen(self);
   resize(self);
   preview(self, hud.get().classId);
+  if (hud.get().picked) self.stage.choose(hud.get().classId);
   self.last = performance.now();
   self.raf = requestAnimationFrame(self.frame);
 }

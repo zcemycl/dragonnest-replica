@@ -1,16 +1,15 @@
 import { barRows, classById, skillMove, useHud, type Game } from "@/game";
 import { BAR_LABELS } from "@/constants";
 import { useOnlyMove } from "@/hooks";
-import { SkillIcon, css, tintVars } from "../bits";
+import { SkillIcon, css } from "../bits";
 
-/** The bar along the bottom: twelve slots on 1-0, - and =; Z switches to the next row; R is the awakening, when the class has one. */
+/** The bar along the bottom: twelve slots on 1-0, - and =; Z switches to the next row. */
 export function Skills({ game }: { game: Game }) {
   const c = classById(useHud((s) => s.classId)),
     cds = useHud((s) => s.cds),
-    gauge = useHud((s) => s.gauge),
+    blocked = useHud((s) => s.blocked),
     page = useHud((s) => s.page),
-    only = useOnlyMove()?.[1], // debug mode: the picked move turns the others off
-    ready = gauge >= 100;
+    only = useOnlyMove()?.[1]; // debug mode: the picked move turns the others off
   const rows = barRows(c, BAR_LABELS.length),
     pages = rows.length;
   return (
@@ -55,7 +54,7 @@ export function Skills({ game }: { game: Game }) {
             title={`${s.name}: ${s.desc}`}
             disabled={off}
             onClick={() => game.cast(i)}
-            className={`relative grid size-11 place-items-center overflow-hidden rounded-md border bg-ink/75 md:size-14 ${off ? "opacity-20 grayscale" : ""}`}
+            className={`relative grid size-11 place-items-center overflow-hidden rounded-md border bg-ink/75 md:size-14 ${off ? "opacity-20 grayscale" : blocked[i] ? "brightness-[0.3] grayscale" : ""}`}
             style={{ borderColor: css(s.tint[1]), color: css(s.tint[0]) }}
           >
             <span
@@ -87,39 +86,6 @@ export function Skills({ game }: { game: Game }) {
           </button>
         );
       })}
-      {c.awakening && (
-        <button
-          type="button"
-          tabIndex={-1}
-          title={`${c.awakening.name}: ${c.awakening.desc}`}
-          disabled={!!only && skillMove(c.awakening) !== only}
-          onClick={() => game.cast("ult")}
-          style={tintVars(c.tint)}
-          className={`relative ml-1 grid size-14 place-items-center rounded-full md:size-18 ${ready ? "animate-ready text-white" : "text-bone/45"}`}
-        >
-          <span
-            className="absolute inset-0 rounded-full"
-            style={{
-              background: `conic-gradient(var(--tint) ${gauge * 3.6}deg, rgb(239 230 212 / 0.15) 0)`,
-            }}
-          />
-          <span
-            className="absolute inset-1.5 rounded-full bg-ink"
-            style={
-              ready
-                ? {
-                    background:
-                      "radial-gradient(circle, var(--tint), var(--deep))",
-                  }
-                : undefined
-            }
-          />
-          <SkillIcon kind="finisher" className="relative size-7 md:size-9" />
-          <span className="absolute -top-1.5 rounded-sm bg-ink px-1.5 text-xs font-bold text-white">
-            R
-          </span>
-        </button>
-      )}
     </div>
   );
 }

@@ -14,14 +14,19 @@ import type {
 } from "@/types";
 
 /** What stays whatever a hit becomes. */
-type Kept = Pick<Hit, "f" | "dmg" | "effect" | "launch" | "push" | "power">;
-const kept = ({ f, dmg, effect, launch, push, power }: Kept): Kept => ({
-  f,
-  dmg,
-  effect,
-  launch,
-  push,
-  power,
+type Kept = Pick<
+  Hit,
+  "f" | "dmg" | "effect" | "launch" | "push" | "power" | "lift" | "debuff"
+>;
+const kept = (h: Kept): Kept => ({
+  f: h.f,
+  dmg: h.dmg,
+  effect: h.effect,
+  launch: h.launch,
+  push: h.push,
+  power: h.power,
+  lift: h.lift,
+  debuff: h.debuff,
 });
 
 /** The shape this much further ahead. */

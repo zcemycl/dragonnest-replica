@@ -86,7 +86,6 @@ declare module "./Fx" {
     hit: (p: THREE.Vector3, t: Tint, size?: number) => void;
     blast: (p: THREE.Vector3, r: number, t: Tint, life?: number) => void;
     boom: (p: THREE.Vector3, r: number, t: Tint) => void;
-    gather: (p: THREE.Vector3, t: Tint, n: number, r: number) => void;
     dashDust: (p: THREE.Vector3, yaw: number, t: Tint) => void;
   }
 }

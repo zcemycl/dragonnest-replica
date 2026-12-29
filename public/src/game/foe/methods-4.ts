@@ -122,7 +122,7 @@ export function strike(self: Foe, g: Game) {
     g.fx.decal("crack", p, r, 0xff7a30, 2.4);
     g.fx.debris(p, boss ? 14 : 7, boss ? 11 : 8);
     g.shake(boss ? 0.7 : 0.35);
-    sfx.boom(boss ? 1.5 : 0.7);
+    sfx.boom(boss ? 1.5 : 0.7, false);
     if (blow && g.foeBlow(blow))
       g.hurtHero(dmg, self.pos, boss ? 12 : 8, stopsHim(self.kind, "slam"));
     return;

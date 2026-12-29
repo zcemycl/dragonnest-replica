@@ -1,7 +1,7 @@
 /**
  * Sniper Stand: she holds one spot, feet planted in a long lunge, until her arrows are spent. Every shot goes back and forth:
  * her weight starts on the left leg and goes back onto the right one as she draws, stays for the release, then comes forward again (art: archer01/draw.py, "Sniper stand"
- * and "Sniper shot"; the arms are the plain shot's, laid over it). How many arrows and their damage: the skill's step.
+ * and "Sniper shot"; the arms are the plain shot's, laid over it). How many arrows: the skill's step.
  */
 export const SNIPER = {
   /** Waiting with her weight on the left leg, and one shot, as long as the plain one. */
@@ -16,6 +16,8 @@ export const SNIPER = {
   back: 0.1,
   /** Seconds she takes to sink into the lunge. */
   plant: 0.2,
+  /** Seconds the afterimage of each release lasts. */
+  ghost: 0.5,
   /** Metres ahead at which the arrow's way meets the crosshair's, or at the aimed spot when that is farther. */
   meet: 30,
   /** The arrow: speed (m/s), size and seconds it flies, through everything in its way. */

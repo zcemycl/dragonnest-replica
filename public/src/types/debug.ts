@@ -1,5 +1,6 @@
 import type { FoeKind } from "@/game";
 import type { BodyDef, BodyKind, CollideTab } from "./collision";
+import type { ClassId } from "./hero";
 import type { Hit, HitAnchor } from "./hits";
 
 /** A move's speed along its length: [clip frame at 30 fps, speed] points joined by straight lines. */
@@ -25,7 +26,15 @@ export interface Tuning extends Rhythm {
   rides: Record<string, HitAnchor>;
   hits: Record<string, readonly Hit[]>;
   iframes: Record<string, readonly Span[]>;
+  /** Moves set as air attacks, or as not. */
+  aerial: Record<string, boolean>;
   bodies: Partial<Record<BodyKind, BodyDef>>;
+}
+
+/** What one class's moves are tuned to. */
+export type MoveTuning = Omit<Tuning, "bodies">;
+export interface ClassTuning extends MoveTuning {
+  live: MoveTuning;
 }
 
 /** All a move's settings, nothing left out. curve: none for ×1 throughout. */
@@ -35,6 +44,7 @@ export interface MoveSetup {
   hitsWith: HitAnchor;
   hits: readonly Hit[];
   iFrames: readonly Span[];
+  aerial: boolean;
 }
 export type CopyState = "idle" | "copied" | "failed";
 
@@ -55,6 +65,9 @@ export interface WindowPos {
  */
 export interface DebugState extends Tuning {
   live: Tuning;
+  /** The class whose move settings are in hand, and every other class's, put by. Bodies are everyone's. */
+  classId: ClassId;
+  others: Partial<Record<ClassId, ClassTuning>>;
   windows: Record<WindowId, WindowPos>;
   open: boolean;
   xray: boolean;
@@ -82,7 +95,7 @@ export interface DebugState extends Tuning {
 
 export type PersistedDebug = Pick<
   DebugState,
-  keyof Tuning | "live" | "windows" | "brightness"
+  keyof Tuning | "live" | "classId" | "others" | "windows" | "brightness"
 >;
 
 /** How a rhythm re-times a move, by key; points in the clip are 0-1. */

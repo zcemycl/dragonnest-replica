@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { DODGE_SHOT, SNIPER } from "@/constants";
+import { DODGE_SHOT, HAND_NODES, SNIPER } from "@/constants";
 import { clamp, damp } from "../util";
 import { SkinDriver } from "./SkinDriver";
 import { GUARD, SHEATHED, SkinState } from "./helpers";
@@ -10,13 +10,15 @@ export function weaponFrame(
   pos: THREE.Vector3,
   q: THREE.Quaternion,
 ) {
-  const right = hand === "right",
-    n = self.object.getObjectByName(right ? "Mace" : "Shield");
-  if (!n) return false;
-  n.updateWorldMatrix(true, false);
-  n.localToWorld(right ? pos.set(0, 0.67, 0) : pos.set(0, 0.1, 0.02));
-  n.getWorldQuaternion(q);
-  return true;
+  for (const [name, at] of HAND_NODES[hand]) {
+    const n = self.object.getObjectByName(name);
+    if (!n) continue;
+    n.updateWorldMatrix(true, false);
+    n.localToWorld(pos.set(...at));
+    n.getWorldQuaternion(q);
+    return true;
+  }
+  return false;
 }
 
 export function go(self: SkinDriver, name: string, fade: number) {
@@ -56,8 +58,7 @@ export function update(self: SkinDriver, dt: number, s: SkinState) {
     a.timeScale = 0;
     self.frac = clamp(s.k);
     a.time = (from + self.frac * (to - from)) * a.getClip().duration * 0.999; // the game sets the pace of every move
-    if (s.action === "spin") yaw = s.k * Math.PI * 2 * 3;
-    if (s.action === "roll" || s.action === "dodge" || s.action === "salto")
+    if (s.action === "dodge" || s.action === "salto")
       yaw = name.endsWith("Right") ? -Math.abs(s.heading) : s.heading; // step toward where the dodge goes; back over her right side
   } else if (s.speed > 0.3) {
     // Ahead: run, turning toward the way the feet go. Otherwise keep facing ahead and step in guard: back, left or right.
@@ -119,7 +120,8 @@ export function update(self: SkinDriver, dt: number, s: SkinState) {
   const wheel =
     (s.action === "dodge" && self.clips.has("DodgeRight")) ||
     s.action === "salto" ||
-    (s.action === "skill" && s.clip === DODGE_SHOT.clip); // it turns with the fade into the clip
+    (s.action === "skill" &&
+      (s.clip === DODGE_SHOT.clip || !!s.clip?.startsWith("Handspring"))); // it turns with the fade into the clip
   // spins and rolls snap, everything else turns smoothly
   self.yaw =
     s.action === "spin" || s.action === "roll"

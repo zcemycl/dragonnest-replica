@@ -1,4 +1,10 @@
-import { HIT_ANCHORS, HIT_TYPES, HIT_TYPE_LIST, IFRAME } from "@/constants";
+import {
+  anchorName,
+  HIT_ANCHORS,
+  HIT_TYPES,
+  HIT_TYPE_LIST,
+  IFRAME,
+} from "@/constants";
 import {
   areHitsDirty,
   debug,
@@ -15,6 +21,7 @@ import {
 } from "@/game";
 import { useDebug, usePlayhead } from "@/hooks";
 import type { HitType, MoveKeyProps } from "@/types";
+import { AerialChoice } from "./AerialChoice";
 import { Choice } from "./Choice";
 import { PanelButton, Section } from "./controls";
 import { HitRow } from "./HitRow";
@@ -23,7 +30,7 @@ import { IFrameRows } from "./IFrameRows";
 import { SetButton } from "./SetButton";
 import { Transport } from "./Transport";
 
-const RIDES = HIT_ANCHORS.filter(([, on]) => on !== "spot");
+const RIDES = HIT_ANCHORS.map(([, on]) => on).filter((on) => on !== "spot");
 
 /** The move's hits on its frame timeline, each a shape on what deals it: all the damage it does; and when nothing can hit him. Set hands them to the fight. */
 export function Hits({ moveKey }: MoveKeyProps) {
@@ -32,6 +39,7 @@ export function Hits({ moveKey }: MoveKeyProps) {
     changed = useDebug(() => hitsChanged(moveKey)),
     dirty = useDebug(() => areHitsDirty(moveKey)),
     name = useDebug((s) => s.pick?.[0] ?? moveKey),
+    classId = useDebug((s) => s.classId),
     { n, frame } = usePlayhead(moveKey);
   const add = (type: HitType) => {
     const at = hits.findIndex((h) => h.f > frame),
@@ -61,10 +69,11 @@ export function Hits({ moveKey }: MoveKeyProps) {
       <Choice
         label="Default"
         value={ride}
-        options={RIDES}
+        options={RIDES.map((on) => [anchorName(classId, on), on] as const)}
         hint="What this move hits with: physical hits and projectiles."
         onChange={(on) => setRide(moveKey, on)}
       />
+      <AerialChoice moveKey={moveKey} />
       <HitTimeline moveKey={moveKey} />
       <Transport moveKey={moveKey} />
       <div className="flex flex-wrap items-center gap-1">

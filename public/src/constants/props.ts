@@ -53,6 +53,19 @@ export type PropId = (typeof PROP_MODELS)[number];
 
 export const propFile = (id: PropId) => `prop-${id}.glb`;
 
+/** The lobby and the village arena: these load with the game. */
+export const VILLAGE_PROPS = PROP_MODELS.filter((id) =>
+  id.startsWith("village-"),
+);
+
+/** For arenas that are not a village. These load when a fight needs them. */
+export const OUTSIDE_PROPS = PROP_MODELS.filter(
+  (id) => !id.startsWith("village-"),
+);
+
+/** What the abyss fight adds to the village. */
+export const ABYSS_PROPS: PropId[] = ["abyss-crystal", "totem"];
+
 export const TREE_PROP: Record<string, PropId> = {
   oak: "oak",
   amber: "amber-tree",

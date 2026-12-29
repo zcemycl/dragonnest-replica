@@ -1,33 +1,8 @@
 import { lerp, smooth } from "../util";
-import { Pose, whip, lunge, Action } from "./helpers-1";
+import { Pose, whip, Action } from "./helpers-1";
 
 export const ACTIONS_B: Partial<Record<Action, (p: Pose, k: number) => void>> =
   {
-    shootA: (p, k) => {
-      const s = Math.exp(-k * 7);
-      p.aR = [-1.55 + s * 0.35, 0.1, 0];
-      p.aL = [-1.5, -0.35, 0];
-      p.w = [1.5 - s * 0.4, 0, 0];
-      p.torso = [-s * 0.2, 0.35, 0];
-      p.head = [0, -0.3, 0];
-      lunge(p, 0.7);
-    },
-    shootB: (p, k) => {
-      const s = whip(k, 0.3, 0.5, 1, -0.6);
-      p.aR = [-1.6 - s * 0.9, 0.2, 0];
-      p.aL = [-1.2, -0.4, 0];
-      p.w = [1.3, 0, 0];
-      p.torso = [-s * 0.3, -0.3, 0];
-      lunge(p);
-    },
-    roll: (p, k) => {
-      p.y = -0.12 + 0.33 * (1 - Math.cos(k * Math.PI * 2));
-      p.aL = [-1.3, 0, 0];
-      p.aR = [-1.3, 0, 0];
-      p.lL = [-1.5, 0, 0];
-      p.lR = [-1.5, 0, 0];
-      p.head = [0.5, 0, 0];
-    },
     hurt: (p, k) => {
       const s = Math.exp(-k * 3);
       p.torso = [-0.6 * s, 0.4 * s, 0];

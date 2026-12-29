@@ -1,5 +1,6 @@
 import { GRAPH, PHASES } from "@/constants";
 import { baseClip } from "@/game";
+import { useDebug } from "@/hooks";
 import type { GraphBackdropProps, PhaseStripProps } from "@/types";
 
 const BONE = (a: number) => `rgb(239 230 212 / ${a})`;
@@ -7,7 +8,8 @@ const { w, h, pad, grid } = GRAPH;
 
 /** The move's phases (from the art scripts) as named bands along the bottom. */
 export function PhaseStrip({ moveKey, n, x, top }: PhaseStripProps) {
-  const ph = PHASES[baseClip(moveKey)],
+  const classId = useDebug((s) => s.classId),
+    ph = PHASES[classId][baseClip(moveKey)],
     edges = ph ? [0, ...ph.cuts, n] : [];
   return ph?.names.map((name, i) => (
     <g key={name}>

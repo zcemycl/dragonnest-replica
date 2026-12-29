@@ -12,10 +12,7 @@ export function useMoveGroups(): MoveGroup[] {
     const def = classById(classId),
       has = new Set(clips),
       skills: Move[] = [];
-    for (const s of [
-      ...def.skills,
-      ...(def.awakening ? [def.awakening] : []),
-    ]) {
+    for (const s of def.skills) {
       const key = skillMove(s);
       if (key) skills.push([s.name, key]);
     }

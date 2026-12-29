@@ -16,18 +16,22 @@ export function ClassSelectController({
   costume,
   arena,
   fight,
+  settings,
 }: {
   game: Game;
   id: ClassId;
   costume: string;
   arena: number;
   fight: FightMode;
+  /** The settings are open: the keys are theirs. */
+  settings: boolean;
 }) {
   useEffect(() => {
     game.preview(id);
   }, [game, id, costume]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (settings) return;
       const i = CLASSES.findIndex((x) => x.id === hud.get().classId),
         d = e.code === "ArrowDown" ? 1 : e.code === "ArrowUp" ? -1 : 0;
       if (d) {
@@ -67,6 +71,6 @@ export function ClassSelectController({
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [game, arena, fight]);
+  }, [game, arena, fight, settings]);
   return null;
 }

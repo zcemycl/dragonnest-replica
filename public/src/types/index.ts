@@ -25,7 +25,9 @@ export type {
   Monster,
   Move,
   MoveGroup,
+  ClassTuning,
   MoveSetup,
+  MoveTuning,
   PersistedDebug,
   Phases,
   Range,
@@ -47,6 +49,7 @@ export type {
   HitShape,
   HitType,
   HitTypeInfo,
+  DebuffId,
   Landing,
   ProjectileKind,
   Reach,
@@ -86,7 +89,8 @@ export type {
   SpeedSliderProps,
   TransportProps,
 } from "./debug-panel";
-export type { FightMode, RunMode } from "./game";
+export type { FightMode, RunMode, SoundOwner } from "./game";
+export type { GhostTrail } from "./ghost";
 export type {
   ArenaDef,
   ClassDef,

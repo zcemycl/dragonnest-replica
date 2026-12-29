@@ -15,6 +15,8 @@ export const gradient = (() => {
 export interface RigGlow {
   uRim: { value: THREE.Color };
   uFlash: { value: number };
+  /** How far the body is taken to dark blue (a shocked foe). */
+  uShock: { value: number };
 }
 
 export function skinMaterial(glow: RigGlow, src?: THREE.Material) {
@@ -37,11 +39,11 @@ export function skinMaterial(glow: RigGlow, src?: THREE.Material) {
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        "#include <common>\nuniform vec3 uRim; uniform float uFlash;",
+        "#include <common>\nuniform vec3 uRim; uniform float uFlash; uniform float uShock;",
       )
       .replace(
         "#include <opaque_fragment>",
-        "float rimF=pow(1.-abs(dot(normalize(vViewPosition),normal)),2.6);\noutgoingLight+=uRim*rimF;\noutgoingLight=mix(outgoingLight,vec3(1.6),uFlash);\n#include <opaque_fragment>",
+        "float rimF=pow(1.-abs(dot(normalize(vViewPosition),normal)),2.6);\noutgoingLight+=uRim*rimF;\noutgoingLight=mix(outgoingLight,outgoingLight*vec3(.18,.28,.75)+vec3(0.,.015,.16),uShock);\noutgoingLight=mix(outgoingLight,vec3(1.6),uFlash);\n#include <opaque_fragment>",
       );
   };
   m.customProgramCacheKey = () => "rig-skin";

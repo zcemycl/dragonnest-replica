@@ -11,12 +11,9 @@ export const BOW = {
   hold: 0.45,
   /** Walking speed with the bow up (m/s). */
   walk: 2.2,
-  /** The arrow: speed (m/s), seconds it flies, damage. */
+  /** The arrow: speed (m/s) and seconds it flies. Her damage is in the hit table. */
   speed: 34,
   life: 0.8,
-  dmg: 46,
-  /** How high a Sniper Stand arrow sends a foe; her other arrows only stagger. */
-  lift: 6,
 } as const;
 
 /**
@@ -36,8 +33,7 @@ export const DODGE_SHOT = {
   there: 16 / 32,
   /** Seconds after the dodge in which the click still counts. */
   late: 0.25,
-  /** The arrow: damage, speed (m/s) and size. */
-  dmg: 110,
+  /** The arrow: speed (m/s) and size. */
   speed: 42,
   size: 1.35,
 } as const;
@@ -58,4 +54,48 @@ export const SALTO = {
   down: 0.85,
   /** Seconds after the dodge in which the second press still counts. */
   late: 0.25,
+} as const;
+
+/**
+ * The handspring: Space with a direction during a dodge or a salto (it waits for the landing), or in a jump. A side-on dive onto one hand, the bow
+ * in the other; legs together, the arm curls and fires her over, she twists to face the way she goes, flies lying along the arc and lands into her idle. Two clips, mirrored as
+ * her cartwheel is (art: archer01/draw.py, "Forward handspring"). The clips stay on the spot without the flight's arc: the game
+ * moves and raises her. Frames are the clips', the same as in draw.py.
+ * While she is up an air skill can cut in: Eagle Dive (key or click), Whirl Dash (key or right click on its page), Air Snipe (right click
+ * on the other page), Air Rain (key or two clicks).
+ */
+export const HANDSPRING = {
+  clip: "Handspring",
+  clipRight: "HandspringRight",
+  frames: 70,
+  dur: 70 / 78,
+  /** Frames at which her hand touches, she pushes off and she lands, the one from which she can act again, and the one at which she is standing. */
+  hand: 10,
+  push: 14,
+  land: 58,
+  free: 62,
+  stood: 66,
+  /** Metres the flight bows above the straight line. */
+  high: 3.3,
+  /** Called in a jump, the clip starts here: already flying, turned to face the way she goes. */
+  air: 18,
+  /** After a dodge it is played from here to `stood`: the run-up and the standing up are left out. */
+  tuck: 7,
+  /** Metres gone at each frame of each clip, as export.py printed them. */
+  travel: [
+    0, 0.01, 0.07, 0.14, 0.28, 0.45, 0.62, 0.79, 0.95, 1.12, 1.29, 1.49, 1.75,
+    2, 2.18, 2.32, 2.47, 2.61, 2.75, 2.9, 3.04, 3.19, 3.33, 3.47, 3.62, 3.76,
+    3.9, 4.05, 4.19, 4.34, 4.48, 4.62, 4.77, 4.91, 5.05, 5.2, 5.34, 5.49, 5.63,
+    5.77, 5.92, 6.06, 6.2, 6.35, 6.49, 6.64, 6.78, 6.92, 7.07, 7.21, 7.36, 7.5,
+    7.64, 7.79, 7.93, 8.07, 8.22, 8.36, 8.51, 8.51, 8.51, 8.51, 8.51, 8.51,
+    8.51, 8.51, 8.51, 8.51, 8.51, 8.51, 8.51,
+  ],
+  travelRight: [
+    0, 0.01, 0.07, 0.14, 0.28, 0.45, 0.62, 0.79, 0.95, 1.12, 1.29, 1.57, 1.85,
+    2.08, 2.22, 2.36, 2.5, 2.64, 2.78, 2.92, 3.06, 3.2, 3.34, 3.48, 3.62, 3.76,
+    3.9, 4.04, 4.18, 4.32, 4.46, 4.6, 4.74, 4.88, 5.02, 5.16, 5.3, 5.44, 5.58,
+    5.72, 5.86, 6, 6.14, 6.27, 6.41, 6.55, 6.69, 6.83, 6.97, 7.11, 7.25, 7.39,
+    7.53, 7.67, 7.81, 7.95, 8.09, 8.23, 8.37, 8.37, 8.37, 8.37, 8.37, 8.37,
+    8.37, 8.37, 8.37, 8.37, 8.37, 8.37, 8.37,
+  ],
 } as const;

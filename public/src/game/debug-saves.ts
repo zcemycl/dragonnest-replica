@@ -1,23 +1,24 @@
 import {
+  ARCHER,
   DEBUG_STORAGE_KEY,
   HIT_EFFECTS,
   MADE_HITS,
-  MADE_IFRAMES,
-  MADE_RHYTHM,
-  MADE_RIDES,
   WINDOWS,
 } from "@/constants";
 import type {
   BodyDef,
+  ClassId,
+  ClassTuning,
   DebugState,
   Hit,
   HitEffect,
+  MoveTuning,
   PersistedDebug,
   Rhythm,
   Tuning,
 } from "@/types";
+import { changesOf } from "./debug-changes";
 import { aimCross, readHits, type OldHits } from "./old-hits";
-import { same } from "./same";
 
 type Hits = Tuning["hits"];
 /** Older saves: hits and bodies worked at once, a move's own damage could take an effect, attacks 1-3 had one radius. */
@@ -29,13 +30,18 @@ type Saved = Partial<Omit<PersistedDebug, "live">> & {
 };
 const OLD_SWING = { radius: 0.45, moves: ["Combo1", "Combo2", "Combo3"] };
 
-export const emptyTuning = (): Tuning => ({
+const noMoves = (): MoveTuning => ({
   speed: {},
   warp: {},
   rides: {},
   hits: {},
   iframes: {},
-  bodies: {},
+  aerial: {},
+});
+export const emptyTuning = (): Tuning => ({ ...noMoves(), bodies: {} });
+export const emptyClass = (): ClassTuning => ({
+  ...noMoves(),
+  live: noMoves(),
 });
 export const firstWindows = () =>
   Object.fromEntries(
@@ -72,54 +78,103 @@ function oldHits({ effects = {}, bodies }: Saved): Hits {
   return out;
 }
 
-const byFrame = (hits: readonly Hit[] | undefined) =>
-  hits && [...hits].sort((a, b) => a.f - b.f);
-const without = <T>(
-  set: Record<string, T>,
-  made: (key: string) => T | undefined,
-  as: (v: T | undefined) => unknown = (v) => v,
-) =>
-  Object.fromEntries(
-    Object.entries(set).filter(([k, v]) => !same(as(v), as(made(k)))),
+/** A saved list from before 2 lacks what its move's code now reads off the table: the cue hits and the debuff. */
+function upTo2(hits: Hits): Hits {
+  return Object.fromEntries(
+    Object.entries(hits).map(([key, set]) => {
+      const made = MADE_HITS[key] ?? [],
+        cues = made.filter((h) => h.cue && !set.some((s) => s.cue === h.cue)),
+        debuff = made.find((h) => h.debuff)?.debuff;
+      return [
+        key,
+        [...cues, ...(debuff ? set.map((h) => ({ debuff, ...h })) : set)],
+      ];
+    }),
   );
-/** Without what has since become how the move is made, so a later change to that reaches this browser too. */
-const changesOf = (t: Tuning): Tuning => ({
-  ...t,
-  speed: without(t.speed, (k) => MADE_RHYTHM.speed[k] ?? 1),
-  warp: without(t.warp, (k) => MADE_RHYTHM.warp[k]),
-  rides: without(t.rides, (k) => MADE_RIDES[k]),
-  hits: without(t.hits, (k) => MADE_HITS[k], byFrame),
-  iframes: without(t.iframes, (k) => MADE_IFRAMES[k]),
-});
+}
+
+/** Not the Cleric's alone: a clip move of another's, or one of her own skills. */
+const hers = (key: string) =>
+  key.includes("@")
+    ? ARCHER.skills.some((s) => key.endsWith(`@${s.name}`))
+    : !/^(Combo|Kick|Guard|Parry)/.test(key);
+const herPart = (t: MoveTuning): MoveTuning => {
+  const part = <T>(r: Record<string, T>) =>
+    Object.fromEntries(Object.entries(r).filter(([k]) => hers(k)));
+  const { Dodge: _, ...iframes } = part(t.iframes); // her cartwheel has its own
+  return {
+    speed: part(t.speed),
+    warp: part(t.warp),
+    rides: part(t.rides),
+    hits: part(t.hits),
+    iframes,
+    aerial: part(t.aerial),
+  };
+};
+/**
+ * The other classes' settings. A save from before each had its own gave both the same ones, so she starts from them:
+ * what she plays stays as it was.
+ */
+function othersIn(
+  v: Saved,
+  top: ClassTuning,
+): Partial<Record<ClassId, ClassTuning>> {
+  if (!v.others)
+    return { archer: { ...herPart(top), live: herPart(top.live) } };
+  return Object.fromEntries(
+    Object.entries(v.others).map(([key, c]) => {
+      const id = key as ClassId;
+      // a save from before a kind of setting has nothing for it
+      const all = (t: MoveTuning) => changesOf({ ...noMoves(), ...t }, id);
+      return [id, { ...all(c), live: all(c.live) }];
+    }),
+  );
+}
 
 function read(v: Saved): PersistedDebug {
-  const before = oldHits(v),
+  const classId = v.classId ?? "cleric",
+    before = oldHits(v),
     draft = (v.hits ?? {}) as OldHits,
     set = (v.live?.hits ?? draft) as OldHits,
     hitsIn = (saved: OldHits) => {
-      const hits = { ...before, ...readHits(saved, !v.rides) };
-      return v.rev ? hits : aimCross(hits);
+      let hits: Hits = { ...before, ...readHits(saved, !v.rides) };
+      if (!v.rev) hits = aimCross(hits);
+      return (v.rev ?? 0) < 2 ? upTo2(hits) : hits;
     },
     bodies: Tuning["bodies"] = { ...v.bodies };
   if (v.bodies?.hero) {
     const { weapon: _, ...hero } = v.bodies.hero;
     bodies.hero = hero;
   }
+  const { bodies: _b, ...draftMoves } = changesOf(
+      {
+        ...readRhythm(v),
+        rides: v.rides ?? {},
+        hits: hitsIn(draft),
+        iframes: v.iframes ?? {},
+        aerial: v.aerial ?? {},
+        bodies,
+      },
+      classId,
+    ),
+    live = changesOf(
+      {
+        ...readRhythm(v.live),
+        rides: v.live?.rides ?? {},
+        hits: hitsIn(set),
+        iframes: v.live?.iframes ?? {},
+        aerial: v.live?.aerial ?? {},
+        bodies: v.live?.bodies ?? bodies,
+      },
+      classId,
+    ),
+    { bodies: _l, ...liveMoves } = live;
   return {
-    ...changesOf({
-      ...readRhythm(v),
-      rides: v.rides ?? {},
-      hits: hitsIn(draft),
-      iframes: v.iframes ?? {},
-      bodies,
-    }),
-    live: changesOf({
-      ...readRhythm(v.live),
-      rides: v.live?.rides ?? {},
-      hits: hitsIn(set),
-      iframes: v.live?.iframes ?? {},
-      bodies: v.live?.bodies ?? bodies,
-    }),
+    ...draftMoves,
+    bodies,
+    live,
+    classId,
+    others: othersIn(v, { ...draftMoves, live: liveMoves }),
     windows: { ...firstWindows(), ...v.windows },
     brightness: v.brightness ?? 1,
   };

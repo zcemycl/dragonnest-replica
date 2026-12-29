@@ -16,9 +16,8 @@ import {
   slash,
 } from "./methods-1";
 import { ring } from "./methods-1b";
-import { burst, dome, pillar, bolt, trail } from "./methods-2";
+import { burst, dome, bolt, fork } from "./methods-2";
 import { beam } from "./methods-2b";
-import { vortex, orbit, tornado } from "./methods-3";
 import { buildFx } from "./build";
 import { installFxRest } from "./FxRest";
 import "./FxApi";
@@ -98,21 +97,11 @@ export class Fx {
   dome(p: THREE.Vector3, r: number, t: Tint, life = 0.5) {
     return dome(this, p, r, t, life);
   }
-  pillar(p: THREE.Vector3, r: number, h: number, t: Tint, life = 0.6) {
-    return pillar(this, p, r, h, t, life);
-  }
   bolt(p: THREE.Vector3, h: number, t: Tint, spread = 0.6, life = 0.22) {
     return bolt(this, p, h, t, spread, life);
   }
-  trail(
-    a: THREE.Vector3,
-    yaw: number,
-    len: number,
-    w: number,
-    t: Tint,
-    life = 0.9,
-  ) {
-    return trail(this, a, yaw, len, w, t, life);
+  fork(a: THREE.Vector3, b: THREE.Vector3, t: Tint, life = 0.22) {
+    return fork(this, a, b, t, life);
   }
   beam(
     aim: () => { p: THREE.Vector3; yaw: number },
@@ -122,15 +111,6 @@ export class Fx {
     dur: number,
   ) {
     return beam(this, aim, r, len, t, dur);
-  }
-  vortex(p: THREE.Vector3, r: number, t: Tint, dur: number) {
-    return vortex(this, p, r, t, dur);
-  }
-  orbit(n: number) {
-    return orbit(this, n);
-  }
-  tornado(at: () => THREE.Vector3, r: number, h: number, t: Tint, dur: number) {
-    return tornado(this, at, r, h, t, dur);
   }
 }
 

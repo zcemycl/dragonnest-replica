@@ -1,6 +1,6 @@
 import { DEBUG_STORAGE_KEY, FIRST_TAB, SAVE_REV } from "@/constants";
-import type { DebugState, PersistedDebug, WindowId } from "@/types";
-import { loadDebug } from "./debug-saves";
+import type { ClassId, DebugState, PersistedDebug, WindowId } from "@/types";
+import { emptyClass, loadDebug } from "./debug-saves";
 
 const PERSISTED = [
   "speed",
@@ -8,8 +8,11 @@ const PERSISTED = [
   "rides",
   "hits",
   "iframes",
+  "aerial",
   "live",
   "bodies",
+  "classId",
+  "others",
   "windows",
   "brightness",
 ] as const satisfies readonly (keyof PersistedDebug)[];
@@ -60,6 +63,24 @@ export const debug = {
     };
   },
 };
+
+/** Each class has move settings of its own: the ones in hand are those of the class in play. */
+export function switchClass(id: ClassId) {
+  const { classId, others, speed, warp, rides, hits, iframes, aerial, live } =
+    state;
+  if (id === classId) return;
+  const { bodies, ...set } = live,
+    mine = { speed, warp, rides, hits, iframes, aerial, live: set },
+    next = others[id] ?? emptyClass(),
+    kept = { ...others, [classId]: mine };
+  delete kept[id];
+  debug.set({
+    ...next,
+    live: { ...next.live, bodies },
+    classId: id,
+    others: kept,
+  });
+}
 
 export function put<T>(rec: Record<string, T>, key: string, v: T | undefined) {
   const next = { ...rec };

@@ -2,6 +2,7 @@ export { ARENAS } from "./arenas";
 export { sfx } from "./audio";
 export { CLASSES, barRows, classById, costumeOf } from "./classes";
 export { bodyChanged, bodyDef, resetBody, setBody, stopsHim } from "./bodies";
+export { aerialOf, canBeAerial, setAerial } from "./aerial";
 export { iframesOf, setIFrames } from "./iframes";
 export { outlineBox, smoothOutline, stretch } from "./outline";
 export {

@@ -4,18 +4,19 @@ import type {
   HitField,
   Monster,
   MoveGroup,
-  Phases,
   Range,
   Throw,
   TickField,
 } from "@/types";
 
-export const CLIP_FPS = 30;
 /** Pause between two goes of the looping move (s). */
 export const LOOP_GAP = 0.5;
 export const DEBUG_STORAGE_KEY = "awakening-arena.debug";
-/** Written into every save; one without it is from before Saint Cross fell where he aims. */
-export const SAVE_REV = 1;
+/**
+ * Written into every save. One without it is from before Saint Cross fell where he aims; one before 2, from before her
+ * damage was in the hit table and hits carried their debuffs.
+ */
+export const SAVE_REV = 2;
 
 /** Moves by category; names are short because the category tab says the rest. The class's skills go in after Attacks. */
 export const MOVE_GROUPS: readonly MoveGroup[] = [
@@ -26,9 +27,13 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Attack 2", "Combo2"],
       ["Attack 3", "Combo3"],
       ["Finisher", "Combo4"],
-      ["Shield blow", "ShieldBlow"],
+      ["Right kick", "KickRight"],
+      ["Left kick", "KickLeft"],
+      ["Bow shot", "ArmsShot"],
       ["Dodge Shot", "DodgeShot"],
       ["Air Snipe", "AirSnipe"],
+      ["Wheel Kick", "WheelKick"],
+      ["Faint Kick", "FaintKick"],
     ],
   ],
   [
@@ -41,6 +46,9 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Left", "WalkLeft"],
       ["Right", "WalkRight"],
       ["Dodge", "Dodge"],
+      ["Salto", "Salto"],
+      ["Handspring", "Handspring"],
+      ["Aerial Step", "AerialStep"],
       ["Jump", "Jump"],
     ],
   ],
@@ -76,43 +84,6 @@ export const SKILL_GROUP_AT = 1;
 export const FIRST_TAB = "Skills";
 /** A skill without a clip of its own that holds the shield up plays this one. */
 export const GUARD_CLIP = "GuardHold";
-
-const STRIKE = ["Wind-up", "Strike", "Recovery"];
-const TO_HIP = "Mace to hip";
-/** Phases of some moves (frames from the art scripts), shown under the speed graph. */
-export const PHASES: Record<string, Phases> = {
-  Combo1: { cuts: [7, 13], names: STRIKE },
-  Combo2: { cuts: [7, 13], names: STRIKE },
-  Combo3: { cuts: [7, 13], names: STRIKE },
-  Combo4: { cuts: [13, 20], names: ["Wind-up", "Slam", "Recovery"] },
-  S03_GroundFist: {
-    cuts: [10, 29, 37],
-    names: [TO_HIP, "Hand raised", "Cross falls", "Mace back"],
-  },
-  S07_AegisBrace: {
-    cuts: [10, 24, 34],
-    names: [TO_HIP, "Down", "Rise", "Mace back"],
-  },
-  IdleSheathe: { cuts: [13], names: [TO_HIP, "Hands down"] },
-  IdleDraw: { cuts: [17], names: ["Step back, reach", "Mace up"] },
-  DodgeShot: {
-    cuts: [5, 16, 20, 28],
-    names: ["Land", "Draw, still", "Thrown back", "Side lunge", "Ready"],
-  },
-  AirRain: {
-    cuts: [3, 10, 27, 32],
-    names: ["Crouch", "Spring", "Arrows", "Fall", "Landing"],
-  },
-  AirSnipe: {
-    cuts: [5, 29, 63, 79],
-    names: ["Crouch", "Five saltos", "Aim", "Fall", "Landing"],
-  },
-  ArrowShower: {
-    cuts: [6, 14, 134],
-    names: ["Lunge", "Draw", "Arrows", "Ready"],
-  },
-  Jump: { cuts: [7, 17], names: ["Take-off", "In the air", "Landing"] },
-};
 
 export const MONSTERS: readonly Monster[] = [
   ["Goblin", "grunt"],

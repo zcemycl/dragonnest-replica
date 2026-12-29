@@ -9,14 +9,11 @@ export function Kit() {
     more = Math.max(0, c.skills.length - 5),
     touch = useHud((s) => s.touch);
   // Long kits show their first five and a count; the bar in the arena has them all.
-  const skills = [
-    ...barRows(c)
-      .flatMap((row) =>
-        row.map((i, at) => ({ s: c.skills[i], key: BAR_LABELS[at] })),
-      )
-      .slice(0, 5),
-    ...(c.awakening ? [{ s: c.awakening, key: "R" }] : []),
-  ];
+  const skills = barRows(c)
+    .flatMap((row) =>
+      row.map((i, at) => ({ s: c.skills[i], key: BAR_LABELS[at] })),
+    )
+    .slice(0, 5);
   if (!picked) return null;
   return (
     <section

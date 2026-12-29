@@ -17,6 +17,7 @@ import {
 } from "./debug";
 import { debug } from "./debug-store";
 import { madeHits, madeRide } from "./hits";
+import { madeAerial } from "./aerial";
 import { madeIFrames } from "./iframes";
 
 const LINE = 150;
@@ -42,6 +43,7 @@ const setup = (t: Tuning, key: string): MoveSetup => ({
   hitsWith: t.rides[key] ?? madeRide(key),
   hits: t.hits[key] ?? madeHits(key),
   iFrames: t.iframes[key] ?? madeIFrames(key),
+  aerial: t.aerial[key] ?? madeAerial(key),
 });
 function body(t: Tuning, kind: BodyKind): BodyDef {
   const def = t.bodies[kind] ?? BODIES[kind],
@@ -68,7 +70,7 @@ const namesOf = (groups: readonly MoveGroup[]) => {
     s = debug.get();
   for (const t of [s, s.live])
     // whatever else holds a setting
-    for (const part of [t.speed, t.warp, t.rides, t.hits, t.iframes])
+    for (const part of [t.speed, t.warp, t.rides, t.hits, t.iframes, t.aerial])
       for (const k of Object.keys(part)) if (!names.has(k)) names.set(k, k);
   return [...names];
 };
@@ -84,6 +86,7 @@ export function settingsText(groups: readonly MoveGroup[]) {
   const s = debug.get(),
     moves = namesOf(groups);
   return tidy({
+    class: s.classId,
     brightness: s.brightness,
     moves: moves.map(([key, move]) => ({
       move,

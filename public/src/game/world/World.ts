@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { ArenaDef } from "../types";
 import { Particles } from "../particles";
-import { height, addGrass, setDim, update } from "./methods-1";
+import { height, addGrass, update } from "./methods-1";
 import { ambient, dispose } from "./methods-2";
 import { buildWorld } from "./build";
 
@@ -20,7 +20,6 @@ export class World {
   fires: THREE.Vector3[] = [];
   lava?: THREE.MeshStandardMaterial;
   tmp = new THREE.Color();
-  dim = 0;
   abyss = false;
   /** Tall scenery: hidden while it stands between the camera and the hero. */
   occluders: {
@@ -47,9 +46,6 @@ export class World {
   }
   addGrass(def: ArenaDef, R: (a: number, b: number) => number) {
     return addGrass(this, def, R);
-  }
-  setDim(v: number) {
-    return setDim(this, v);
   }
   update(dt: number, focus: THREE.Vector3, camera: THREE.Vector3) {
     return update(this, dt, focus, camera);

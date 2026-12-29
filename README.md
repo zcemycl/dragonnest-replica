@@ -1,18 +1,6 @@
-# DragonNest Replica
+# Dragon Valley
 
 ![DragonNest Replica gameplay slideshow](docs/screenshots/slideshow.webp)
-
-<details>
-<summary>All screenshots</summary>
-
-|                                                                                     |                                                                       |                                                                              |
-| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| ![Cleric](docs/screenshots/image.png)                                               | ![Saint Cross](<docs/screenshots/Screenshot 2026-12-25 161205.png>)   | ![Goblins](docs/screenshots/monsters-goblins.png)                            |
-| ![Pigs](docs/screenshots/monsters-pigs.png)                                         | ![Ox boss](docs/screenshots/monsters-ox.png)                          | ![Cleric](<docs/screenshots/Screenshot 2026-12-25 163031.png>)               |
-| ![Parry hitboxes](<docs/screenshots/Screenshot 2026-12-28 103528.png>)              | ![Archer attack](<docs/screenshots/Screenshot 2026-12-28 103954.png>) | ![Archer firing upward](<docs/screenshots/Screenshot 2026-12-28 104407.png>) |
-| ![Archer jump with afterimage](<docs/screenshots/Screenshot 2026-12-28 104546.png>) | ![Archer kick](<docs/screenshots/Screenshot 2026-12-28 104638.png>)   |                                                                              |
-
-</details>
 
 ### Tools
 
@@ -58,7 +46,7 @@ flowchart TB
     pages --> me
 ```
 
-The agent does not make the art or sound itself. It writes a script holding the prompts and seeds, runs it in that model's own Python environment, trims or converts the output, and wires it into the game. Uploads to S3 (`aws s3 sync`) happen when I ask.
+The agent does not make the art or sound itself. It writes a script holding the prompts and seeds, runs it in that model's own Python environment, trims or converts the output, and wires it into the game. Uploads to S3 happen when I ask: models go through `python3 scripts/upload_models.py <file.glb>`, which caches them in the browser and records each one's version in `public/src/constants/model-versions.ts` (commit it and deploy).
 
 ### Lessons
 
