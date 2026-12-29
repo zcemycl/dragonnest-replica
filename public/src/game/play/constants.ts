@@ -1,5 +1,5 @@
 import type { Throw } from "@/types";
-import { type FoeKind, GOBLIN_MODEL, OX_MODEL, PIG_MODEL } from "../models";
+import type { FoeKind } from "../models";
 import type { Tint } from "../types";
 
 export const POP = {
@@ -9,13 +9,6 @@ export const POP = {
 } as const;
 
 export const LAND = { cone: 0.8, crowd: 3.4 };
-
-export const FOE_MODEL: Record<FoeKind, string> = {
-  grunt: GOBLIN_MODEL,
-  thrower: GOBLIN_MODEL,
-  brute: PIG_MODEL,
-  boss: OX_MODEL,
-};
 
 export const WAIT_MODEL = 20000;
 
@@ -29,6 +22,15 @@ export const WAVES: FoeKind[][] = [
   Array(9).fill("grunt"),
   [...Array(10).fill("grunt"), "thrower", "thrower", "thrower"],
   [...Array(7).fill("grunt"), "thrower", "thrower", "brute", "brute"],
+  ["boss", ...Array(5).fill("grunt")],
+];
+
+/** One group to each clearing of the trail (world/level.ts). */
+export const TRAIL_WAVES: FoeKind[][] = [
+  Array(7).fill("grunt"),
+  [...Array(7).fill("grunt"), "thrower", "thrower", "thrower"],
+  [...Array(8).fill("grunt"), "thrower", "thrower", "brute"],
+  [...Array(8).fill("grunt"), "thrower", "thrower", "brute", "brute"],
   ["boss", ...Array(5).fill("grunt")],
 ];
 

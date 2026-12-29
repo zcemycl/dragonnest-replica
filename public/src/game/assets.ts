@@ -11,8 +11,10 @@ import {
 } from "@/constants";
 import { loadProps } from "./props";
 import { CLASSES } from "./classes";
-import { GOBLIN_MODEL, OX_MODEL, PIG_MODEL } from "./models";
+import { ARENAS } from "./arenas";
+import { foeModels } from "./models";
 import { loadSkin } from "./skin";
+import type { ArenaDef } from "./types";
 import { loadVfx } from "./vfx";
 
 type Progress = (value: number) => void;
@@ -41,7 +43,8 @@ function vfxUrls() {
   return Object.values(CHRISTMAS_VFX_FILES).map(christmasAssetUrl);
 }
 
-const FOE_MODELS = [GOBLIN_MODEL, PIG_MODEL, OX_MODEL] as const;
+// the first arena's monsters come with the game; the others' when a fight needs them
+const FOE_MODELS = foeModels(ARENAS[0]);
 
 function extraUrls() {
   return [
@@ -155,14 +158,15 @@ async function run() {
   emit(0.96);
 }
 
-/** Goblin, pig and ox, for fight, debug and the waves that use them. */
-export async function loadFoeSkins(onProgress?: Progress) {
+/** The arena's monsters, for fight, debug and the waves that use them. */
+export async function loadFoeSkins(arena: ArenaDef, onProgress?: Progress) {
+  const models = foeModels(arena);
   let done = 0;
   await Promise.all(
-    FOE_MODELS.map(async (path) => {
+    models.map(async (path) => {
       await loadSkin(path).catch(() => undefined);
       done++;
-      onProgress?.(done / FOE_MODELS.length);
+      onProgress?.(done / models.length);
     }),
   );
 }

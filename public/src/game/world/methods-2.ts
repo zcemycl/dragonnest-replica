@@ -9,6 +9,22 @@ export function ambient(self: World, dt: number, f: THREE.Vector3) {
     z = f.z + rand(-15, 15);
   const often = (rate: number) => Math.random() < rate * dt;
   switch (self.def.ambient) {
+    case "wisps":
+      if (often(12))
+        self.motes.emit({
+          x,
+          y: rand(0.2, 2.6),
+          z,
+          vx: rand(-0.25, 0.25),
+          vy: rand(0.05, 0.3),
+          vz: rand(-0.25, 0.25),
+          life: 5,
+          size: 0.11,
+          sizeEnd: 0.03,
+          color: c.set(Math.random() < 0.7 ? 0x66ffd8 : 0xc8ff7a),
+          gain: 2.6,
+        });
+      break;
     case "pollen":
       if (often(16))
         self.motes.emit({

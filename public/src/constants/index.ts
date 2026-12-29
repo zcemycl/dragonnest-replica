@@ -112,6 +112,7 @@ export {
   ROCK_PROP,
   TREE_PROP,
   VILLAGE_PROPS,
+  MIST_PROPS,
   propFile,
   type PropId,
 } from "./props";

@@ -18,6 +18,8 @@ export class World {
   };
   fogBase!: THREE.Color;
   fires: THREE.Vector3[] = [];
+  /** Run each frame with where the view is centred: scenery that keeps up with it. */
+  follow: ((focus: THREE.Vector3) => void)[] = [];
   lava?: THREE.MeshStandardMaterial;
   tmp = new THREE.Color();
   abyss = false;

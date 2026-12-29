@@ -3,8 +3,15 @@ import type { ArenaDef } from "../types";
 import { TAU, clamp, fbm2, noise2, smooth } from "../util";
 import { World } from "./World";
 import { grassGeometry } from "./helpers-2";
+import { outOfTrail } from "./level";
 
 export function height(_self: World, x: number, z: number) {
+  // the trail is level; the land rises in the woods well off it
+  if (_self.def.mist)
+    return (
+      smooth(9, 30, outOfTrail(x, z)) *
+      (1.5 + fbm2(x * 0.07 + 9, z * 0.07 + 9) * 6)
+    );
   const r = Math.hypot(x, z);
   // a village needs level ground; its hills start well beyond the houses
   const [from, to] = _self.def.village ? [48, 80] : [27, 52];
@@ -62,9 +69,17 @@ export function addGrass(
   let k = 0;
   for (let i = 0; i < def.grassCount; i++) {
     const an = R(0, TAU),
-      d = Math.sqrt(R(0, 1)) * 41,
-      x = Math.sin(an) * d,
+      d = Math.sqrt(R(0, 1)) * 41;
+    let x = Math.sin(an) * d,
       z = Math.cos(an) * d;
+    if (def.mist) {
+      // the whole length of the trail, and a little way into the trees
+      x = R(-36, 38);
+      z = R(-14, 262);
+      const out = outOfTrail(x, z);
+      // the trodden middle keeps only a few weeds
+      if (out > 9 || (out < -5 && R(0, 1) < 0.75)) continue;
+    }
     if (def.floor === "tiles" && d < 22.6) continue;
     // the paved square and its lanes keep only a few weeds
     if (def.village && (d < 21 || Math.min(Math.abs(x), Math.abs(z)) < 1.8))
@@ -169,6 +184,7 @@ export function update(
     self.lava.emissiveIntensity =
       1.5 + Math.sin(self.wind.uTime.value * 1.4) * 0.4;
   self.ambient(dt, focus);
+  for (const f of self.follow) f(focus);
   clearView(self, focus, camera);
   self.motes.update(dt);
   self.leaves.update(dt);

@@ -69,13 +69,14 @@ export class Foe {
     at: THREE.Vector3,
     readonly power: number,
     hpMul = 1,
+    toward = new THREE.Vector3(),
   ) {
     this.rig = new Rig(spec);
     this.radius = STATS[kind].radius;
     this.mass = MASS[kind];
     this.maxHp = this.hp = STATS[kind].hp * power * hpMul;
     this.pos.copy(at);
-    this.yaw = Math.atan2(-at.x, -at.z);
+    this.yaw = Math.atan2(toward.x - at.x, toward.z - at.z);
     const f = forward(this.yaw, rand(5, 8));
     this.vel.set(f.x, rand(6, 9), f.z); // leap in from the edge
     if (kind === "boss") {

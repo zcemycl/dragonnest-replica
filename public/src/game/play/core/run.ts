@@ -1,9 +1,9 @@
 import { ARENAS } from "../../arenas";
 import { endGuard, endSniper, endWard } from "../combat/buffs";
-import { WAVES } from "../constants";
+import { BOUNDS } from "../../world";
 import { enterLab, lockPointer } from "./lab";
 import { debugMode, orbiting } from "./state";
-import { maxHp } from "./waves";
+import { maxHp, wavesOf } from "./waves";
 import type { GameHost } from "../host";
 import { hud } from "../../store";
 
@@ -11,7 +11,8 @@ export function enter(self: GameHost) {
   const s = hud.get();
   if (!self.world || !self.hero) return toSelect(self);
   self.power = 1 + s.level * 0.28;
-  self.heroPos.set(0, 0, -9);
+  const a = ARENAS[s.arena];
+  self.heroPos.set(0, 0, a.mist ? 0 : -9);
   self.yaw = self.camYaw = self.anchor = 0;
   self.camPitch = self.tilt = 0.1;
   self.camAt.copy(self.heroPos).setY(1.3);
@@ -19,7 +20,7 @@ export function enter(self: GameHost) {
   self.stage.rest();
   self.waveDelay = 0.9;
   self.ended = false;
-  const a = ARENAS[s.arena];
+  BOUNDS.gate = Infinity;
   if (self.practice) {
     self.heroPos.set(0, 0, 0);
     self.camAt.set(0, 1.3, 0);
@@ -50,7 +51,7 @@ export function enter(self: GameHost) {
   hud.set({
     phase: "play",
     wave: 0,
-    waves: debugMode(self) ? 0 : WAVES.length,
+    waves: debugMode(self) ? 0 : wavesOf(a).length,
     boss: null,
     notice: debugMode(self)
       ? {

@@ -13,3 +13,4 @@ export {
   type FoeKind,
 } from "./foe-profiles";
 export { foeSpec } from "./foe-spec";
+export { foeModels, foeSet } from "./foe-sets";
