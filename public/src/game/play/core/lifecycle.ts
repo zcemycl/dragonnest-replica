@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { FightMode, RunMode } from "@/types";
 import { ARENAS } from "../../arenas";
 import { loadFoeSkins } from "../../assets";
+import { arenaProps, loadProps } from "../../props";
 import { sfx } from "../../audio";
 import { classById, modelOf } from "../../classes";
 import {
@@ -78,6 +79,9 @@ export function begin(
   void (async () => {
     try {
       if (!practice) await loadFoeSkins((n) => mark(n * 0.45));
+      // before build, which dresses the arena with whatever has loaded
+      await loadProps(arenaProps(!!ARENAS[arena].village, fight === "abyss"));
+      if (run !== self.runId) return;
       mark(practice ? 0.2 : 0.5);
       await Promise.race([
         build(self, arena),

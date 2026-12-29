@@ -2,7 +2,7 @@ import {
   CHRISTMAS_VFX_FILES,
   LOAD_FONTS,
   LOBBY_AUDIO_FILES,
-  PROP_MODELS,
+  VILLAGE_PROPS,
   christmasAssetUrl,
   christmasAudioUrl,
   fullUrl,
@@ -47,7 +47,7 @@ function extraUrls() {
   return [
     ...heroModels().map(modelUrl),
     ...FOE_MODELS.map(modelUrl),
-    ...PROP_MODELS.map((id) => modelUrl(propFile(id))),
+    ...VILLAGE_PROPS.map((id) => modelUrl(propFile(id))),
     ...LOBBY_AUDIO_FILES.map(christmasAudioUrl),
   ];
 }
@@ -150,7 +150,7 @@ async function run() {
       loadSkin(path, files.get(modelUrl(path))).catch(() => undefined),
     ),
   );
-  await loadProps(files).catch(() => undefined);
+  await loadProps(VILLAGE_PROPS, files).catch(() => undefined);
   await loadFonts().catch(() => undefined);
   emit(0.96);
 }

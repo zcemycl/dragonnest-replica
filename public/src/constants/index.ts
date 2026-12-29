@@ -105,10 +105,13 @@ export {
 } from "./audio";
 export { LOBBY, LOBBY_START, WIND } from "./lobby";
 export {
+  ABYSS_PROPS,
   CRYSTAL_PROP,
+  OUTSIDE_PROPS,
   PROP_MODELS,
   ROCK_PROP,
   TREE_PROP,
+  VILLAGE_PROPS,
   propFile,
   type PropId,
 } from "./props";
