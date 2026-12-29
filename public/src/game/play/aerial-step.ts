@@ -9,12 +9,20 @@ import { run } from "./fn-5";
 import { held, strikeFoe } from "./fn-6";
 import { interrupt } from "./fn-8";
 
+const floating = (f: Foe) => f.alive && (f.state === "air" || f.pos.y > 0.15);
+
+/** Does the foe's body reach into the step's hit box, centred here? Height is left out of the footprint. */
+const inBox = (f: Foe, x: number, z: number) => {
+  const reach = AERIAL_STEP.box / 2 + f.radius;
+  return Math.abs(f.pos.x - x) <= reach && Math.abs(f.pos.z - z) <= reach;
+};
+
 /** The nearest foe off the floor that she can get to. */
 function airFoe(self: GameHost) {
   let best: Foe | null = null,
-    near: number = AERIAL_STEP.range;
+    near = Infinity;
   for (const f of self.foes) {
-    if (!f.alive || (f.state !== "air" && f.pos.y <= 0.15)) continue;
+    if (!floating(f) || !inBox(f, self.heroPos.x, self.heroPos.z)) continue;
     const d = Math.hypot(f.pos.x - self.heroPos.x, f.pos.z - self.heroPos.z);
     if (d < near) [best, near] = [f, d];
   }
@@ -67,7 +75,17 @@ function aerialStep(self: GameHost, foe: Foe) {
     was = foe.pos.clone(),
     dx = foe.pos.x - H.x,
     dz = foe.pos.z - H.z,
-    id = ++self.ids;
+    id = ++self.ids,
+    // the others floating beside it, and the height each starts from
+    beside = self.foes
+      .filter(
+        (f) =>
+          f !== foe &&
+          floating(f) &&
+          inBox(f, was.x, was.z) &&
+          Math.abs(f.pos.y - was.y) <= S.box / 2,
+      )
+      .map((f) => ({ f, y: f.pos.y }));
   self.castId = self.stepId = id;
   self.queued = false;
   self.busy = self.attackLock = S.leap;
@@ -92,25 +110,27 @@ function aerialStep(self: GameHost, foe: Foe) {
     self.vy = S.rise;
     self.castId = 0;
     self.busy = self.attackLock = 0;
-    if (!foe.alive) return;
-    foe.airT = 0; // its time in the air starts over
-    foe.vel.y = 0;
-    strikeFoe(
-      self,
-      foe,
-      S.dmg,
-      H.clone().setY(0),
-      S.lift,
-      0,
-      self.def.tint,
-      2,
-      {
-        effect: "float",
-        launch: S.lift,
-        push: 0,
-        lift: true,
-      },
-    );
+    for (const f of [foe, ...beside.map((o) => o.f)]) {
+      if (!f.alive) continue;
+      f.airT = 0; // its time in the air starts over
+      f.vel.y = 0;
+      strikeFoe(
+        self,
+        f,
+        S.dmg,
+        H.clone().setY(0),
+        S.lift,
+        0,
+        self.def.tint,
+        2,
+        {
+          effect: "float",
+          launch: S.lift,
+          push: 0,
+          lift: true,
+        },
+      );
+    }
     sfx.swing(true);
     fx.ring(H, 1.2, self.def.tint, 0.25);
     fx.puff(H, 8, 1.2);
@@ -138,6 +158,13 @@ function aerialStep(self: GameHost, foe: Foe) {
           );
           foe.vel.set(0, 0, 0);
           foe.airT = 0;
+        }
+        // those beside it rise where they are, to its height; one already higher stays there
+        for (const { f, y } of beside) {
+          if (!f.alive) continue;
+          f.pos.y = y + Math.max(0, under - y) * ease;
+          f.vel.set(0, 0, 0);
+          f.airT = 0;
         }
         H.y = from + (to - from) * k + S.arc * Math.sin(Math.PI * k);
         if (k >= 1) {
