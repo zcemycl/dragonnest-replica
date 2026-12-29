@@ -1,7 +1,7 @@
 import { ARENAS, sfx, useHud, type Game } from "@/game";
 import { FIGHT_MODES } from "@/constants";
 import type { FightMode } from "@/types";
-import { GoldButton, css } from "../bits";
+import { GoldButton, UiIcon, css } from "../bits";
 
 export function Footer({
   game,
@@ -62,8 +62,9 @@ export function Footer({
                 sfx.ui();
                 setFight(m.id);
               }}
-              className={`rounded-sm border px-4 py-2 text-sm font-semibold transition ${fight === m.id ? "border-gold text-white shadow-[0_0_16px_rgb(243_198_107/0.45)]" : "border-bone/20 text-bone/70 hover:border-bone/45 hover:text-white"}`}
+              className={`flex items-center gap-2 rounded-sm border px-4 py-2 text-sm font-semibold transition ${fight === m.id ? "border-gold text-white shadow-[0_0_16px_rgb(243_198_107/0.45)]" : "border-bone/20 text-bone/70 hover:border-bone/45 hover:text-white"}`}
             >
+              <UiIcon name={m.id} />
               {m.name}
             </button>
           ))}
@@ -71,17 +72,25 @@ export function Footer({
         <div className="flex flex-wrap justify-center gap-3">
           <GoldButton
             quiet
+            className="flex items-center justify-center gap-2"
             onClick={() => game.begin(id, arena, 0, "practice", fight)}
           >
+            <UiIcon name="preview" />
             Skill preview
           </GoldButton>
           <GoldButton
             quiet
+            className="flex items-center justify-center gap-2"
             onClick={() => game.begin(id, arena, 0, "debug", fight)}
           >
+            <UiIcon name="debug" />
             Debug mode
           </GoldButton>
-          <GoldButton onClick={() => game.begin(id, arena, 0, "fight", fight)}>
+          <GoldButton
+            className="flex items-center justify-center gap-2"
+            onClick={() => game.begin(id, arena, 0, "fight", fight)}
+          >
+            <UiIcon name="enter" />
             Enter the arena
           </GoldButton>
         </div>

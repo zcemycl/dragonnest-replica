@@ -1,5 +1,5 @@
 import { CLASSES, hud, sfx, useHud, type Game } from "@/game";
-import { css } from "../bits";
+import { UiIcon, css } from "../bits";
 
 /** Every character in the camp, by name. The same pick as clicking them in the scene. */
 export function Roster({ game }: { game: Game }) {
@@ -31,7 +31,7 @@ export function Roster({ game }: { game: Game }) {
                 hud.set({ classId: c.id, picked: true });
                 game.choose(c.id);
               }}
-              className={`min-w-32 rounded-sm border bg-ink/70 px-5 py-2 font-title text-base transition ${on ? "text-white" : "border-bone/25 text-bone/75 hover:border-bone/55 hover:text-white"}`}
+              className={`flex min-w-32 items-center justify-center gap-2 rounded-sm border bg-ink/70 px-5 py-2 font-title text-base transition ${on ? "text-white" : "border-bone/25 text-bone/75 hover:border-bone/55 hover:text-white"}`}
               style={
                 on
                   ? {
@@ -41,6 +41,7 @@ export function Roster({ game }: { game: Game }) {
                   : undefined
               }
             >
+              <UiIcon name={c.id} />
               {c.name}
             </button>
           );
