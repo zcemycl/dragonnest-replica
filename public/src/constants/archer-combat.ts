@@ -1,4 +1,4 @@
-import { GRAVITY } from "./aerial";
+import { GRAVITY } from "./gravity";
 
 /**
  * Whirl Dash: she lifts off by half her height, drills at the foe feet first, spinning, the right leg straight and the left knee at 50

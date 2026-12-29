@@ -19,6 +19,3 @@ export const OWN_PATH_STEPS: readonly StepKind[] = [
   "guard",
   "kick",
 ];
-
-/** What pulls a hero down, m/s². */
-export const GRAVITY = 24;

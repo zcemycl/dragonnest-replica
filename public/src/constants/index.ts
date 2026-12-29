@@ -78,7 +78,8 @@ export {
   SKY,
   SPOT_MARK,
 } from "./hit-types";
-export { GRAVITY, MADE_AERIAL, OWN_PATH_STEPS } from "./aerial";
+export { MADE_AERIAL, OWN_PATH_STEPS } from "./aerial";
+export { GRAVITY } from "./gravity";
 export { IFRAME, madeIFramesOf } from "./iframes";
 export { GHOST, GHOST_TRAILS } from "./ghosts";
 export {
