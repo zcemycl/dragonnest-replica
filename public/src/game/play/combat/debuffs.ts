@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { SHOCK } from "@/constants";
+import { FAINT, SHOCK } from "@/constants";
 import type { DebuffId } from "@/types";
 import { sfx } from "../../audio";
+import { Shape } from "../../particles/types";
 import type { Foe } from "../../foe";
 import { strikeFoe } from "./strike";
 import type { GameHost } from "../host";
@@ -12,8 +13,16 @@ interface Debuff {
   /** Seconds it stays, and between its strikes. */
   secs: number;
   every: number;
-  /** How the foe shows it. */
+  /** Whether this foe can have it now; left out, any can. */
+  takes?(f: Foe): boolean;
+  /** Whether it goes on; left out, until its time is up. */
+  lasts?(f: Foe): boolean;
+  /** How the foe shows it, and what it does to it as it lands. */
   mark(f: Foe, on: boolean): void;
+  /** Each frame it stays. */
+  each?(self: GameHost, f: Foe): void;
+  /** Said over the foe as it lands. */
+  tag?: string;
   strike(self: GameHost, f: Foe): void;
   /** A move spends it: what befalls all who carried it. */
   burst(self: GameHost, foes: Foe[]): void;
@@ -30,14 +39,41 @@ export const DEBUFFS: Record<DebuffId, Debuff> = {
     strike: stroke,
     burst: thunder,
   },
+  faint: {
+    secs: FAINT.secs,
+    every: FAINT.every,
+    // on its feet and reeling, or floored: not one in the air, nor a boss
+    takes: (f) =>
+      f.kind !== "boss" && ["stagger", "down", "rise"].includes(f.state),
+    lasts: (f) => f.state === "stagger", // a lift or a throw wakes it
+    mark: (f, on) => {
+      if (!on) return void (f.rig.body.rotation.z = 0);
+      f.rise.set(0, 0, 0);
+      f.go("stagger"); // the kick's shove still slides it
+    },
+    each: reel,
+    tag: "Fainted!",
+    strike: daze,
+    burst: () => {},
+  },
 };
 
 export function afflict(self: GameHost, f: Foe, id: DebuffId) {
-  if (self.quiet || !f.alive) return;
-  const d = DEBUFFS[id],
-    had = f.debuffs[id];
+  const d = DEBUFFS[id];
+  if (self.quiet || !f.alive || (d.takes && !d.takes(f))) return;
+  const had = f.debuffs[id];
   f.debuffs[id] = { t: 0, next: had ? had.next - had.t : d.every };
   d.mark(f, true);
+  if (d.tag)
+    self.pops.push({
+      p: f.center().setY(f.pos.y + f.rig.spec.scale * 2.1),
+      t: 0,
+      text: d.tag,
+      crit: false,
+      hostile: false,
+      dx: 0,
+      color: "gold",
+    });
 }
 
 export function cleanse(f: Foe, id: DebuffId) {
@@ -60,11 +96,13 @@ export function stepDebuffs(self: GameHost, dt: number) {
       const s = f.debuffs[id]!,
         d = DEBUFFS[id];
       s.t += dt;
+      d.each?.(self, f);
       if (f.alive && s.t >= s.next - 1e-6) {
         s.next += d.every;
         d.strike(self, f);
       }
-      if (!f.alive || s.t >= d.secs - 1e-6) cleanse(f, id);
+      if (!f.alive || s.t >= d.secs - 1e-6 || (d.lasts && !d.lasts(f)))
+        cleanse(f, id);
     }
 }
 
@@ -121,4 +159,29 @@ function thunder(self: GameHost, foes: Foe[]) {
   }
   sfx.zap(0.6);
   sfx.boom(1.5);
+}
+
+/** A fainted foe reels on its feet: it sways, and staggers again each time the last one is over. */
+function reel(self: GameHost, f: Foe) {
+  if (!f.rig.playing) f.rig.play("hurt", 0.7);
+  f.rig.body.rotation.z = Math.sin(self.time * FAINT.rate) * FAINT.sway;
+}
+
+/** The stars circling a fainted foe's head, laid anew each time. */
+function daze(self: GameHost, f: Foe) {
+  const size = f.rig.spec.scale,
+    r = FAINT.ring * size;
+  for (let i = 0; i < FAINT.stars; i++) {
+    const a = (self.time * FAINT.spin + i / FAINT.stars) * Math.PI * 2;
+    self.fx.glow.emit({
+      x: f.pos.x + Math.sin(a) * r,
+      y: f.pos.y + FAINT.head[f.heavy ? "big" : "small"] * size,
+      z: f.pos.z + Math.cos(a) * r,
+      life: FAINT.every * 3,
+      size: 0.42 * size,
+      color: self.fx.c.set(0xffd84a),
+      gain: 2.4,
+      shape: Shape.Star,
+    });
+  }
 }

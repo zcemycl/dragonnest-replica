@@ -1,5 +1,6 @@
 import type { ClassDef } from "@/types";
 import { T } from "./class-tints";
+import { FAINT_KICK } from "./kicks";
 
 export const ARCHER: ClassDef = {
   // Her model and clips: art/characters/archer01 (draw.py, export.py).
@@ -93,6 +94,15 @@ export const ARCHER: ClassDef = {
       anim: "FlipKick",
       row: 1,
       steps: [{ kind: "flipkick", at: 0 }],
+    },
+    {
+      name: "Faint Kick",
+      ribbon: "Wind",
+      desc: "Turn and drive your heel back at head height, stepping in: the foe faints on the spot, open to Rising Spin. Combat mode: also the second right click, after Wheel Kick.",
+      cd: FAINT_KICK.cd,
+      tint: T.wind,
+      row: 1,
+      steps: [{ kind: "kick", at: 0 }],
     },
   ],
 };

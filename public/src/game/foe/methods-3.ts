@@ -182,7 +182,11 @@ export function update(self: Foe, real: number, g: Game) {
       break;
     case "stagger":
       if (self.rise.y && self.t > FLOAT_DELAY) self.fly(self.rise);
-      else if (self.t > (self.weight === "big" ? 0.7 : 0.45)) self.rested(0.5);
+      else if (
+        !self.debuffs.faint &&
+        self.t > (self.weight === "big" ? 0.7 : 0.45)
+      )
+        self.rested(0.5);
       break;
   }
   stepBody(self, real, dt, speed);

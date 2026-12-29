@@ -3,6 +3,7 @@ import { XRAY_COLORS } from "@/constants";
 import { sfx } from "../../audio";
 import { hurtOf } from "../../bodies";
 import { throwOf } from "../../effects";
+import { Shape } from "../../particles/types";
 import { Foe, type Reaction } from "../../foe";
 import { afflict } from "./debuffs";
 import { felled } from "./hurt";
@@ -43,20 +44,26 @@ export function strikeFoe(
     self.debugTools.xray.flash(shape, XRAY_COLORS.struck, 0.3);
   if (self.quiet) return "armor";
   const crit = Math.random() < 0.24,
-    d = Math.round(dmg * rand(0.9, 1.12) * (crit ? 1.8 : 1)),
+    faint = thrown.debuff === "faint",
+    rolled = Math.round(dmg * rand(0.9, 1.12) * (crit ? 1.8 : 1)),
+    // a blow that faints does not kill
+    d = faint ? Math.min(rolled, Math.max(0, Math.ceil(f.hp) - 1)) : rolled,
     wasAlive = f.alive;
   const re = f.hit(d, f.pos.x - from.x, f.pos.z - from.z, thrown, power);
   if (thrown.debuff) afflict(self, f, thrown.debuff);
   const c = f.center();
-  self.fx.hit(
-    c
-      .clone()
-      .add(
-        new THREE.Vector3(rand(-0.3, 0.3), rand(-0.2, 0.4), rand(-0.3, 0.3)),
-      ),
-    tint,
-    f.heavy ? 1.3 : 0.9,
-  );
+  // one that faints lands at the heel as a point, not as the slash of the rest
+  if (faint) pinpoint(self, tint, 1);
+  else
+    self.fx.hit(
+      c
+        .clone()
+        .add(
+          new THREE.Vector3(rand(-0.3, 0.3), rand(-0.2, 0.4), rand(-0.3, 0.3)),
+        ),
+      tint,
+      f.heavy ? 1.3 : 0.9,
+    );
   const row = popRow(self, f);
   self.pops.push({
     p: c.clone().setY(c.y + 0.6),
@@ -78,6 +85,32 @@ export function strikeFoe(
     if (f.kind === "boss") felled(self, f);
   }
   return re;
+}
+
+/** The heel's impact: a hot point and a small star of light bursting out of it. */
+export function pinpoint(self: GameHost, tint: Tint, size: number) {
+  const p = self.hero!.nodeWorld("J_Bip_R_Foot", new THREE.Vector3());
+  if (!p) return;
+  const at = { x: p.x, y: p.y, z: p.z },
+    { glow, c } = self.fx;
+  glow.emit({
+    ...at,
+    life: 0.16,
+    size: 0.7 * size,
+    sizeEnd: 0.1,
+    color: c.set(tint[0]),
+    gain: 3,
+    shape: Shape.Glow,
+  });
+  glow.emit({
+    ...at,
+    life: 0.22,
+    size: 0.3 * size,
+    sizeEnd: 1.6 * size,
+    color: c.set(tint[1]),
+    gain: 1.8,
+    shape: Shape.Burst,
+  });
 }
 
 export function react(

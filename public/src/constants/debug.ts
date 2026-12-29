@@ -33,6 +33,7 @@ export const MOVE_GROUPS: readonly MoveGroup[] = [
       ["Dodge Shot", "DodgeShot"],
       ["Air Snipe", "AirSnipe"],
       ["Wheel Kick", "WheelKick"],
+      ["Faint Kick", "FaintKick"],
     ],
   ],
   [

@@ -44,6 +44,7 @@ export function stand(self: Foe, at = self.spot, yaw = self.yaw) {
   self.held = false;
   self.spellT = 0;
   self.debuffs = {};
+  self.rig.body.rotation.z = 0;
   self.rig.glow.uShock.value = 0;
   self.go("move");
   self.rig.stop();

@@ -1,3 +1,5 @@
+import { GRAVITY } from "./aerial";
+
 /**
  * Whirl Dash: she lifts off by half her height, drills at the foe feet first, spinning, the right leg straight and the left knee at 50
  * degrees, and ends in a diagonal lunge that stamps with the straight right leg.
@@ -75,12 +77,14 @@ export const RISING_SPIN = {
   touch: 50,
   /** Somersaults, the seconds of each, and the metres each takes her up. */
   turns: 5,
-  turn: 0.12,
+  turn: 0.085,
   /** 0.6 of her height (1.65 m). */
   step: 0.99,
-  /** Seconds to crouch, to fall, and to stand again. */
+  /** Seconds to crouch, to fall free from the top (all five climbed: 4.95 m), and to stand again. */
   crouch: 0.05,
-  fall: 0.25,
+  fall: Math.sqrt((2 * 5 * 0.99) / GRAVITY),
+  /** It goes on hitting this long after the last somersault (s). */
+  trail: 0.3,
   land: 0.1,
   /** How near a foe's body has to be to call it (m), and how fast over the ground it may be going before it counts as thrown (m/s). */
   near: 1,

@@ -3,6 +3,7 @@ import {
   AIR_RAIN,
   ARROW_SHOWER,
   EAGLE_DIVE,
+  FAINT_KICK,
   FLIP_KICK,
   RISING_SPIN,
   SNIPER,
@@ -11,6 +12,7 @@ import {
 import { risingSpin } from "../archer/rising-spin";
 import { dive, drill, flipkick, rain, shower, sniper } from "../archer/skills";
 import { beacon, channel, ward } from "../cleric/holy";
+import { kick } from "../cleric/kicks";
 import { cross, explode, fan, sanctum } from "../cleric/lightning";
 import { charge, guard, leap } from "../cleric/melee";
 import { inside, landingSpot } from "../combat/targets";
@@ -22,6 +24,8 @@ export interface StepDef {
   run(self: GameHost, s: Step, t: Tint): void;
   /** Seconds the hero is busy with it. */
   lock(s: Step): number;
+  /** The move runs itself, cooldown and all: none of a cast goes round it. */
+  alone?: boolean;
   /** An air attack: usable off the floor (a skill with an Aerial switch goes by that instead). */
   air?: boolean;
   /** No light on the hero at the cast. */
@@ -80,6 +84,11 @@ export const STEPS: Record<StepKind, StepDef> = {
       return crouch + turns * turn + fall + land - 0.05;
     },
     air: true, // only with a foe to carry up (cast)
+  },
+  kick: {
+    run: (self) => kick(self, FAINT_KICK.clip),
+    lock: () => FAINT_KICK.dur,
+    alone: true,
   },
   flipkick: {
     run: flipkick,

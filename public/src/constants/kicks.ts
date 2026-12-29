@@ -52,5 +52,44 @@ export const WHEEL_KICK = {
   travel: Array<number>(30).fill(0), // one a frame: the swing is timed against them
 } as const;
 
+/**
+ * The Archer's second right click, karate's ushiro geri: a turn, the heel driven back and up to head height, then she
+ * lands with her legs in a V and steps round into her stance (art: archer01/draw.py, "Back kick"). The clip turns on the
+ * spot; the game moves her forward with the heel. It is also a skill on her bar, with the same cooldown.
+ */
+export const FAINT_KICK = {
+  clip: "FaintKick",
+  /** The 36 frames as made are 1.5 s. */
+  dur: 0.35,
+  /** Clip frame at which the heel arrives. */
+  swing: 10,
+  /** Seconds before it can be thrown again; until then the click throws the first kick. */
+  cd: 10,
+  /** Its shove (m/s), and the metres the foe slides from it, which she follows. */
+  push: 9,
+  slide: 1.3,
+  /** Metres forward at each frame of the clip (model size): a long drive in, still going as the heel arrives. */
+  travel: Array.from({ length: 37 }, (_, f) => {
+    const k = Math.min(1, Math.max(0, (f - 4) / 20));
+    return 2.2 * k * k * (3 - 2 * k);
+  }),
+} as const;
+
+/** The faint it leaves: the foe reels where it stands, stars round its head. A boss shrugs it off. */
+export const FAINT = {
+  /** Seconds it lasts. */
+  secs: 3,
+  /** Seconds between the stars' puffs, how many circle, how wide (of the foe's size), and turns a second. */
+  every: 0.05,
+  stars: 4,
+  ring: 0.5,
+  spin: 1.2,
+  /** The ring's height, in foe sizes: a small foe's, a big one's. Under the health bar. */
+  head: { small: 1.5, big: 1.8 },
+  /** How far the body sways as it reels (radians), and how fast. */
+  sway: 0.25,
+  rate: 6,
+} as const;
+
 /** Each hero's right-click kicks, thrown in turn; it has those whose first clip its model holds. */
-export const KICK_SETS = [KICKS.each, [WHEEL_KICK]] as const;
+export const KICK_SETS = [KICKS.each, [WHEEL_KICK, FAINT_KICK]] as const;

@@ -11,9 +11,9 @@ import { BOW, DODGE_SHOT } from "../bow";
 import { box, capsule, SHOT_RADIUS, sphere } from "../collision";
 import { artFrame } from "../clip";
 import { FLIP_KICK } from "../flip-kick";
-import { WHEEL_KICK } from "../kicks";
+import { FAINT_KICK, WHEEL_KICK } from "../kicks";
 import { SNIPER } from "../sniper";
-import { blow, float, type Hits, lifted, stagger } from "./shared";
+import { float, type Hits, lifted, stagger } from "./shared";
 
 /** Where her damage is: the move's key, which her code and the debug windows read it by. */
 export const ARCHER_MOVES = {
@@ -29,6 +29,7 @@ export const ARCHER_MOVES = {
   flip: "FlipKick@Flip Kick",
   tread: AERIAL_STEP.clip,
   wheel: WHEEL_KICK.clip,
+  faint: FAINT_KICK.clip,
 } as const;
 
 /** An arrow of her own: the ball is its burst where it stops, or for one that goes through, what it touches on the way. */
@@ -112,7 +113,7 @@ export const ARCHER_HITS: Hits = {
     // its lower end is drawn down to the floor, where the foe comes up from
     strikes("spin", RISING_SPIN.off, 12, capsule(1.5, 4.5, 0.75), {
       ...lifted(10),
-      tick: { every: 0.06, secs: 0.95 },
+      tick: { every: 0.048, secs: 0.78 },
     }),
   ],
   [ARCHER_MOVES.flip]: [
@@ -128,17 +129,32 @@ export const ARCHER_HITS: Hits = {
       { cue: "last", ...lifted(8) },
     ),
   ],
-  // the one blow with no cue: it lands by itself, as the Cleric's kicks do
+  // her kicks have no cue: they land by themselves, as the Cleric's do. The first holds the foe there for the second
   [ARCHER_MOVES.wheel]: [
     {
       type: "physical",
       f: artFrame(WHEEL_KICK.swing - 1),
       to: artFrame(WHEEL_KICK.swing + 2),
       dmg: 140,
-      ...blow(8),
+      ...stagger,
       power: 3,
       on: "body",
       shape: sphere(0.9, 1.4, 1),
+    },
+  ],
+  [ARCHER_MOVES.faint]: [
+    {
+      type: "physical",
+      f: artFrame(FAINT_KICK.swing - 1),
+      to: artFrame(FAINT_KICK.swing + 3),
+      // light, and it never kills (strikeFoe): the foe has to live to be seen fainted
+      dmg: 40,
+      ...stagger,
+      push: FAINT_KICK.push,
+      debuff: "faint",
+      power: 3,
+      on: "body",
+      shape: sphere(0.9, 1.3, 1),
     },
   ],
   [ARCHER_MOVES.tread]: [

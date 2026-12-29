@@ -45,6 +45,9 @@ export function castNow(self: GameHost, slot: number, holdKey: string) {
     return;
   const skill: Skill | undefined = self.def.skills[slot];
   if (!skill || self.cds[slot] > 0 || !fitsHeight(self, skill)) return;
+  const [first] = skill.steps;
+  if (STEPS[first.kind].alone)
+    return STEPS[first.kind].run(self, first, skill.tint);
   const key = skill.anim ? skillKey(skill.anim, skill.name) : "",
     aerial = aerialInPlay(key);
   if (airMoving(self) || soaring(self)) {

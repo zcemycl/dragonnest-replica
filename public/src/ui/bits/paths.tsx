@@ -90,6 +90,12 @@ export const PATHS: Record<StepKind | "attack", ReactNode> = {
       <path d="m7 13 0 5-5 0M12 12l8-8M16 4h4v4" />
     </>
   ),
+  kick: (
+    <>
+      <circle cx="18" cy="12" r="2" />
+      <path d="M16 13 11 14 3 6M11 14l1 8M16 4l1 3M22 7l-2 2" />
+    </>
+  ),
   sanctum: (
     <>
       <ellipse cx="12" cy="18" rx="9" ry="3" />

@@ -20,7 +20,7 @@ export interface Throw {
   debuff?: DebuffId;
 }
 
-export type DebuffId = "shock";
+export type DebuffId = "shock" | "faint";
 
 /** A hit that strikes again every so often for a while (s). */
 export interface Tick {

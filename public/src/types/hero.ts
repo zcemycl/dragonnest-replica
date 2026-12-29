@@ -20,7 +20,8 @@ export type StepKind =
   | "drill"
   | "dive"
   | "soar"
-  | "flipkick";
+  | "flipkick"
+  | "kick";
 
 /** What flying and falling things look like. */
 export type Missile = "rock" | "arrow" | "orb";

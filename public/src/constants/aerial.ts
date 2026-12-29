@@ -17,6 +17,7 @@ export const OWN_PATH_STEPS: readonly StepKind[] = [
   "ward",
   "beacon",
   "guard",
+  "kick",
 ];
 
 /** What pulls a hero down, m/s². */

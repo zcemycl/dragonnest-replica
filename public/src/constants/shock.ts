@@ -19,4 +19,5 @@ export const SHOCK = {
 export const DEBUFF_CHOICES: readonly (readonly [string, DebuffId | null])[] = [
   ["None", null],
   ["Shock", "shock"],
+  ["Faint", "faint"],
 ];

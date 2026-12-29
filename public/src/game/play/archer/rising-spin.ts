@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { ARCHER_MOVES, RISING_SPIN } from "@/constants";
+import { ARCHER_MOVES, GRAVITY, RISING_SPIN } from "@/constants";
 import { sfx } from "../../audio";
 import { Foe } from "../../foe";
 import { cueHit } from "../../hits";
 import { strikeHit } from "../combat/cue";
+import { faintNext } from "../cleric/kicks";
 import { takeOff, touchDown } from "../core/air";
 import { run } from "../core/timing";
 import type { GameHost } from "../host";
@@ -21,7 +22,9 @@ export function risingSpin(self: GameHost, _s: Step, t: Tint) {
     from = H.y,
     spins = R.turns * R.turn,
     high = from + R.turns * R.step,
-    whole = R.crouch + spins + R.fall + R.land - 0.05;
+    // from the top she falls as anything does, however high that is
+    fall = Math.sqrt((2 * high) / GRAVITY),
+    whole = R.crouch + spins + fall + R.land - 0.05;
   if (foe) self.yaw = Math.atan2(foe.pos.x - H.x, foe.pos.z - H.z);
   let time = 0,
     spun = -R.crouch,
@@ -62,16 +65,16 @@ export function risingSpin(self: GameHost, _s: Step, t: Tint) {
         }
       } else {
         const down = spun - spins,
-          k = clamp(down / R.fall);
+          k = clamp(down / fall);
         H.y = high * (1 - k * k);
         frame =
-          down < R.fall
+          down < fall
             ? R.top + (R.touch - R.top) * k
-            : R.touch + (R.frames - R.touch) * ((down - R.fall) / R.land);
+            : R.touch + (R.frames - R.touch) * ((down - fall) / R.land);
       }
       hero.scrub(Math.min(frame, R.frames - 0.01) / R.frames);
       const spin = cueHit(ARCHER_MOVES.spin, "spin");
-      while (time >= next * spin.tick!.every) {
+      while (time >= next * spin.tick!.every && spun < spins + R.trail) {
         next++;
         // a column from the floor up to her: the foe coming up below is still struck
         const under = H.clone().setY(0),
@@ -115,7 +118,7 @@ export function askSpin(self: GameHost) {
     skill = self.def.skills[slot];
   if (!skill || skill.row !== hud.get().page || self.cds[slot] > 0)
     return false;
-  if (self.rooted || !spinTarget(self)) return false;
+  if (self.rooted || faintNext(self) || !spinTarget(self)) return false;
   self.snipe = self.leap = self.dodged = self.bow = null;
   self.queued = false;
   cast(self, slot);
