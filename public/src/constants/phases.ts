@@ -66,6 +66,10 @@ export const PHASES: Record<ClassId, Record<string, Phases>> = {
       cuts: [12, 15, 23, 34].map(artFrame),
       names: ["Charge", "Hit", "Back handspring", "Five arrows", "Ready"],
     },
+    WheelKick: {
+      cuts: [10, 15].map(artFrame),
+      names: ["Spin up", "Strike", "Round and down"],
+    },
     Jump: JUMP,
   },
 };

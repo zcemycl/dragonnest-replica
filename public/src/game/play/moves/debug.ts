@@ -5,7 +5,7 @@ import {
   BOW,
   DODGE_SHOT,
   HANDSPRING,
-  KICKS,
+  KICK_SETS,
   SALTO,
 } from "@/constants";
 import { sfx } from "../../audio";
@@ -68,11 +68,8 @@ export function doMove(self: GameHost, key: string) {
   else if (key === SALTO.clip) salto(self, null, self.yaw + Math.PI / 2);
   else if (key === AERIAL_STEP.clip && askAerialStep(self))
     return; // with no foe in the air to tread, the clip alone, below
-  else if (KICKS.each.some((k) => k.clip === key))
-    kick(
-      self,
-      KICKS.each.findIndex((k) => k.clip === key),
-    );
+  else if (KICK_SETS.some((set) => set.some((k) => k.clip === key)))
+    kick(self, key);
   else if (key === "Jump") jump(self);
   else if (key === "IdleSheathe" || key === "IdleDraw") {
     self.sheathed = hero.sheathed = key === "IdleDraw";

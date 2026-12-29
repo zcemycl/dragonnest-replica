@@ -38,3 +38,19 @@ export const KICKS = {
     },
   ],
 } as const;
+
+/**
+ * The Archer's right click: one clockwise turn on the left foot, the right leg striking dead ahead halfway round, then drawn in
+ * and held so until she is back (art: archer01/draw.py, "Wheel kick"). It stays on the spot.
+ */
+export const WHEEL_KICK = {
+  clip: "WheelKick",
+  /** The 29 frames as made are 1.21 s. */
+  dur: 0.5,
+  /** Clip frame at which the leg is straight ahead. */
+  swing: 10,
+  travel: Array<number>(30).fill(0), // one a frame: the swing is timed against them
+} as const;
+
+/** Each hero's right-click kicks, thrown in turn; it has those whose first clip its model holds. */
+export const KICK_SETS = [KICKS.each, [WHEEL_KICK]] as const;

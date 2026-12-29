@@ -11,8 +11,9 @@ import { BOW, DODGE_SHOT } from "../bow";
 import { box, capsule, SHOT_RADIUS, sphere } from "../collision";
 import { artFrame } from "../clip";
 import { FLIP_KICK } from "../flip-kick";
+import { WHEEL_KICK } from "../kicks";
 import { SNIPER } from "../sniper";
-import { float, type Hits, lifted, stagger } from "./shared";
+import { blow, float, type Hits, lifted, stagger } from "./shared";
 
 /** Where her damage is: the move's key, which her code and the debug windows read it by. */
 export const ARCHER_MOVES = {
@@ -27,6 +28,7 @@ export const ARCHER_MOVES = {
   spin: "RisingSpin@Rising Spin",
   flip: "FlipKick@Flip Kick",
   tread: AERIAL_STEP.clip,
+  wheel: WHEEL_KICK.clip,
 } as const;
 
 /** An arrow of her own: the ball is its burst where it stops, or for one that goes through, what it touches on the way. */
@@ -125,6 +127,19 @@ export const ARCHER_HITS: Hits = {
       through,
       { cue: "last", ...lifted(8) },
     ),
+  ],
+  // the one blow with no cue: it lands by itself, as the Cleric's kicks do
+  [ARCHER_MOVES.wheel]: [
+    {
+      type: "physical",
+      f: artFrame(WHEEL_KICK.swing - 1),
+      to: artFrame(WHEEL_KICK.swing + 2),
+      dmg: 140,
+      ...blow(8),
+      power: 3,
+      on: "body",
+      shape: sphere(0.9, 1.4, 1),
+    },
   ],
   [ARCHER_MOVES.tread]: [
     // its width also picks which foes she can step on

@@ -20,7 +20,7 @@ export const CHRISTMAS_VFX_FILES = {
 } as const;
 
 /** Raise it when a model changes, so browsers drop their old copy. */
-const MODELS_VERSION = 36;
+const MODELS_VERSION = 42;
 
 const LOCAL_MODELS_BASE = "/models/";
 const LOCAL_ASSETS_BASE = "/s3-assets/";

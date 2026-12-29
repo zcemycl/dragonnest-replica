@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { KICKS } from "@/constants";
+import { KICK_SETS, KICKS } from "@/constants";
 import { sfx } from "../../audio";
 import { scheduleHits } from "../combat/hits";
 import { reach } from "../combat/targets";
@@ -15,14 +15,19 @@ const free = (self: GameHost) =>
   !self.ended &&
   !self.rooted &&
   self.guardT <= 0 &&
+  !self.sniper &&
   self.heroPos.y <= 0.01;
 
-/** Right click: the next of the two wheel kicks, or, during a kick, once it ends. False: this hero has none. */
+const kicksOf = (self: GameHost) =>
+  KICK_SETS.find((set) => self.hero?.hasClip(set[0].clip));
+
+/** Right click: the hero's next wheel kick, or, during a kick, once it ends. False: this hero has none. */
 export function askKicks(self: GameHost) {
-  if (!self.hero?.hasClip(KICKS.each[0].clip)) return false;
+  const set = kicksOf(self);
+  if (!set) return false;
   if (!free(self)) return true;
   if (self.busy > 0) self.kickAsk = KICKS.wait;
-  else kick(self, self.kickT > 0 ? self.kickNext : 0);
+  else kick(self, set[self.kickT > 0 ? self.kickNext : 0]!.clip);
   return true;
 }
 
@@ -36,19 +41,22 @@ export function stepKicks(self: GameHost, dt: number, move: number) {
   askKicks(self);
 }
 
-export function kick(self: GameHost, n: number) {
+export function kick(self: GameHost, name: string) {
   const hero = self.hero!,
-    { clip, dur, swing, travel } = KICKS.each[n],
+    set = KICK_SETS.find((s) => s.some((k) => k.clip === name))!,
+    n = set.findIndex((k) => k.clip === name),
+    { clip, dur, swing, travel } = set[n]!,
     { stop, window } = KICKS,
     t = self.def.tint,
     last = travel.length - 1;
   takeAim(self);
   hero.stop(); // out of the last kick's, a parry's or a jump's tail
   hero.skill(clip, dur);
-  self.kickNext = (n + 1) % KICKS.each.length;
+  self.kickNext = (n + 1) % set.length;
   self.kickT = dur + window;
   self.kickAsk = 0;
   self.queued = false;
+  self.bow = self.dodged = null; // the bow drops its draw
   self.chainT = 0; // the mace chain starts over
   self.landing = null;
   self.busy = self.attackLock = dur;
@@ -57,7 +65,7 @@ export function kick(self: GameHost, n: number) {
   const size = hero.skin!.object.getWorldScale(new THREE.Vector3()).y,
     way = travel[last] * size,
     ahead = reach(self, way + stop),
-    short = ahead < Infinity ? clamp((ahead - stop) / way, 0, 1) : 1;
+    short = way && ahead < Infinity ? clamp((ahead - stop) / way, 0, 1) : 1;
   const at = (k: number) => {
     const f = k * last,
       i = Math.min(last - 1, Math.floor(f));
