@@ -1,9 +1,12 @@
 import {
+  CLASS_DEBUFFS,
+  DEBUFF_CHOICES,
   HIT_EFFECTS,
   HIT_FIELDS,
   THROW_FIELDS,
   ZONE_EFFECTS,
 } from "@/constants";
+import { useDebug } from "@/hooks";
 import type { HitEffect, HitPartProps } from "@/types";
 import { Choice } from "./Choice";
 import { NumSlider } from "./controls";
@@ -16,7 +19,12 @@ const EFFECTS = Object.entries(HIT_EFFECTS).map(
 export function HitDoes({ hit, n, edit }: HitPartProps) {
   const { f, to = f, tick, carry, effect } = hit,
     carries = carry !== undefined,
-    name = HIT_EFFECTS[effect].name.toLowerCase();
+    name = HIT_EFFECTS[effect].name.toLowerCase(),
+    classId = useDebug((s) => s.classId),
+    // one it already carries stays, to be taken off
+    debuffs = DEBUFF_CHOICES.filter(
+      ([, d]) => !d || d === hit.debuff || CLASS_DEBUFFS[classId].includes(d),
+    );
   return (
     <>
       {[...HIT_FIELDS, ...(effect === "stagger" ? [] : THROW_FIELDS)].map(
@@ -36,9 +44,20 @@ export function HitDoes({ hit, n, edit }: HitPartProps) {
         value={effect}
         options={EFFECTS}
         hint={HIT_EFFECTS[effect].hint}
-        onChange={(e) => edit({ ...HIT_EFFECTS[e].made, power: undefined })}
+        onChange={(e) =>
+          edit({ ...HIT_EFFECTS[e].made, lift: undefined, power: undefined })
+        }
       />
-      {hit.type === "physical" && (
+      {debuffs.length > 1 && (
+        <Choice
+          label="Debuff"
+          value={hit.debuff ?? null}
+          options={debuffs}
+          hint="What it leaves on the monster."
+          onChange={(v) => edit({ debuff: v ?? undefined })}
+        />
+      )}
+      {hit.type === "physical" && !hit.cue && (
         <Choice
           label="Enemy"
           value={carries}

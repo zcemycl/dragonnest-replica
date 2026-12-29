@@ -1,29 +1,27 @@
 import {
+  anchorName,
   FLIGHT_ARC,
   HIT_SHAPES,
+  HIT_TYPES,
   NEW_LANDING,
   SHAPE_KINDS,
   SKY,
 } from "@/constants";
 import { rehang } from "@/game";
-import type { Flight, HitAnchor, HitFlightProps } from "@/types";
+import { useDebug } from "@/hooks";
+import type { Flight, HitFlightProps } from "@/types";
 import { AreaPart } from "./AreaPart";
 import { Choice } from "./Choice";
 import { HitLanding } from "./HitLanding";
 import { HitReach } from "./HitReach";
 import { NumSlider } from "./controls";
 
-const FROM: readonly (readonly [string, HitAnchor])[] = [
-  ["Mace", "right"],
-  ["Shield", "left"],
-  ["Body", "body"],
-  ["Sky", "spot"],
-];
 const LANDINGS = [["None", null], ...HIT_SHAPES] as const;
 
 /** A projectile's way, whether it strikes along it or only where it lands, what stops it, and both its hitboxes. */
 export function HitFlight(props: HitFlightProps) {
-  const { hit, fly, edit } = props,
+  const classId = useDebug((s) => s.classId),
+    { hit, fly, edit } = props,
     { way, pierce, reach, arc, land } = fly,
     sky = hit.on === "spot",
     set = (patch: Partial<Flight>) => edit({ fly: { ...fly, ...patch } });
@@ -32,7 +30,9 @@ export function HitFlight(props: HitFlightProps) {
       <Choice
         label="Leaves"
         value={hit.on}
-        options={FROM}
+        options={HIT_TYPES.projectile.anchors.map(
+          (a) => [a === "spot" ? "Sky" : anchorName(classId, a), a] as const,
+        )}
         onChange={(on) =>
           edit({
             ...rehang(hit, on),

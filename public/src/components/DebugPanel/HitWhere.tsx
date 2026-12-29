@@ -1,5 +1,6 @@
 import {
-  ANCHOR_HINTS,
+  anchorHint,
+  anchorName,
   ANCHOR_SHAPES,
   HIT_ANCHORS,
   HIT_SHAPES,
@@ -8,6 +9,7 @@ import {
   ZONE_LOOKS,
 } from "@/constants";
 import { rehang } from "@/game";
+import { useDebug } from "@/hooks";
 import type { HitPartProps } from "@/types";
 import { AreaPart } from "./AreaPart";
 import { Choice } from "./Choice";
@@ -16,7 +18,8 @@ import { HitKinds } from "./HitKinds";
 
 /** Where a hit strikes: what it comes from and its shape, or for a projectile how it gets there and what it strikes. */
 export function HitWhere(props: HitPartProps) {
-  const { hit, edit } = props,
+  const classId = useDebug((s) => s.classId),
+    { hit, edit } = props,
     { type, on, shape, fly } = hit,
     { from, anchors } = HIT_TYPES[type];
   return (
@@ -29,10 +32,12 @@ export function HitWhere(props: HitPartProps) {
           <Choice
             label={from}
             value={on}
-            options={HIT_ANCHORS.filter(([, a]) => anchors.includes(a))}
+            options={HIT_ANCHORS.filter(([, a]) => anchors.includes(a)).map(
+              ([, a]) => [anchorName(classId, a), a] as const,
+            )}
             hint={
               type === "physical" || on === "spot"
-                ? ANCHOR_HINTS[on]
+                ? anchorHint(classId, on)
                 : "Level from there, facing ahead."
             }
             onChange={(v) => edit(rehang(hit, v))}

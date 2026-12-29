@@ -11,12 +11,9 @@ export const BOW = {
   hold: 0.45,
   /** Walking speed with the bow up (m/s). */
   walk: 2.2,
-  /** The arrow: speed (m/s), seconds it flies, damage. */
+  /** The arrow: speed (m/s) and seconds it flies. Her damage is in the hit table. */
   speed: 34,
   life: 0.8,
-  dmg: 46,
-  /** How high a Sniper Stand arrow sends a foe; her other arrows only stagger. */
-  lift: 6,
 } as const;
 
 /**
@@ -36,8 +33,7 @@ export const DODGE_SHOT = {
   there: 16 / 32,
   /** Seconds after the dodge in which the click still counts. */
   late: 0.25,
-  /** The arrow: damage, speed (m/s) and size. */
-  dmg: 110,
+  /** The arrow: speed (m/s) and size. */
   speed: 42,
   size: 1.35,
 } as const;

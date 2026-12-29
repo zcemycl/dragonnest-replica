@@ -16,7 +16,11 @@ export interface Throw {
   push: number;
   /** It floats even a big foe, whatever its power. */
   lift?: boolean;
+  /** What it leaves on the foe (DEBUFFS). */
+  debuff?: DebuffId;
 }
+
+export type DebuffId = "shock";
 
 /** A hit that strikes again every so often for a while (s). */
 export interface Tick {
@@ -62,6 +66,10 @@ export interface Hit extends Throw {
   to?: number;
   tick?: Tick;
   dmg: number;
+  /** The move's own code fires it by this name, when and where it has him; f is then only where the windows show it. */
+  cue?: string;
+  /** The heavy hit's sound and shake; left out, it goes by its effect and damage. */
+  heavy?: boolean;
   /** 1 light, 2 hard, 3 crushing: what big foes do (see Foe.hit). 3 when left out, so an effect picked by hand always works. */
   power?: 1 | 2 | 3;
   on: HitAnchor;

@@ -89,7 +89,8 @@ export interface IFrameLaneProps extends MoveKeyProps {
 /** A row's own buttons: show its frame, and remove it. */
 export interface RowToolsProps {
   show(): void;
-  remove(): void;
+  /** Left out, the row cannot be removed. */
+  remove?(): void;
 }
 /** A projectile's time in the air on the timeline. */
 export interface FlightBarProps {

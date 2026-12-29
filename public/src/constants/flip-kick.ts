@@ -2,7 +2,6 @@
  * Flip Kick (combat mode): she charges in upright with shadows behind her and rams the foe like a train, bounces back off it in a backward
  * handspring and lands in a diagonal lunge that looses five arrows (art: archer01/draw.py, "Flip kick"). The clip stays on the spot over
  * the ground, with her height in it: the game moves her. Frames are the clip's, the same as in draw.py, 24 to a second.
- * The hit's damage: the skill's step; the arrows': here.
  */
 export const FLIP_KICK = {
   clip: "FlipKick",
@@ -22,16 +21,10 @@ export const FLIP_KICK = {
   /** The frame at which she hits, and those at which she comes down, on her hand and then her feet. */
   hit: 12,
   touches: [17, 21],
-  /** Metres ahead the hit lands, and its reach. */
-  ahead: 1,
-  r: 1.4,
   /** Seconds between the shadows on the charge. */
   ghost: 0.07,
-  /** The first arrow's frame, the frames between them, how many, and each one's damage. */
+  /** The first arrow's frame, the frames between them, and how many. */
   first: 25,
   every: 2,
   arrows: 5,
-  dmg: 60,
-  /** The last arrow sends them straight up this fast (m/s). */
-  lift: 8,
 } as const;

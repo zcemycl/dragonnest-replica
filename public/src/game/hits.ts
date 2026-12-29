@@ -1,4 +1,10 @@
-import { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES, NEW_HIT } from "@/constants";
+import {
+  ANCHOR_SHAPES,
+  DEFAULT_RIDE,
+  MADE_HITS,
+  MADE_RIDES,
+  NEW_HIT,
+} from "@/constants";
 import type {
   Hit,
   HitAnchor,
@@ -22,6 +28,12 @@ export const hitsInPlay = (key: string) =>
     ? hitsOf(key)
     : (debug.get().live.hits[key] ?? madeHits(key));
 
+/** The blow a move's own code fires by this name, as set or as made. */
+export const cueHit = (key: string, cue: string) => {
+  const by = (h: Hit) => h.cue === cue;
+  return (hitsInPlay(key).find(by) ?? madeHits(key).find(by))!;
+};
+
 /** Kept in the order given, so a row being edited stays put. */
 export const setHits = (key: string, hits: readonly Hit[]) =>
   debug.set({
@@ -34,24 +46,30 @@ export const setHits = (key: string, hits: readonly Hit[]) =>
 /** Its hits, what it hits with and its i-frames, as made. */
 export const resetHits = (key: string) => {
   setHits(key, madeHits(key));
-  const { rides, iframes } = debug.get();
+  const { rides, iframes, aerial } = debug.get();
   debug.set({
     focus: null,
     rides: put(rides, key, undefined),
     iframes: put(iframes, key, undefined),
+    aerial: put(aerial, key, undefined),
   });
 };
 export const hitsChanged = (key: string) =>
   !!(
     debug.get().hits[key] ||
     debug.get().rides[key] ||
-    debug.get().iframes[key]
+    debug.get().iframes[key] ||
+    debug.get().aerial[key] !== undefined
   );
 
 /** Comes off what the move hits with: not a spell, nor out of the sky. */
 const rides = (h: Hit) => h.type !== "magic" && h.on !== "spot";
+/** Goes over to whatever else the move is set to hit with: the code places the ones it fires. */
+const moves = (h: Hit, was: HitAnchor) => rides(h) && !h.cue && h.on === was;
 export const madeRide = (key: string): HitAnchor =>
-  madeHits(key).find(rides)?.on ?? MADE_RIDES[key] ?? "right";
+  madeHits(key).find(rides)?.on ??
+  MADE_RIDES[key] ??
+  DEFAULT_RIDE[debug.get().classId];
 /** What the move hits with: its new physical hits and projectiles come from it. */
 export const rideOf = (key: string) => debug.get().rides[key] ?? madeRide(key);
 
@@ -83,7 +101,7 @@ export function setRide(key: string, on: HitAnchor) {
   const was = rideOf(key);
   setHits(
     key,
-    hitsOf(key).map((h) => (rides(h) && h.on === was ? rehang(h, on) : h)),
+    hitsOf(key).map((h) => (moves(h, was) ? rehang(h, on) : h)),
   );
   debug.set({
     rides: put(debug.get().rides, key, on === madeRide(key) ? undefined : on),
@@ -114,7 +132,8 @@ export function newHit(
       .filter((h) => h.type === type)
       .at(-1);
   if (!last) return startAs({ ...NEW_HIT, f }, type, on);
-  const next = hitAt(key, rides(last) ? rehang(last, on) : last, f);
+  const { cue: _, ...copy } = rides(last) ? rehang(last, on) : last,
+    next = hitAt(key, copy, f);
   return next.fly ? next : { ...next, to: undefined };
 }
 

@@ -5,7 +5,7 @@ import { spikes, debris, ghost } from "./methods-5";
 import { sparks, puff, motes, torch, sanctum } from "./methods-6";
 import { shieldSign, redCrosses, rise } from "./methods-7";
 import { cross, flash, hit, blast } from "./methods-8";
-import { boom, gather, dashDust } from "./methods-9";
+import { boom, dashDust } from "./methods-9";
 import type { Fx } from "./Fx";
 import "./FxApi";
 
@@ -141,14 +141,6 @@ export function installFxRest(C: { prototype: Fx }) {
   };
   C.prototype.boom = function (p: THREE.Vector3, r: number, t: Tint) {
     return boom(this, p, r, t);
-  };
-  C.prototype.gather = function (
-    p: THREE.Vector3,
-    t: Tint,
-    n: number,
-    r: number,
-  ) {
-    return gather(this, p, t, n, r);
   };
   C.prototype.dashDust = function (p: THREE.Vector3, yaw: number, t: Tint) {
     return dashDust(this, p, yaw, t);

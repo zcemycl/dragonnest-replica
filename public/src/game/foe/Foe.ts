@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Throw, ZoneEffect } from "@/types";
+import type { Throw, ZoneEffect, DebuffId } from "@/types";
 import type { FoeKind } from "../models";
 import type { RigSpec } from "../models";
 import type { Game } from "../game";
@@ -38,8 +38,8 @@ export class Foe {
   held = false;
   spell: ZoneEffect | null = null;
   spellT = 0;
-  /** Lightning Blast's debuff: seconds it has been on, and when it next strikes. */
-  shock: { t: number; next: number } | null = null;
+  /** Each debuff on it: seconds it has been on, and when it next strikes. */
+  debuffs: Partial<Record<DebuffId, { t: number; next: number }>> = {};
   spot = new THREE.Vector3();
   state: State = "enter";
   gone = false;

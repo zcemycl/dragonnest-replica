@@ -12,10 +12,11 @@ import { World } from "../world";
 import { BOW } from "@/constants";
 import type { Hit, Shape } from "@/types";
 import { Carried } from "../carried";
-import { GhostTrails } from "./ghosts";
+import { GhostTrails } from "./core/ghosts";
 import { DebugTools } from "../debug-tools";
 import { MoveClock } from "../move-clock";
-import { Origin, Task, Shot, Go, Pop, HERO_HP } from "./defs-1";
+import { HERO_HP } from "./constants";
+import type { Go, Origin, Pop, Shot, Task } from "./types";
 
 export class GameHost {
   game!: Game;
@@ -58,7 +59,6 @@ export class GameHost {
   kickT = 0;
   kickAsk = 0;
   queued = false;
-  gauge = 55;
   cds: number[] = [];
   dodgeCd = 0;
   knock = new THREE.Vector3();
@@ -111,7 +111,7 @@ export class GameHost {
     left: number;
     shot: boolean;
   } | null = null;
-  sniper: { left: number; dmg: number } | null = null;
+  sniper: { left: number } | null = null;
   showerId = 0;
   endured = 0;
   airClick = 0;
@@ -131,10 +131,6 @@ export class GameHost {
   slow = 1;
   slowT = 0;
   trauma = 0;
-  cut = 0;
-  shot: THREE.Vector3 | null = null;
-  dim = 0;
-  dimT = 0;
   ids = 0;
   clocks: MoveClock[] = [];
   move: MoveClock | null = null;
@@ -150,7 +146,6 @@ export class GameHost {
   waiting = 0;
   spawnRun = 0;
   hudT = 0;
-  wide = 0;
   tilt = 0.1;
   swipe = { x: 0, y: 0, at: 0 };
   aimed = new THREE.Vector3();

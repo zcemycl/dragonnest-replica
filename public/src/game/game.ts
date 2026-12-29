@@ -6,27 +6,29 @@ import type { Foe } from "./foe";
 import { GameHost } from "./play/host";
 import { createHost } from "./play/create";
 import { boot } from "./play/boot";
-import { dispose, preview, begin } from "./play/fn-1";
-import { toSelect, setPaused } from "./play/fn-2";
-import { summonAdds, heroAlive, mayAttack, shake } from "./play/fn-3";
-import { foeBlow } from "./play/fn-7";
-import { setWard } from "./play/fn-8";
-import { hurtHero } from "./play/fn-9";
-import { lobBomb, dropRock } from "./play/fn-10";
+import { begin, dispose, preview } from "./play/core/lifecycle";
+import { setPaused, toSelect } from "./play/core/run";
+import { heroAlive } from "./play/core/state";
+import { shake } from "./play/core/timing";
+import { mayAttack, summonAdds } from "./play/core/waves";
+import { foeBlow } from "./play/combat/defend";
+import { setWard } from "./play/combat/buffs";
+import { hurtHero } from "./play/combat/hurt";
+import { dropRock, lobBomb } from "./play/combat/foe-shots";
 import {
-  setStick,
-  touchLook,
-  setAttack,
-  touchDodge,
-  touchJump,
-  holdSkill,
-  touchView,
-  touchPace,
-  touchFreeze,
   flipPage,
-  cast,
-} from "./play/fn-19";
-import { tick } from "./play/fn-23";
+  holdSkill,
+  setAttack,
+  setStick,
+  touchDodge,
+  touchFreeze,
+  touchJump,
+  touchLook,
+  touchPace,
+  touchView,
+} from "./play/core/touch";
+import { cast } from "./play/moves/cast";
+import { tick } from "./play/core/loop";
 
 export class Game {
   readonly host: GameHost;
@@ -126,7 +128,7 @@ export class Game {
   flipPage() {
     return flipPage(this.host);
   }
-  cast(slot: number | "ult") {
+  cast(slot: number) {
     return cast(this.host, slot);
   }
   tick(real: number) {

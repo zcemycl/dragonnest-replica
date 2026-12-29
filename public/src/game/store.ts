@@ -18,8 +18,9 @@ export interface Hud {
   level: number;
   hp: number;
   maxHp: number;
-  gauge: number;
   cds: number[];
+  /** Skills that would not connect from where the hero is now. */
+  blocked: boolean[];
   /** Parries left on the ward buff (0: none). */
   ward: number;
   /** Arrows left in the Sniper Stand (0: not in it). */
@@ -136,8 +137,8 @@ let state: Hud = {
   maxHp: 1000,
   ward: 0,
   arrows: 0,
-  gauge: 0,
   cds: [],
+  blocked: [],
   page: 0,
   combo: 0,
   bestCombo: 0,

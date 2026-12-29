@@ -11,11 +11,10 @@ export {
 export { FLIP_KICK } from "./flip-kick";
 export { AERIAL_STEP } from "./aerial-step";
 export { BAR, BAR_KEYS, BAR_LABELS } from "./bar";
-export { SHOCK } from "./shock";
+export { DEBUFF_CHOICES, SHOCK } from "./shock";
 export { FIGHT_MODES } from "./fight-modes";
 export { SKILL_HOLD, STICK, STICK_SIDE } from "./touch";
 export {
-  ANCHOR_HINTS,
   AREA_SPAN,
   BLOW_STRENGTHS,
   BODIES,
@@ -32,7 +31,6 @@ export {
 } from "./collision";
 export {
   BRIGHTNESS_RANGE,
-  CLIP_FPS,
   DEBUG_STORAGE_KEY,
   FIRST_TAB,
   GRAPH,
@@ -44,7 +42,6 @@ export {
   MONSTERS,
   MOVE_GROUPS,
   NEW_HIT,
-  PHASES,
   SAVE_REV,
   SKILL_GROUP_AT,
   SPEED_RANGE,
@@ -81,10 +78,21 @@ export {
   SKY,
   SPOT_MARK,
 } from "./hit-types";
-export { IFRAME, MADE_IFRAMES } from "./iframes";
+export { GRAVITY, MADE_AERIAL, OWN_PATH_STEPS } from "./aerial";
+export { IFRAME, madeIFramesOf } from "./iframes";
 export { GHOST, GHOST_TRAILS } from "./ghosts";
-export { ANCHOR_SHAPES, MADE_HITS, MADE_RIDES } from "./hits";
 export {
+  CLASS_DEBUFFS,
+  anchorHint,
+  anchorName,
+  DEFAULT_RIDE,
+  HAND_NODES,
+} from "./class-debug";
+export { artFrame, CLIP_FPS } from "./clip";
+export { ANCHOR_SHAPES, ARCHER_MOVES, MADE_HITS, MADE_RIDES } from "./hits";
+export { PHASES } from "./phases";
+export {
+  VOLUME_SLIDERS,
   LOAD_FONTS,
   LOBBY_AUDIO,
   LOBBY_AUDIO_FILES,

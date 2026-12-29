@@ -51,6 +51,7 @@ export function isSet(key: string) {
     m.warp ||
     state().live.hits[key] ||
     state().live.iframes[key] ||
+    state().live.aerial[key] !== undefined ||
     state().live.rides[key]
   );
 }
@@ -58,6 +59,7 @@ export function isSet(key: string) {
 export const areHitsDirty = (key: string) =>
   !same(state().hits[key], state().live.hits[key]) ||
   !same(state().iframes[key], state().live.iframes[key]) ||
+  state().aerial[key] !== state().live.aerial[key] ||
   state().rides[key] !== state().live.rides[key];
 export const isBodyDirty = (kind: BodyKind) =>
   !same(state().bodies[kind], state().live.bodies[kind]);
@@ -110,12 +112,13 @@ export function setTiming(key: string) {
   debug.set({ live: { ...s.live, ...withMove(s.live, key, moveOf(s, key)) } });
 }
 export function setHitsLive(key: string) {
-  const { live, hits, iframes, rides } = state();
+  const { live, hits, iframes, rides, aerial } = state();
   debug.set({
     live: {
       ...live,
       hits: put(live.hits, key, hits[key]),
       iframes: put(live.iframes, key, iframes[key]),
+      aerial: put(live.aerial, key, aerial[key]),
       rides: put(live.rides, key, rides[key]),
     },
   });
@@ -130,6 +133,7 @@ export const resetDebug = () =>
   debug.set({
     ...emptyTuning(),
     live: emptyTuning(),
+    others: {},
     windows: firstWindows(),
     brightness: 1,
   });

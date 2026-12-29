@@ -92,10 +92,6 @@ export function addGrass(
   self.scene.add(im);
 }
 
-export function setDim(self: World, v: number) {
-  self.dim = v;
-}
-
 /** A camera closer to a background building than this sees little else. */
 const NEAR = 3;
 
@@ -156,14 +152,12 @@ export function update(
 ) {
   self.wind.uTime.value += dt;
   self.wind.uHero.value.copy(focus);
-  const k = 1 - self.dim * 0.8,
-    d = self.def;
-  self.sun.intensity = d.sunPower * k;
-  self.hemi.intensity = d.hemi[2] * (1 - self.dim * 0.6);
-  (self.scene.fog as THREE.Fog).color.copy(self.fogBase).multiplyScalar(k);
+  const d = self.def;
+  self.sun.intensity = d.sunPower;
+  self.hemi.intensity = d.hemi[2];
+  (self.scene.fog as THREE.Fog).color.copy(self.fogBase);
   const u = self.sky.material.uniforms;
   u.uTime.value += dt;
-  u.uDim.value = k;
   self.sky.position.copy(camera);
   self.sun.target.position.copy(focus);
   self.sun.position

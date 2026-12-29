@@ -49,30 +49,13 @@ export async function loadCostume(path: string, own = path) {
   return { ...m, clips: [...m.clips, ...fit] };
 }
 
+/** The hero's clip for each action; a monster's come from its profile (foe-profiles.ts). */
 export const CLIP: Record<string, string> = {
   bashA: "Combo1",
   bashB: "Combo2",
   bashC: "Combo3",
   finish: "Combo4",
-  blow: "ShieldBlow",
-  swingA: "Attack1",
-  swingB: "Attack2",
-  shootA: "Attack1",
-  shootB: "Attack2",
-  throw: "Attack2",
-  over: "Smash",
-  smash: "Smash",
-  spin: "Spin",
-  dash: "Dash",
-  charge: "Dash",
-  leap: "Leap",
-  roll: "Roll",
-  raise: "Cast",
-  windup: "Cast",
   cheer: "Cheer",
-  channel: "Channel",
-  burst: "Burst",
-  roar: "Burst",
   hurt: "Hurt",
   dodge: "Dodge",
   salto: "Salto",

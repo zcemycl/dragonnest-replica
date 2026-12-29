@@ -47,22 +47,6 @@ function boxAt(
   };
 }
 
-/** A blow in front of `from` facing yaw: w wide, reaching d ahead and `back` behind, as tall as a ground blow. */
-export function front(
-  from: THREE.Vector3,
-  yaw: number,
-  w: number,
-  d: number,
-  back = 0,
-): Box {
-  const h = AREA_SPAN.below + AREA_SPAN.above,
-    q = new THREE.Quaternion().setFromAxisAngle(UP, yaw),
-    c = new THREE.Vector3(0, h / 2 - AREA_SPAN.below, (d - back) / 2)
-      .applyQuaternion(q)
-      .add(from);
-  return boxAt(c, [w, h, d + back], q);
-}
-
 /** A shape as authored, put on something at pos turned by q: its place and turn are in that thing's own axes. */
 export function placeOn(
   def: ShapeDef,

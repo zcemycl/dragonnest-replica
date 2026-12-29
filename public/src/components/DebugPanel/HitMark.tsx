@@ -8,14 +8,14 @@ const INK = "rgb(20 16 12)",
 
 /** One hit in its lane: a numbered mark, a bar while it is live, a thin one while it repeats, dashes while it carries, and its flight. */
 export function HitMark({ hit, i, n, on, y, x, grab, remove }: HitMarkProps) {
-  const { f, to, tick, fly, carry, type } = hit,
+  const { f, to, tick, fly, carry, type, cue } = hit,
     color = on ? "white" : HIT_TYPES[type].css,
     stays = tick ?? fly?.land?.tick,
     since = fly && !tick ? (to ?? f) : f, // where what lasts begins
     end = Math.min(n, to ?? f);
   return (
     <g
-      className="cursor-grab"
+      className={cue ? "cursor-pointer" : "cursor-grab"}
       onPointerDown={(e) => {
         e.stopPropagation();
         if (e.button === 2) remove(i);
@@ -103,7 +103,7 @@ export function HitMark({ hit, i, n, on, y, x, grab, remove }: HitMarkProps) {
       >
         {i + 1}
       </text>
-      <title>{`Hit ${i + 1} · ${type} · frame ${f}${to ? (fly ? `, lands ${to}` : `-${to}`) : ""}`}</title>
+      <title>{`Hit ${i + 1} · ${type} · frame ${f}${to ? (fly ? `, lands ${to}` : `-${to}`) : ""}${cue ? " · fired by the move" : ""}`}</title>
     </g>
   );
 }

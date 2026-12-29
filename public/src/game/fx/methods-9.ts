@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Tint } from "../types";
 import { Shape } from "../particles";
-import { TAU, clamp, forward, rand } from "../util";
+import { clamp, forward, rand } from "../util";
 import type { Fx } from "./Fx";
 
 export function boom(self: Fx, p: THREE.Vector3, r: number, t: Tint) {
@@ -14,39 +14,6 @@ export function boom(self: Fx, p: THREE.Vector3, r: number, t: Tint) {
   self.puff(p, Math.round(4 + r * 1.5), r * 0.55, 0xb8a890, r * 2.2, 0.36);
   self.ring(p, r * 1.35, t, 0.55);
   self.light(q, t[1], 8 + r * 3);
-}
-
-export function gather(
-  self: Fx,
-  p: THREE.Vector3,
-  t: Tint,
-  n: number,
-  r: number,
-) {
-  for (let i = 0; i < n; i++) {
-    const a = rand(TAU),
-      e = rand(-0.3, 1.1),
-      d = r * rand(0.6, 1),
-      life = rand(0.25, 0.5);
-    const x = Math.sin(a) * Math.cos(e) * d,
-      y = Math.sin(e) * d,
-      z = Math.cos(a) * Math.cos(e) * d;
-    self.glow.emit({
-      x: p.x + x,
-      y: p.y + y,
-      z: p.z + z,
-      vx: -x / life,
-      vy: -y / life,
-      vz: -z / life,
-      life,
-      size: 0.16,
-      sizeEnd: 0.06,
-      color: self.c.set(t[1]),
-      gain: 2.2,
-      stretch: 0.06,
-      shape: Shape.Spark,
-    });
-  }
 }
 
 export function dashDust(self: Fx, p: THREE.Vector3, yaw: number, t: Tint) {

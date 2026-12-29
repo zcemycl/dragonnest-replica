@@ -23,11 +23,13 @@ export function useHitTimeline(key: string, n: number) {
   const show = (f: number) => game.debugTools.scrub(Math.min(1, f / n));
   const grab = (i: number, e: PointerEvent, end: "f" | "to" = "f") => {
     debug.set({ focus: `hit:${i}` });
+    show(hitsOf(key)[i]?.[end] ?? 0);
+    if (hitsOf(key)[i]?.cue) return; // the move says when it lands
     setDrag({ i, end });
     ref.current?.setPointerCapture(e.pointerId);
-    show(hitsOf(key)[i]?.[end] ?? 0);
   };
   const remove = (i: number) => {
+    if (hitsOf(key)[i]?.cue) return;
     setHits(
       key,
       hitsOf(key).filter((_, j) => j !== i),

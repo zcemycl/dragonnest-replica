@@ -18,12 +18,11 @@ export const skyMaterial = (
       uSun: { value: new THREE.Color(a.sun) },
       uDir: { value: new THREE.Vector3(...a.sunDir).normalize() },
       uTime: { value: 0 },
-      uDim: { value: 1 },
       uStars: { value: a.floor === "tiles" || a.floor === "lava" ? 1 : 0 },
     },
     vertexShader:
       "varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); gl_Position.z=gl_Position.w*.99999; }",
-    fragmentShader: /* glsl */ `varying vec3 vD; uniform vec3 uA,uB,uC,uSun,uDir; uniform float uTime,uDim,uStars; ${GLSL_NOISE}
+    fragmentShader: /* glsl */ `varying vec3 vD; uniform vec3 uA,uB,uC,uSun,uDir; uniform float uTime,uStars; ${GLSL_NOISE}
     void main(){
       vec3 d=normalize(vD); float h=d.y;
       vec3 c=mix(uC,uB,smoothstep(-.02,.22,h)); c=mix(c,uA,smoothstep(.15,.75,h));
@@ -33,7 +32,7 @@ export const skyMaterial = (
       float s=max(0.,dot(d,uDir)); c+=uSun*(pow(s,260.)*2.2+pow(s,14.)*.2);
       vec2 g=d.xz/(h+.4)*70.; float st=step(.988,hash(floor(g)))*smoothstep(.5,.1,length(fract(g)-.5));
       c+=st*uStars*(1.-cl)*smoothstep(.1,.4,h);
-      gl_FragColor=vec4(c*uDim,1.);
+      gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

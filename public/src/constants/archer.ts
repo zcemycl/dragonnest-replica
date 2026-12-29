@@ -5,7 +5,6 @@ export const ARCHER: ClassDef = {
   // Her model and clips: art/characters/archer01 (draw.py, export.py).
   id: "archer",
   name: "Archer",
-  ranged: true,
   modes: ["Arrow", "Combat"],
   weapon: "bow",
   tint: T.leaf,
@@ -35,7 +34,7 @@ export const ARCHER: ClassDef = {
       cd: 18,
       tint: T.leaf,
       anim: "SniperStand",
-      steps: [{ kind: "sniper", at: 0, dmg: 60, n: 20 }],
+      steps: [{ kind: "sniper", at: 0, n: 20 }],
     },
     {
       name: "Air Rain",
@@ -44,7 +43,7 @@ export const ARCHER: ClassDef = {
       cd: 16,
       tint: T.leaf,
       anim: "AirRain",
-      steps: [{ kind: "rain", at: 0, dmg: 35, n: 20 }],
+      steps: [{ kind: "rain", at: 0, n: 20 }],
     },
     {
       name: "Arrow Shower",
@@ -53,17 +52,17 @@ export const ARCHER: ClassDef = {
       cd: 20,
       tint: T.leaf,
       anim: "ArrowShower",
-      steps: [{ kind: "shower", at: 0, dmg: 25, n: 100 }],
+      steps: [{ kind: "shower", at: 0, n: 100 }],
     },
     {
       name: "Whirl Dash",
       ribbon: "Wind",
-      desc: "Lift off and drill into the foe feet first, then stamp down in a lunge; the whole move hits. A big foe stops the drill. Also from a dodge: right click.",
+      desc: "Drill into the foe feet first, low along the ground, and finish with a diagonal lunge; the whole move hits. In the air it is the whirl alone, sloping gently down. A big foe stops the drill. Also from a dodge: right click.",
       cd: 2,
       tint: T.wind,
       anim: "WhirlDash",
       row: 1,
-      steps: [{ kind: "drill", at: 0, dmg: 110 }],
+      steps: [{ kind: "drill", at: 0 }],
     },
     {
       name: "Eagle Dive",
@@ -73,7 +72,7 @@ export const ARCHER: ClassDef = {
       tint: T.wind,
       anim: "EagleDive",
       row: 1,
-      steps: [{ kind: "dive", at: 0, dmg: 130 }],
+      steps: [{ kind: "dive", at: 0 }],
     },
     {
       name: "Rising Spin",
@@ -83,7 +82,7 @@ export const ARCHER: ClassDef = {
       tint: T.leaf,
       anim: "RisingSpin",
       row: 1,
-      steps: [{ kind: "soar", at: 0, dmg: 12 }],
+      steps: [{ kind: "soar", at: 0 }],
     },
     {
       name: "Flip Kick",
@@ -93,7 +92,7 @@ export const ARCHER: ClassDef = {
       tint: T.wind,
       anim: "FlipKick",
       row: 1,
-      steps: [{ kind: "flipkick", at: 0, dmg: 160 }],
+      steps: [{ kind: "flipkick", at: 0 }],
     },
   ],
 };

@@ -41,7 +41,7 @@ export function update(self: Foe, real: number, g: Game) {
           g.fx.boom(self.pos, 4, [0xffe0c0, 0xd08040, 0x603010]);
           g.fx.decal("crack", self.pos, 5, 0xff8040, 3);
           g.shake(0.9);
-          sfx.boom(2);
+          sfx.boom(2, false);
           sfx.foe(self.kind, "yell");
           self.rig.play("roar", 1.4);
           self.rest = 1.6;

@@ -59,22 +59,13 @@ export function update(
     const k = clamp(self.t / self.dur);
     ACTIONS[self.action](p, k);
     rate = 34;
-    if (self.t >= self.dur && !self.hold) {
-      if (self.action === "spin" || self.action === "roll") {
-        self.cur.hips = [0, 0, 0];
-      }
-      self.action = null;
-    }
+    if (self.t >= self.dur && !self.hold) self.action = null;
   }
   const m = self.cur;
   m.y = damp(m.y, p.y, rate, dt);
   for (const key of JOINTS)
     for (let i = 0; i < 3; i++)
       m[key][i] = damp(m[key][i], p[key][i], rate, dt);
-  if (self.action === "spin" || self.action === "roll") {
-    m.hips = p.hips;
-    m.y = p.y;
-  }
   const set = (g: THREE.Group, v: V) => g.rotation.set(v[0], v[1], v[2]);
   set(self.hips, m.hips);
   set(self.torso, m.torso);
@@ -85,12 +76,6 @@ export function update(
   set(self.lR, m.lR);
   set(self.weapon, [m.w[0], m.w[1], m.w[2]]);
   set(self.off, [m.o[0], m.o[1], m.o[2]]);
-  // A roll tumbles toward where it is going while the body keeps its facing.
-  if (self.action === "roll")
-    self.hips.quaternion.setFromAxisAngle(
-      self.axis.set(Math.cos(self.heading), 0, -Math.sin(self.heading)),
-      clamp(self.t / self.dur) * Math.PI * 2,
-    );
   self.lL.position.y = m.lift[0];
   self.lR.position.y = m.lift[1];
   self.hips.position.y = self.spec.dims.hip + m.y;

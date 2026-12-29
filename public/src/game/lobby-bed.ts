@@ -10,8 +10,6 @@ import { rand } from "./util";
 export class LobbyBed {
   private ctx?: AudioContext;
   private bus?: GainNode;
-  private tune?: GainNode;
-  private level = 1;
   private want = false;
   private theme?: AudioBufferSourceNode;
   private wind?: AudioBufferSourceNode;
@@ -26,18 +24,9 @@ export class LobbyBed {
       this.bus = ctx.createGain();
       this.bus.gain.value = 0;
       this.bus.connect(out);
-      this.tune = ctx.createGain();
-      this.tune.gain.value = this.level;
-      this.tune.connect(this.bus);
     }
     void this.load();
     this.sync();
-  }
-
-  /** The music slider: the theme only, not the wind and birds. */
-  volume(v: number) {
-    this.level = v;
-    if (this.tune) this.tune.gain.value = v;
   }
 
   set(on: boolean) {
@@ -88,7 +77,7 @@ export class LobbyBed {
     this.bus.gain.cancelScheduledValues(now);
     this.bus.gain.setValueAtTime(this.bus.gain.value, now);
     this.bus.gain.linearRampToValueAtTime(1, now + 0.8);
-    this.theme = this.loop(LOBBY_AUDIO.theme, LOBBY_GAIN.theme, this.tune);
+    this.theme = this.loop(LOBBY_AUDIO.theme, LOBBY_GAIN.theme);
     this.wind = this.loop(LOBBY_AUDIO.wind, LOBBY_GAIN.wind);
     this.birdWait = rand(2.5, 6);
     this.leafWait = rand(5, 11);
@@ -114,19 +103,15 @@ export class LobbyBed {
     this.theme = this.wind = undefined;
   }
 
-  private loop(
-    path: string,
-    vol: number,
-    out: AudioNode | undefined = this.bus,
-  ) {
+  private loop(path: string, vol: number) {
     const buf = this.buf.get(path);
-    if (!this.ctx || !out || !buf) return;
+    if (!this.ctx || !this.bus || !buf) return;
     const src = this.ctx.createBufferSource(),
       g = this.ctx.createGain();
     src.buffer = buf;
     src.loop = true;
     g.gain.value = vol;
-    src.connect(g).connect(out);
+    src.connect(g).connect(this.bus);
     src.start();
     return src;
   }

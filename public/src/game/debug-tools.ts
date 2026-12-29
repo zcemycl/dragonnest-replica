@@ -1,9 +1,9 @@
 import { LOOP_GAP } from "@/constants";
-import type { Hit, Move } from "@/types";
+import type { ClassId, Hit, Move } from "@/types";
 import { openDraft, tempo } from "./debug";
 import { editedShapes, himFrom } from "./debug-ghosts";
 import type { DebugHost } from "./debug-host";
-import { debug } from "./debug-store";
+import { debug, switchClass } from "./debug-store";
 import { hitsOf } from "./hits";
 import type { FoeKind } from "./models";
 import type { Rig } from "./rig";
@@ -22,7 +22,6 @@ export class DebugTools {
   /** He was turned while held: the move is done again his new way. */
   private afresh = false;
   private gap = 0;
-
   constructor(private readonly host: DebugHost) {}
 
   /** The windows are open: the mouse is free. */
@@ -37,9 +36,10 @@ export class DebugTools {
     return this.on ? debug.get().brightness : 1;
   }
 
-  attach(hero: Rig) {
+  attach(hero: Rig, classId: ClassId) {
     this.looping = this.held = false;
     this.target = null;
+    switchClass(classId);
     hero.tempo = tempo; // what is set plays in every mode
     debug.set({
       clips: hero.clipNames.sort(),

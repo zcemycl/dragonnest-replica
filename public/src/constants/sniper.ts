@@ -1,7 +1,7 @@
 /**
  * Sniper Stand: she holds one spot, feet planted in a long lunge, until her arrows are spent. Every shot goes back and forth:
  * her weight starts on the left leg and goes back onto the right one as she draws, stays for the release, then comes forward again (art: archer01/draw.py, "Sniper stand"
- * and "Sniper shot"; the arms are the plain shot's, laid over it). How many arrows and their damage: the skill's step.
+ * and "Sniper shot"; the arms are the plain shot's, laid over it). How many arrows: the skill's step.
  */
 export const SNIPER = {
   /** Waiting with her weight on the left leg, and one shot, as long as the plain one. */

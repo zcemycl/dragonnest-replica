@@ -1,5 +1,5 @@
 import { MONSTERS } from "@/constants";
-import { useHud } from "@/game";
+import { classById, useHud } from "@/game";
 import { useDebug, useDebugPanel } from "@/hooks";
 import { Choice } from "./Choice";
 import { PanelButton } from "./controls";
@@ -9,11 +9,15 @@ const WARD = [
   ["On", true],
 ] as const;
 
-/** What stands against him, and whether his ward is up. */
+/** What stands against the hero; and for a class with a ward, whether it is up. */
 export function Monsters() {
   const { game } = useDebugPanel(),
     moving = useDebug((s) => s.monstersMove),
     ward = useHud((s) => s.ward > 0),
+    classId = useDebug((s) => s.classId),
+    canWard = classById(classId).skills.some((s) =>
+      s.steps.some((k) => k.kind === "ward"),
+    ),
     tools = game.debugTools;
   return (
     <div className="flex flex-col gap-1.5 border-t border-bone/15 pt-2">
@@ -42,17 +46,19 @@ export function Monsters() {
           Clear all
         </PanelButton>
       </div>
-      <Choice
-        label="Ward"
-        value={ward}
-        options={WARD}
-        hint={
-          ward
-            ? "Parries every hit; a parry cuts the move you are in."
-            : undefined
-        }
-        onChange={(on) => game.setWard(on)}
-      />
+      {canWard && (
+        <Choice
+          label="Ward"
+          value={ward}
+          options={WARD}
+          hint={
+            ward
+              ? "Parries every hit; a parry cuts the move you are in."
+              : undefined
+          }
+          onChange={(on) => game.setWard(on)}
+        />
+      )}
     </div>
   );
 }

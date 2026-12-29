@@ -4,7 +4,6 @@ import { T } from "./class-tints";
 export const CLERIC: ClassDef = {
   id: "cleric",
   name: "Cleric",
-  ranged: false,
   weapon: "mace",
   tint: T.gold,
   model: "models/cleric.glb",
@@ -35,7 +34,6 @@ export const CLERIC: ClassDef = {
         {
           kind: "charge",
           at: 0.15,
-          dmg: 0,
           len: 8,
           dur: 0.7,
         },
@@ -52,7 +50,6 @@ export const CLERIC: ClassDef = {
         {
           kind: "cross",
           at: 1.0,
-          dmg: 0,
           r: 3.4,
           len: 8,
         },
@@ -65,7 +62,7 @@ export const CLERIC: ClassDef = {
       cd: 20,
       tint: T.azure,
       anim: "S09_Beacon",
-      steps: [{ kind: "ward", at: 0.28, dmg: 0, n: 10, dur: 30 }],
+      steps: [{ kind: "ward", at: 0.28, n: 10, dur: 30 }],
     },
     {
       name: "Thunder Leap",
@@ -78,7 +75,6 @@ export const CLERIC: ClassDef = {
         {
           kind: "leap",
           at: 0.1,
-          dmg: 0,
           r: 5.5,
           len: 6,
         },
@@ -95,7 +91,6 @@ export const CLERIC: ClassDef = {
         {
           kind: "sanctum",
           at: 0.75,
-          dmg: 0,
           r: 4.5,
           dur: 5,
         },
@@ -112,7 +107,6 @@ export const CLERIC: ClassDef = {
         {
           kind: "channel",
           at: 0.25,
-          dmg: 0,
           r: 0.8,
           dur: 3,
           min: 0.4,
@@ -131,7 +125,6 @@ export const CLERIC: ClassDef = {
         {
           kind: "beacon",
           at: 0.28,
-          dmg: 0,
           r: 5,
           heal: 250,
         },
@@ -143,7 +136,7 @@ export const CLERIC: ClassDef = {
       desc: "Raise the shield before your face and lean in behind it for 5 s: walk with WASD while every hit lands on the shield for no damage.",
       cd: 15,
       tint: T.azure,
-      steps: [{ kind: "guard", at: 0.05, dmg: 0, dur: 5 }],
+      steps: [{ kind: "guard", at: 0.05, dur: 5 }],
     },
     {
       name: "Lightning Blast",
@@ -152,7 +145,7 @@ export const CLERIC: ClassDef = {
       cd: 10,
       tint: T.ice,
       anim: "LightningBlast",
-      steps: [{ kind: "fan", at: 0.82, dmg: 0, r: 9 }],
+      steps: [{ kind: "fan", at: 0.82, r: 9 }],
     }, // the twist that lets it go is frames 23-27 of 50
     {
       name: "Lightning Explosion",
@@ -161,7 +154,7 @@ export const CLERIC: ClassDef = {
       cd: 12,
       tint: T.ice,
       anim: "LightningExplosion",
-      steps: [{ kind: "explode", at: 0.72, dmg: 0, r: 4, len: 2.5 }],
+      steps: [{ kind: "explode", at: 0.72, r: 4, len: 2.5 }],
     }, // the shield is up at frame 12 of 46, the arm straight ahead at 22, and it bursts at 23
   ],
 };

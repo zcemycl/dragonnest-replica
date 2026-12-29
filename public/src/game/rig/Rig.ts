@@ -57,7 +57,6 @@ export class Rig {
   hold = false;
   phase = Math.random() * 9;
   heading = 0;
-  axis = new THREE.Vector3();
   clip: string | null = null;
   guard = false;
   stance: string | null = null;
@@ -70,16 +69,32 @@ export class Rig {
     buildRig(this, spec);
   }
 
+  /** Pitches the drawn body about a height on it (degrees, nose down is positive) and lowers it, over what the clip does. */
+  lean(deg = 0, at = 0, drop = 0) {
+    const a = THREE.MathUtils.degToRad(deg),
+      s = this.body.scale.y,
+      h = at * s;
+    this.body.rotation.x = a;
+    this.body.position.set(
+      0,
+      h * (1 - Math.cos(a)) - drop * s,
+      -h * Math.sin(a),
+    );
+  }
+
   play(a: Action, dur: number, hold = false, heading = 0) {
+    this.lean();
     return play(this, a, dur, hold, heading);
   }
   skill(clip: string, dur: number, key = clip) {
+    this.lean();
     return skill(this, clip, dur, key);
   }
   scrub(k: number) {
     return scrub(this, k);
   }
   stop() {
+    this.lean();
     return stop(this);
   }
   get playing() {

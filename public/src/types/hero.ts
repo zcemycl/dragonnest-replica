@@ -4,21 +4,8 @@ export type Tint = readonly [number, number, number];
 export type ClassId = "cleric" | "archer";
 
 export type StepKind =
-  | "spin"
   | "charge"
   | "leap"
-  | "waves"
-  | "beam"
-  | "meteor"
-  | "nova"
-  | "vortex"
-  | "volley"
-  | "roller"
-  | "flurry"
-  | "pillars"
-  | "tornado"
-  | "finisher"
-  | "blow"
   | "cross"
   | "fan"
   | "explode"
@@ -35,23 +22,13 @@ export type StepKind =
   | "soar"
   | "flipkick";
 
-/** What falling, flying or rolling things look like. */
-export type Missile =
-  | "rock"
-  | "ice"
-  | "arrow"
-  | "sword"
-  | "orb"
-  | "rocket"
-  | "duck"
-  | "gear"
-  | "lance";
+/** What flying and falling things look like. */
+export type Missile = "rock" | "arrow" | "orb";
 
 export interface Step {
   kind: StepKind;
   /** Seconds after the cast begins. */
   at?: number;
-  dmg: number;
   /** Number of hits or projectiles. */
   n?: number;
   /** Radius in metres. */
@@ -59,17 +36,10 @@ export interface Step {
   dur?: number;
   /** Travel distance in metres. */
   len?: number;
-  launch?: number;
-  /** How hard each hit lands: 1 light, 2 hard, 3 crushing. Decides what big foes do (see Foe.hit); worked out from launch and push when left out. */
-  power?: 1 | 2 | 3;
-  /** Seconds between the step and its blast, where the kind has a wind-up (nova: 0.14 by default). */
-  lag?: number;
   /** channel: the beam runs while the skill's key is held, at least `min` and at most `dur` seconds. */
   min?: number;
   /** beacon: health given back to the caster. */
   heal?: number;
-  missile?: Missile;
-  tint?: Tint;
 }
 
 export interface Skill {
@@ -140,7 +110,6 @@ export interface ClassDef {
   id: ClassId;
   name: string;
   blurb: string;
-  ranged: boolean;
   weapon: WeaponKind;
   tint: Tint;
   look: Look;
@@ -156,8 +125,6 @@ export interface ClassDef {
   skills: Skill[];
   /** What the rows of the bar are called, where Z switches between them. */
   modes?: string[];
-  /** The awakening on R, if the class has one. */
-  awakening?: Skill;
 }
 
 export type TreeKind = "oak" | "amber" | "dead" | "pine" | "blossom";

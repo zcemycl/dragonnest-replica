@@ -14,19 +14,12 @@ export const AERIAL_STEP = {
   hop: 0.25,
   /** The most seconds the folded pose is held on the way down. */
   hold: 12,
-  /**
-   * The side of the step's hit box, a cube (m). A foe in the air is stepped on only if its body reaches into the box's footprint
-   * round her, at any height; others go up with it only if they reach into the cube round it. None further off is drawn in.
-   */
-  box: 1,
   /** Where her toes go: this much of the foe's scale above where it is. In the clip they are `toe` metres under her own floor. */
   head: 1.6,
   toe: 0.09,
   /** Metres higher each tread is than the one before, at least; and how far the leap bows above that. */
   climb: 1,
   arc: 0.6,
-  /** The speed up (m/s) the tread gives the foe, and the one it gives her: less for it, so it stays under her. */
-  lift: 5,
+  /** The speed up (m/s) the tread gives her: less than it gives the foe, so it stays under her. */
   rise: 7.5,
-  dmg: 40,
 } as const;

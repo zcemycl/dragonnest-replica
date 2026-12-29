@@ -1,64 +1,9 @@
-import {
-  ARENAS,
-  MOUSE_MAX,
-  hud,
-  setMouse,
-  sfx,
-  useHud,
-  type Game,
-} from "@/game";
-import { GoldButton, clock } from "./bits";
-
-const Sheet = ({ children }: { children: React.ReactNode }) => (
-  <div className="absolute inset-0 grid place-items-center overflow-y-auto bg-ink/70 p-6">
-    <div className="flex animate-rise flex-col items-center gap-7 text-center">
-      {children}
-    </div>
-  </div>
-);
-
-const VOLUMES = [
-  ["music", "Music"],
-  ["hero", "Your voice"],
-  ["foe", "Monster voices"],
-] as const;
-
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  onChange: (n: number) => void;
-}) {
-  return (
-    <label className="mt-3 text-left text-white">
-      <span className="flex justify-between">
-        <span>{label}</span>
-        <span className="font-bold tabular-nums">{value}</span>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="mt-2 w-full cursor-pointer accent-gold"
-      />
-    </label>
-  );
-}
+import { ARENAS, useHud, type Game } from "@/game";
+import { GoldButton, Sheet, clock } from "./bits";
+import { SettingSliders, SoundToggle } from "./SettingControls";
 
 export function Pause({ game }: { game: Game }) {
-  const muted = useHud((s) => s.muted),
-    mouse = useHud((s) => s.mouse),
-    volumes = useHud((s) => s.volumes),
-    practice = useHud((s) => s.practice);
+  const practice = useHud((s) => s.practice);
   return (
     <Sheet>
       <h2 className="gilded text-5xl md:text-7xl">Paused</h2>
@@ -66,35 +11,11 @@ export function Pause({ game }: { game: Game }) {
         <GoldButton autoFocus onClick={() => game.setPaused(false)}>
           {practice ? "Back to the preview" : "Keep fighting"}
         </GoldButton>
-        <GoldButton
-          quiet
-          onClick={() => {
-            sfx.setMuted(!muted);
-            hud.set({ muted: !muted });
-          }}
-        >
-          {muted ? "Turn sound on" : "Turn sound off"}
-        </GoldButton>
+        <SoundToggle />
         <GoldButton quiet onClick={() => game.toSelect()}>
           Choose another class
         </GoldButton>
-        <Slider
-          label="Turn speed"
-          min={1}
-          max={MOUSE_MAX}
-          value={mouse}
-          onChange={setMouse}
-        />
-        {VOLUMES.map(([kind, label]) => (
-          <Slider
-            key={kind}
-            label={label}
-            min={0}
-            max={100}
-            value={volumes[kind]}
-            onChange={(n) => sfx.setVolume(kind, n)}
-          />
-        ))}
+        <SettingSliders />
       </div>
     </Sheet>
   );

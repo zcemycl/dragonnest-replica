@@ -1,19 +1,14 @@
 import { hud } from "../store";
 import { DebugTools } from "../debug-tools";
 import { GameHost } from "./host";
-import { heroAlive, hitGhosts } from "./fn-3";
-import { laidFrom } from "./fn-4";
-import {
-  clearFoes,
-  clearMove,
-  dropDebugFoe,
-  perform,
-  seek,
-  settled,
-} from "./fn-16";
-import { xrayBodies } from "./fn-15";
-import { frame } from "./fn-23";
-import { enterLab, lockPointer, resize } from "./fn-27";
+import { hitGhosts } from "./combat/follow";
+import { heroAlive } from "./core/state";
+import { laidFrom } from "./combat/hits";
+import { clearFoes, dropDebugFoe } from "./moves/debug-foe";
+import { clearMove, perform, seek, settled } from "./moves/debug";
+import { xrayBodies } from "./combat/xray";
+import { frame } from "./core/loop";
+import { enterLab, lockPointer, resize } from "./core/lab";
 
 export function createHost(canvas: HTMLCanvasElement): GameHost {
   const self = new GameHost();
