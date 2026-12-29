@@ -46,7 +46,7 @@ flowchart TB
     pages --> me
 ```
 
-The agent does not make the art or sound itself. It writes a script holding the prompts and seeds, runs it in that model's own Python environment, trims or converts the output, and wires it into the game. Uploads to S3 (`aws s3 sync`) happen when I ask.
+The agent does not make the art or sound itself. It writes a script holding the prompts and seeds, runs it in that model's own Python environment, trims or converts the output, and wires it into the game. Uploads to S3 happen when I ask: models go through `python3 scripts/upload_models.py <file.glb>`, which caches them in the browser and records each one's version in `public/src/constants/model-versions.ts` (commit it and deploy).
 
 ### Lessons
 

@@ -1,4 +1,5 @@
 import { DEVICE } from "../utils/device"; // relative: vite.config reads this file
+import { MODEL_HASHES } from "./model-versions";
 
 /** Public HTTPS origin for the Christmas vibe-test bucket. GLBs, WebPs, and audio stay there, not in git. */
 export const CHRISTMAS_S3_ORIGIN =
@@ -19,7 +20,10 @@ export const CHRISTMAS_VFX_FILES = {
   warn: "warn-dZFM9l_X.webp",
 } as const;
 
-/** Raise it when a model changes, so browsers drop their old copy. */
+/**
+ * The `?v=` of a model that scripts/upload_models.py has not uploaded. The script gives each one
+ * its own, from its contents.
+ */
 const MODELS_VERSION = 44;
 
 const LOCAL_MODELS_BASE = "/models/";
@@ -38,14 +42,22 @@ function forDevice(file: string) {
   return DEVICE === "phone" ? file.replace(/\.glb$/, "-low.glb") : file;
 }
 
+function versioned(file: string) {
+  return `${file}?v=${MODEL_HASHES[file] ?? MODELS_VERSION}`;
+}
+
 /** The full model behind a phone's URL, to fall back on where no low copy is. */
 export function fullUrl(url: string) {
-  return url.replace(/-low\.glb(?=\?|$)/, ".glb");
+  return url.replace(
+    /([\w.-]+)-low\.glb(\?v=\w+)?$/,
+    (_, name: string, v?: string) =>
+      v ? versioned(`${name}.glb`) : `${name}.glb`,
+  );
 }
 
 /** Resolve a `models/*.glb` path to the Christmas bucket, or the local Vite proxy. */
 export function modelUrl(path: string): string {
-  const file = `${forDevice(path.replace(/^models\//, ""))}?v=${MODELS_VERSION}`;
+  const file = versioned(forDevice(path.replace(/^models\//, "")));
   if (isLocalHost()) return `${LOCAL_MODELS_BASE}${file}`;
   return `${CHRISTMAS_S3_ORIGIN}/${CHRISTMAS_MODELS_PREFIX}${file}`;
 }
