@@ -164,6 +164,8 @@ export class GameHost {
   tap: { code: string; at: number } | null = null;
   stick: { x: number; z: number } | null = null;
   practice = false;
+  /** Scene preview: walking the arena in first person. */
+  scene = false;
   orb = {
     yaw: 0,
     pitch: 0.22,

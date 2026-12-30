@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ClassId, FightMode } from "@/types";
 
 export type UiIconName =
-  ClassId | FightMode | "settings" | "preview" | "debug" | "enter";
+  ClassId | FightMode | "settings" | "preview" | "scene" | "debug" | "enter";
 
 const PATHS: Record<UiIconName, ReactNode> = {
   // a mace
@@ -51,6 +51,13 @@ const PATHS: Record<UiIconName, ReactNode> = {
     </>
   ),
   // a bug
+  // a land of hills under the sun
+  scene: (
+    <>
+      <path d="m3 19 6-9 4 6 3-4 5 7z" />
+      <circle cx="17" cy="6" r="2" />
+    </>
+  ),
   debug: (
     <>
       <rect x="8" y="8" width="8" height="12" rx="4" />

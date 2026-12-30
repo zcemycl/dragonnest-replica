@@ -129,3 +129,4 @@ export {
 export { T } from "./class-tints";
 export { CLERIC } from "./cleric";
 export { ARCHER } from "./archer";
+export * from "./scene";

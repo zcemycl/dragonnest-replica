@@ -45,6 +45,7 @@ export function begin(
   hud.set({ fight });
   clearRun(self);
   self.practice = practice;
+  self.scene = mode === "scene";
   self.debugTools.on = mode === "debug";
   self.pace = 1;
   hud.set({
@@ -57,6 +58,7 @@ export function begin(
     level,
     paused: false,
     practice,
+    scene: self.scene,
     pace: 1,
     debug: debugMode(self),
     load: 0,

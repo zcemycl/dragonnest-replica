@@ -29,6 +29,7 @@ import {
 } from "./play/core/touch";
 import { cast } from "./play/moves/cast";
 import { tick } from "./play/core/loop";
+import { toggleSceneAttack } from "./play/core/scene";
 
 export class Game {
   readonly host: GameHost;
@@ -127,6 +128,9 @@ export class Game {
   }
   flipPage() {
     return flipPage(this.host);
+  }
+  toggleSceneAttack() {
+    return toggleSceneAttack(this.host);
   }
   cast(slot: number) {
     return cast(this.host, slot);

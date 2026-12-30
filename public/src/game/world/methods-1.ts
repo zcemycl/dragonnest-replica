@@ -141,11 +141,12 @@ function clearView(self: World, focus: THREE.Vector3, camera: THREE.Vector3) {
     len = dx * dx + dz * dz || 1;
   for (const c of self.occluders) {
     if (c.box) {
-      c.o.visible = !inTheWay(c.o, c.box, focus, camera);
+      c.o.visible = self.openView || !inTheWay(c.o, c.box, focus, camera);
       continue;
     }
     const k = clamp(((c.x - camera.x) * dx + (c.z - camera.z) * dz) / len);
     const clear =
+      self.openView ||
       Math.hypot(camera.x + dx * k - c.x, camera.z + dz * k - c.z) > c.r;
     if (!c.fade) {
       c.o.visible = clear;

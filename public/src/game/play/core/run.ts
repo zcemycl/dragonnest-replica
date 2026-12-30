@@ -2,6 +2,7 @@ import { ARENAS } from "../../arenas";
 import { endGuard, endSniper, endWard } from "../combat/buffs";
 import { BOUNDS } from "../../world";
 import { enterLab, lockPointer } from "./lab";
+import { enterScene } from "./scene";
 import { debugMode, orbiting } from "./state";
 import { maxHp, wavesOf } from "./waves";
 import type { GameHost } from "../host";
@@ -21,6 +22,21 @@ export function enter(self: GameHost) {
   self.waveDelay = 0.9;
   self.ended = false;
   BOUNDS.gate = Infinity;
+  self.world.openView = self.scene;
+  if (self.scene) {
+    enterScene(self);
+    hud.set({
+      sceneAttack: false,
+      hurt: 0,
+      phase: "play",
+      wave: 0,
+      waves: 0,
+      boss: null,
+      notice: { id: ++self.ids, text: a.name, sub: a.sub },
+    });
+    lockPointer(self);
+    return;
+  }
   if (self.practice) {
     self.heroPos.set(0, 0, 0);
     self.camAt.set(0, 1.3, 0);
@@ -69,9 +85,9 @@ export function enter(self: GameHost) {
 
 export function toSelect(self: GameHost) {
   clearRun(self);
-  self.practice = false;
+  self.practice = self.scene = false;
   self.debugTools.end();
-  hud.set({ practice: false, debug: false });
+  hud.set({ practice: false, scene: false, debug: false });
   self.stage.rest();
   document.exitPointerLock?.();
   hud.set({

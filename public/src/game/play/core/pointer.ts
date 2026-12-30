@@ -8,6 +8,7 @@ import { faceView, orbitBy, panBy, turnView } from "./camera";
 import type { Listen } from "./input";
 import { lockPointer } from "./lab";
 import { setPaused } from "./run";
+import { lookBy } from "./scene";
 import { debugMode, frozen, orbiting, playing } from "./state";
 import type { GameHost } from "../host";
 import { press } from "../moves/attack";
@@ -26,6 +27,11 @@ export function listenPointer(self: GameHost, on: Listen) {
   });
   on(self.canvas, "mousedown", (e) => {
     if (!playing(self)) return;
+    if (self.scene) {
+      self.drag = true; // looks about where the pointer cannot be locked
+      if (document.pointerLockElement !== self.canvas) lockPointer(self);
+      return;
+    }
     if (e.button === 2 && (askSpin(self) || askSnipe(self))) return;
     if (orbiting(self)) {
       self.drag = true;
@@ -53,6 +59,10 @@ export function listenPointer(self: GameHost, on: Listen) {
     }
   });
   on(window, "mouseup", (e) => {
+    if (self.scene) {
+      self.drag = false;
+      return;
+    }
     if (orbiting(self)) {
       if (
         self.drag &&
@@ -91,6 +101,7 @@ export function listenPointer(self: GameHost, on: Listen) {
       return;
     const dx = clamp(e.movementX, -160, 160),
       dy = clamp(e.movementY, -160, 160);
+    if (self.scene) return lookBy(self, dx, dy, hud.get().mouse * MOUSE_STEP);
     if (orbiting(self)) {
       if (self.orb.drag === "pan") panBy(self, dx, dy);
       else orbitBy(self, dx, dy);

@@ -73,6 +73,14 @@ export function Footer({
           <GoldButton
             quiet
             className="flex items-center justify-center gap-2"
+            onClick={() => game.begin(id, arena, 0, "scene", fight)}
+          >
+            <UiIcon name="scene" />
+            Scene preview
+          </GoldButton>
+          <GoldButton
+            quiet
+            className="flex items-center justify-center gap-2"
             onClick={() => game.begin(id, arena, 0, "practice", fight)}
           >
             <UiIcon name="preview" />

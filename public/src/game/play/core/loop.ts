@@ -2,6 +2,7 @@ import { EXPOSURE } from "../constants";
 import { moveCamera, orbitCamera } from "./camera";
 import { resize } from "./lab";
 import { drawOverlay, pushHud } from "./overlay";
+import { sceneCamera, stepScene } from "./scene";
 import { simulate } from "./simulate";
 import { frozen, orbiting } from "./state";
 import type { GameHost } from "../host";
@@ -51,6 +52,18 @@ export function tick(self: GameHost, real: number) {
     self.overlay.clearRect(0, 0, self.w, self.h);
     self.center.set(0.5, 0.45);
     self.post.render(real, self.center);
+    return;
+  }
+  if (self.scene) {
+    const dt = s.paused ? 0 : real;
+    if (dt) {
+      stepScene(self, dt);
+      self.world.update(dt, self.heroPos, self.camera.position);
+      sceneCamera(self, dt);
+    }
+    self.overlay.clearRect(0, 0, self.w, self.h);
+    self.post.setScene(self.world.scene, self.camera);
+    self.post.render(dt, self.center);
     return;
   }
   if (!s.paused) {

@@ -87,6 +87,7 @@ export function wavesOf(arena: { mist?: boolean }) {
 }
 
 export function summonAdds(self: GameHost, n: number) {
+  if (self.scene) return; // the preview shows only those already standing there
   spawn(self, pack(self, Array(n).fill("grunt")));
 }
 
