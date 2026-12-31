@@ -28,6 +28,7 @@ export function listenPointer(self: GameHost, on: Listen) {
   on(self.canvas, "mousedown", (e) => {
     if (!playing(self)) return;
     if (self.scene) {
+      if (hud.get().sceneMap) return; // the map's own (scene-map.ts)
       self.drag = true; // looks about where the pointer cannot be locked
       if (document.pointerLockElement !== self.canvas) lockPointer(self);
       return;
@@ -101,6 +102,7 @@ export function listenPointer(self: GameHost, on: Listen) {
       return;
     const dx = clamp(e.movementX, -160, 160),
       dy = clamp(e.movementY, -160, 160);
+    if (self.scene && hud.get().sceneMap) return;
     if (self.scene) return lookBy(self, dx, dy, hud.get().mouse * MOUSE_STEP);
     if (orbiting(self)) {
       if (self.orb.drag === "pan") panBy(self, dx, dy);
@@ -112,6 +114,7 @@ export function listenPointer(self: GameHost, on: Listen) {
     tiltView(self, dx, dy, e.timeStamp);
   });
   on(self.canvas, "wheel", (e) => {
+    if (hud.get().sceneMap) return;
     if (playing(self) && orbiting(self)) {
       self.orb.dist = clamp(
         self.orb.dist * Math.exp(e.deltaY * 0.0012),
@@ -128,7 +131,8 @@ export function listenPointer(self: GameHost, on: Listen) {
       was = hud.get().locked;
     hud.set({ locked });
     if (locked && self.debugTools.lab) document.exitPointerLock?.();
-    if (!was || locked || !playing(self) || self.ended) return;
+    if (!was || locked || !playing(self) || self.ended || hud.get().sceneMap)
+      return;
     if (debugMode(self)) self.debugTools.showPanel();
     else setPaused(self, true);
   };

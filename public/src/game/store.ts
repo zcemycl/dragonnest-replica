@@ -50,6 +50,12 @@ export interface Hud {
   scene: boolean;
   /** Whether the scene preview's monsters attack you; nobody loses health. */
   sceneAttack: boolean;
+  /** Scene preview: seen from behind rather than through the eyes. */
+  sceneThird: boolean;
+  /** Scene preview: the X-ray view from above. */
+  sceneMap: boolean;
+  /** Scene preview's map: whether what you cannot see is removed. */
+  sceneCull: boolean;
   pace: number;
   /** Debug mode: nobody's health changes, no cooldowns, and the debug panel (\`) tunes the hero's animation. */
   debug: boolean;
@@ -162,6 +168,9 @@ let state: Hud = {
   practice: false,
   scene: false,
   sceneAttack: false,
+  sceneThird: false,
+  sceneMap: false,
+  sceneCull: true,
   pace: 1,
   debug: false,
   costume: "",

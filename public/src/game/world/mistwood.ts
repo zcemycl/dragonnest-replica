@@ -105,7 +105,8 @@ function plant(self: World, R: Rand) {
   for (const g of stretches.values()) self.scene.add(g);
   self.follow.push((focus) => {
     for (const [at, g] of stretches)
-      g.visible = Math.abs((at + 0.5) * STRETCH - focus.z) < SIGHT;
+      g.visible =
+        self.mapView || Math.abs((at + 0.5) * STRETCH - focus.z) < SIGHT;
   });
 }
 
@@ -119,7 +120,7 @@ function seeThrough(self: World, o: THREE.Object3D, x: number, z: number) {
     own.push(n.material);
   });
   self.follow.push((focus) => {
-    const close = Math.hypot(focus.x - x, focus.z - z) < 13;
+    const close = self.mapView || Math.hypot(focus.x - x, focus.z - z) < 13;
     for (const m of own) {
       if (m.transparent !== close) m.needsUpdate = true;
       m.transparent = close;

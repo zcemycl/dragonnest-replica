@@ -7,7 +7,9 @@ import { nextPace, nextView, toggleFreeze } from "./lab";
 import { setPaused } from "./run";
 import { orbiting, playing } from "./state";
 import { flipPage } from "./touch";
-import { toggleSceneAttack } from "./scene";
+import { toggleSceneAttack, toggleSceneView } from "./scene";
+import { toggleSceneMap } from "./scene-map";
+import { toggleSceneCull } from "./scene-cull";
 import type { GameHost } from "../host";
 import { cast } from "../moves/cast";
 import { may } from "../moves/debug";
@@ -46,8 +48,11 @@ export function listenKeys(self: GameHost, on: Listen) {
     self.keys.add(e.code);
     if (e.repeat) return;
     if (self.scene) {
-      // the scene preview only walks, and lets the monsters loose
+      // the scene preview only walks and looks, and lets the monsters loose
       if (e.code === "KeyF") toggleSceneAttack(self);
+      if (e.code === "KeyV") toggleSceneView(self);
+      if (e.code === "KeyM") toggleSceneMap(self);
+      if (e.code === "KeyC") toggleSceneCull(self);
       return;
     }
     if (held(self) !== null) self.debugTools.resume();

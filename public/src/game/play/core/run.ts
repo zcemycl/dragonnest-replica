@@ -3,6 +3,7 @@ import { endGuard, endSniper, endWard } from "../combat/buffs";
 import { BOUNDS } from "../../world";
 import { enterLab, lockPointer } from "./lab";
 import { enterScene } from "./scene";
+import { closeXray } from "./scene-xray";
 import { debugMode, orbiting } from "./state";
 import { maxHp, wavesOf } from "./waves";
 import type { GameHost } from "../host";
@@ -25,8 +26,12 @@ export function enter(self: GameHost) {
   self.world.openView = self.scene;
   if (self.scene) {
     enterScene(self);
+    self.perf.points = [];
     hud.set({
       sceneAttack: false,
+      sceneThird: false,
+      sceneMap: false,
+      sceneCull: true,
       hurt: 0,
       phase: "play",
       wave: 0,
@@ -87,7 +92,7 @@ export function toSelect(self: GameHost) {
   clearRun(self);
   self.practice = self.scene = false;
   self.debugTools.end();
-  hud.set({ practice: false, scene: false, debug: false });
+  hud.set({ practice: false, scene: false, sceneMap: false, debug: false });
   self.stage.rest();
   document.exitPointerLock?.();
   hud.set({
@@ -110,6 +115,7 @@ export function setPaused(self: GameHost, p: boolean) {
 }
 
 export function clearRun(self: GameHost) {
+  closeXray(self);
   self.carried.release();
   for (const f of self.foes) {
     f.rig.root.removeFromParent();
