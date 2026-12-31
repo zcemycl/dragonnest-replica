@@ -51,8 +51,6 @@ export const SCENE_MAP = {
   steepest: 1.5,
   /** radians of turn to a pixel dragged */
   turn: 0.006,
-  /** how solid the scenery stays, so you can see the ground through it */
-  fade: 0.55,
   /** the side map: its width in pixels, and the ground it shows as [x from, x to, z from, z to] */
   width: 250,
   trail: [-46, 48, -24, 268],

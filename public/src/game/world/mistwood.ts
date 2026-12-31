@@ -6,13 +6,14 @@ import { World } from "./World";
 import { cover, type Cover } from "./cover";
 import { fogBanks } from "./fog-banks";
 import { TRAIL, ZONES, outOfTrail } from "./level";
+import { byCell } from "./chunks";
 import { SOLIDS } from "./solids";
 
 type Rand = (a: number, b: number) => number;
 
-/** Trees are drawn in stretches of the trail this long, so what the fog hides costs nothing. */
-const STRETCH = 30;
-/** Stretches farther than this from the view are not drawn. */
+/** Trees are drawn in cells this wide, so what is off screen or hidden by fog costs nothing. */
+const CELL = 30;
+/** Cells farther than this up or down the trail from the view are not drawn. */
 const SIGHT = 75;
 
 /** [prop, height m, how many, nearest and farthest metres off the walkable ground] */
@@ -57,15 +58,15 @@ function put(
   return o;
 }
 
-/** The forest: scattered off the trail, one draw call for each kind in each stretch. */
+/** The forest: scattered off the trail, one draw call for each kind in each cell of the ground. */
 function plant(self: World, R: Rand) {
-  const stretches = new Map<number, THREE.Group>(),
+  const cells = new Map<string, { z: number; group: THREE.Group }>(),
     up = new THREE.Vector3(0, 1, 0);
   for (const [id, tall, count, from, to] of WOOD) {
     const src = cloneProp(id, tall);
     if (!src) continue;
     src.updateMatrixWorld(true);
-    const places = new Map<number, THREE.Matrix4[]>();
+    const places: THREE.Matrix4[] = [];
     // tried until enough stand in the band, with a limit in case it is too thin
     for (let i = 0, n = 0; n < count && i < count * 40; i++) {
       const x = R(-48, 50),
@@ -73,21 +74,17 @@ function plant(self: World, R: Rand) {
         out = outOfTrail(x, z);
       if (out < from || out > to) continue;
       n++;
-      const k = R(0.75, 1.3),
-        at = Math.floor(z / STRETCH);
-      if (!places.has(at)) places.set(at, []);
-      places
-        .get(at)!
-        .push(
-          new THREE.Matrix4().compose(
-            new THREE.Vector3(x, self.height(x, z) - 0.15, z),
-            new THREE.Quaternion().setFromAxisAngle(up, R(0, TAU)),
-            new THREE.Vector3(k, k, k),
-          ),
-        );
+      const k = R(0.75, 1.3);
+      places.push(
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(x, self.height(x, z) - 0.15, z),
+          new THREE.Quaternion().setFromAxisAngle(up, R(0, TAU)),
+          new THREE.Vector3(k, k, k),
+        ),
+      );
     }
-    for (const [at, list] of places) {
-      if (!stretches.has(at)) stretches.set(at, new THREE.Group());
+    for (const [key, { z, list }] of byCell(places, CELL)) {
+      if (!cells.has(key)) cells.set(key, { z, group: new THREE.Group() });
       src.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         const im = new THREE.InstancedMesh(o.geometry, o.material, list.length),
@@ -98,15 +95,14 @@ function plant(self: World, R: Rand) {
         im.computeBoundingSphere();
         im.userData.shared = true;
         im.receiveShadow = true;
-        stretches.get(at)!.add(im);
+        cells.get(key)!.group.add(im);
       });
     }
   }
-  for (const g of stretches.values()) self.scene.add(g);
+  for (const { group } of cells.values()) self.scene.add(group);
   self.follow.push((focus) => {
-    for (const [at, g] of stretches)
-      g.visible =
-        self.mapView || Math.abs((at + 0.5) * STRETCH - focus.z) < SIGHT;
+    for (const { z, group } of cells.values())
+      group.visible = self.mapView || Math.abs(z - focus.z) < SIGHT;
   });
 }
 
@@ -120,7 +116,7 @@ function seeThrough(self: World, o: THREE.Object3D, x: number, z: number) {
     own.push(n.material);
   });
   self.follow.push((focus) => {
-    const close = self.mapView || Math.hypot(focus.x - x, focus.z - z) < 13;
+    const close = Math.hypot(focus.x - x, focus.z - z) < 13;
     for (const m of own) {
       if (m.transparent !== close) m.needsUpdate = true;
       m.transparent = close;

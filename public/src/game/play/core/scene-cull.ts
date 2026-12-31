@@ -54,9 +54,15 @@ function batch(im: THREE.InstancedMesh) {
     const e = m.elements;
     return [e[12], e[14], radius * m.getMaxScaleOnAxis()];
   });
+  // a circle round the whole cell
+  const { center, radius: across } = new THREE.Box3()
+    .setFromPoints(spots.map(([x, z]) => new THREE.Vector3(x, 0, z)))
+    .getBoundingSphere(new THREE.Sphere());
+  const round = across + Math.max(0, ...spots.map((s) => s[2]));
   const write = (w: Wedge | null) => {
     let n = 0;
-    for (let i = 0; i < count; i++) {
+    const out = w && !seen(w, center.x, center.z, round);
+    for (let i = 0; !out && i < count; i++) {
       const s = spots[i];
       if (w && !seen(w, s[0], s[1], s[2])) continue;
       for (let j = 0; j < 16; j++) matrices[n * 16 + j] = all[i * 16 + j];

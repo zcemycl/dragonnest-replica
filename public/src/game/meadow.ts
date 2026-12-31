@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { LOBBY } from "@/constants";
 import { clamp, fbm2, seeded, smooth } from "./util";
 import { GLSL_WIND, wind } from "./wind";
+import { cellMeshes } from "./world/chunks";
 
 /** Three grassy rises behind the tree, each higher than the one before: [z, height, width]. */
 const RISES = [
@@ -121,35 +122,34 @@ function ground() {
   return mesh;
 }
 
+/** The meadow's grass is drawn in cells this wide. */
+const CELL = 14;
+
 /** n tufts between these depths (z), thick near the camera, thinner and larger toward the hills. */
 function blades(n: number, from: number, to: number, levels: number[]) {
   const r = seeded(n),
-    im = new THREE.InstancedMesh(
-      tuft(levels),
-      grassy(
+    geometry = tuft(levels),
+    material = grassy(
+      [
         [
-          [
-            "#include <project_vertex>",
-            /* glsl */ `
+          "#include <project_vertex>",
+          /* glsl */ `
             vec4 root=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.), wp=modelMatrix*instanceMatrix*vec4(transformed,1.);
             float k=uv.y, g=gust(root.xz), h=length(instanceMatrix[1].xyz), id=hash(root.xz);
             float bend=(.1+g*.95+sin(uTime*(3.+id*2.5)+id*40.)*(.05+g*.08))*h*k*k;
             wp.xz+=WIND*bend; wp.y-=bend*bend*.42/max(h,.05);
             vG=vec3(k,g,id*.3+fbm(root.xz*.35)*.4);
             vec4 mvPosition=viewMatrix*wp; gl_Position=projectionMatrix*mvPosition;`,
-          ],
         ],
-        /* glsl */ `diffuseColor.rgb=mix(uLow*.62,uHigh,vG.x*(.5+vG.z));
+      ],
+      /* glsl */ `diffuseColor.rgb=mix(uLow*.62,uHigh,vG.x*(.5+vG.z));
         diffuseColor.rgb=mix(diffuseColor.rgb*(.74+.3*vG.y),uCrest,vG.y*vG.y*vG.x*.6);`,
-      ),
-      n,
     ),
-    m = new THREE.Matrix4(),
+    places: THREE.Matrix4[] = [],
     q = new THREE.Quaternion(),
     up = new THREE.Vector3(0, 1, 0),
     v = new THREE.Vector3(),
     s = new THREE.Vector3();
-  let k = 0;
   for (let i = 0; i < n; i++) {
     // the strip widens as the view does
     const z = from - Math.pow(r(), 1.35) * (from - to),
@@ -165,19 +165,18 @@ function blades(n: number, from: number, to: number, levels: number[]) {
       w = (0.85 + r() * 0.5) * (1 + far * 2.6);
     // nothing grows on the camp's cobbles, where it would cross the characters
     if (Math.hypot(x, (z - 2) * 0.7) < 3.2) continue;
-    im.setMatrixAt(
-      k++,
-      m.compose(
+    places.push(
+      new THREE.Matrix4().compose(
         v.set(x, meadowHeight(x, z) - 0.02, z),
         q.setFromAxisAngle(up, r() * 6.28),
         s.set(w, h, w),
       ),
     );
   }
-  im.count = k;
-  im.receiveShadow = true;
-  im.frustumCulled = false;
-  return im;
+  const cells = cellMeshes(geometry, material, places, CELL).map((c) => c.im);
+  // a gust lays the tufts over, past where they stand
+  for (const im of cells) im.boundingSphere!.radius += 1.5;
+  return new THREE.Group().add(...cells);
 }
 
 /** The ground and the grass on it. */

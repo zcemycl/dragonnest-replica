@@ -2,8 +2,8 @@ import * as THREE from "three";
 import type { ArenaDef } from "../types";
 import { TAU, clamp, fbm2, noise2, smooth } from "../util";
 import { World } from "./World";
-import { grassGeometry } from "./helpers-2";
 import { outOfTrail } from "./level";
+import { plantGrass } from "./grass-cells";
 
 export function height(_self: World, x: number, z: number) {
   // the trail is level; the land rises in the woods well off it
@@ -60,13 +60,11 @@ export function addGrass(
         "#include <normal_fragment_begin>\nnormal=normalize(vNormal);",
       );
   };
-  const im = new THREE.InstancedMesh(grassGeometry(), mat, def.grassCount),
-    m = new THREE.Matrix4(),
+  const places: THREE.Matrix4[] = [],
     q = new THREE.Quaternion(),
     up = new THREE.Vector3(0, 1, 0),
     v = new THREE.Vector3(),
     s = new THREE.Vector3();
-  let k = 0;
   for (let i = 0; i < def.grassCount; i++) {
     const an = R(0, TAU),
       d = Math.sqrt(R(0, 1)) * 41;
@@ -92,19 +90,15 @@ export function addGrass(
       continue;
     if (fbm2(x * 0.2 + 5, z * 0.2) < 0.36) continue;
     const h = def.grassHeight * R(0.6, 1.5);
-    im.setMatrixAt(
-      k++,
-      m.compose(
+    places.push(
+      new THREE.Matrix4().compose(
         v.set(x, self.height(x, z), z),
         q.setFromAxisAngle(up, R(0, TAU)),
         s.set(R(0.9, 1.5), h, R(0.9, 1.5)),
       ),
     );
   }
-  im.count = k;
-  im.receiveShadow = true;
-  im.frustumCulled = false;
-  self.scene.add(im);
+  plantGrass(self, places, mat);
 }
 
 /** A camera closer to a background building than this sees little else. */
