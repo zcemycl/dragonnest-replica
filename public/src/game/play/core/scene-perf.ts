@@ -1,8 +1,9 @@
+import { fpsRange } from "@/utils/fps";
 import { hud } from "../../store";
 import type { GameHost } from "../host";
 
 /** Seconds of frames to each point of the graph, and how many points it holds. */
-const EVERY = 0.25,
+const EVERY = 0.1,
   KEEP = 160,
   W = 260,
   H = 70;
@@ -38,7 +39,7 @@ export function drawPerf(self: GameHost) {
     { points, calls, triangles } = self.perf,
     x = 12,
     y = self.h - H - 104,
-    top = Math.max(60, ...points.map((q) => q.fps)),
+    [bottom, top] = fpsRange(points.map((q) => q.fps)),
     fps = points.at(-1)?.fps ?? 0;
   const average = (mode: Mode) => {
     const of = points.filter((q) => q.mode === mode);
@@ -73,15 +74,16 @@ export function drawPerf(self: GameHost) {
     y + 37,
   );
   const gy = y + 45,
-    at = (fps: number) => gy + H - (fps / top) * H;
+    at = (fps: number) => gy + H - ((fps - bottom) / (top - bottom)) * H;
   g.strokeStyle = "rgba(255,255,255,.2)";
   g.lineWidth = 1;
-  for (const mark of [30, 60]) {
+  // the axis fits what the graph now holds, so small dips show
+  for (const mark of [bottom, (bottom + top) / 2, top]) {
     g.beginPath();
     g.moveTo(x + 8, at(mark));
     g.lineTo(x + 8 + W, at(mark));
     g.stroke();
-    g.fillText(`${mark}`, x + W - 8, at(mark) - 2);
+    g.fillText(`${Math.round(mark)}`, x + W - 8, at(mark) - 2);
   }
   g.lineWidth = 2;
   for (let i = 1; i < points.length; i++) {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Game, loadRequired, sfx, useHud } from "@/game";
-import { ClassSelect, Hud, LoadBar, Pause, Results } from "@/ui";
+import { ClassSelect, Fps, Hud, LoadBar, Pause, Results } from "@/ui";
 
 export function App() {
   const canvas = useRef<HTMLCanvasElement>(null),
@@ -91,6 +91,7 @@ export function App() {
       {shown && game && (phase === "clear" || phase === "defeat") && (
         <Results game={game} won={phase === "clear"} />
       )}
+      <Fps />
     </main>
   );
 }
