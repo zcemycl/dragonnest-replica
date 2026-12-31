@@ -71,12 +71,13 @@ export function drawMinimap(self: GameHost) {
   } else dot(0, 0, 25 * f.k, "#2f4236");
   // trees and large props: bright while kept, faint once removed
   const all = !self.cull || self.shown.scenery === self.shown.total;
+  const wedge = viewWedge(self);
   for (const [x, z, r] of self.landmarks)
     dot(
       x,
       z,
       1.6,
-      all || seen(self, x, z, r) ? "#8fd694" : "rgba(143,214,148,.18)",
+      all || seen(wedge, x, z, r) ? "#8fd694" : "rgba(143,214,148,.18)",
     );
   for (const foe of self.foes)
     dot(
@@ -85,7 +86,7 @@ export function drawMinimap(self: GameHost) {
       foe.heavy ? 4 : 2.5,
       foe.rig.root.visible ? SCENE_MAP.dots[foe.kind] : "rgba(255,255,255,.25)",
     );
-  const { eye, half, far } = viewWedge(self);
+  const { eye, half, far } = wedge;
   g.beginPath();
   g.moveTo(...f.at(eye.x, eye.z));
   for (let i = 0; i <= 12; i++) {
