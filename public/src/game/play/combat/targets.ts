@@ -3,7 +3,7 @@ import type { Reach } from "@/types";
 import { LAND } from "../constants";
 import type { GameHost } from "../host";
 import { clamp, forward, wrapAngle } from "../../util";
-import { ARENA_RADIUS } from "../../world";
+import { confine } from "../../world";
 
 export function reach(self: GameHost, range: number) {
   let best = Infinity;
@@ -82,11 +82,6 @@ export function landingAt(self: GameHost, reach: Reach) {
 }
 
 export function inside(_self: GameHost, p: THREE.Vector3, pad = 0.6) {
-  const r = Math.hypot(p.x, p.z),
-    m = ARENA_RADIUS - pad;
-  if (r > m) {
-    p.x *= m / r;
-    p.z *= m / r;
-  }
+  confine(p, pad);
   return p;
 }

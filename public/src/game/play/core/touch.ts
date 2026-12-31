@@ -5,6 +5,7 @@ import { TOUCH_STEP } from "../constants";
 import { tiltView } from "./aim";
 import { faceView, orbitBy, turnView } from "./camera";
 import { nextPace, nextView, toggleFreeze } from "./lab";
+import { lookBy } from "./scene";
 import { frozen, orbiting, playing } from "./state";
 import type { GameHost } from "../host";
 import { press } from "../moves/attack";
@@ -20,6 +21,7 @@ export function setStick(self: GameHost, x: number | null, z = 0) {
 
 export function touchLook(self: GameHost, dx: number, dy: number, now: number) {
   if (!playing(self)) return;
+  if (self.scene) return lookBy(self, dx, dy, hud.get().mouse * TOUCH_STEP);
   if (orbiting(self)) {
     orbitBy(self, dx, dy);
     if (!self.practice) faceView(self);

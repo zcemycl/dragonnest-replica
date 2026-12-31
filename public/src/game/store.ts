@@ -46,6 +46,16 @@ export interface Hud {
   volumes: Volumes;
   /** Skill preview: no foes and a free camera; pace is its slow motion (0 stops the animation). */
   practice: boolean;
+  /** Scene preview: the arena and its monsters seen in first person, nothing to fight. */
+  scene: boolean;
+  /** Whether the scene preview's monsters attack you; nobody loses health. */
+  sceneAttack: boolean;
+  /** Scene preview: seen from behind rather than through the eyes. */
+  sceneThird: boolean;
+  /** Scene preview: the X-ray view from above. */
+  sceneMap: boolean;
+  /** Scene preview's map: whether what you cannot see is removed. */
+  sceneCull: boolean;
   pace: number;
   /** Debug mode: nobody's health changes, no cooldowns, and the debug panel (\`) tunes the hero's animation. */
   debug: boolean;
@@ -156,6 +166,11 @@ let state: Hud = {
   mouseNote: 0,
   volumes: savedVolumes(),
   practice: false,
+  scene: false,
+  sceneAttack: false,
+  sceneThird: false,
+  sceneMap: false,
+  sceneCull: true,
   pace: 1,
   debug: false,
   costume: "",

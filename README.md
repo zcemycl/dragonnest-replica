@@ -15,6 +15,7 @@
 | Background music                              | ACE-Step 1.5 (turbo)                                                           | [`gen-music.py`](scripts/gen-music.py)                                                                         |
 | Fallback sounds                               | Web Audio synthesiser                                                          | [`synth.ts`](public/src/game/synth.ts)                                                                         |
 | Village and props                             | FLUX.2 klein (concept picture) → TRELLIS.2 (3D model), served by Auto3D Local  | [`gen-village-assets.py`](scripts/gen-village-assets.py)                                                       |
+| Mistwood scenery and monsters                 | FLUX.2 klein → TRELLIS.2; monsters rigged and animated by script in Blender    | [`gen-mist-assets.py`](scripts/gen-mist-assets.py), [`rig_monsters.py`](scripts/rig_monsters.py)               |
 | Cobbled ground                                | FLUX.2 klein texture, packed into a GLB with trimesh                           | [`gen-village-assets.py`](scripts/gen-village-assets.py)                                                       |
 | Wind over the lobby meadow                    | GLSL shader                                                                    | [`wind.ts`](public/src/game/wind.ts)                                                                           |
 | Heroes and monsters                           | Rigged GLBs exported from Blender (heroes use a VRoid-style skeleton)          | S3 `models/`                                                                                                   |
@@ -129,6 +130,16 @@ Models need the Auto3D server running (`../../Auto3D_Local/.venv/bin/auto3d serv
 
 ```bash
 scripts/gen-village-assets.py models
+```
+
+The Mistwood (a foggy trail with an ambush in each clearing and the boss at its end; layout in [`level.ts`](public/src/game/world/level.ts)) has scenery and monsters that are made the same way, and the monsters then rigged and animated in Blender:
+
+```bash
+scripts/gen-mist-assets.py concepts && scripts/gen-mist-assets.py models
+```
+
+```bash
+blender -b -P scripts/rig_monsters.py
 ```
 
 ## Environment variables

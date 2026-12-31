@@ -3,17 +3,28 @@ import { GoldButton, Sheet, clock } from "./bits";
 import { SettingSliders, SoundToggle } from "./SettingControls";
 
 export function Pause({ game }: { game: Game }) {
-  const practice = useHud((s) => s.practice);
+  const practice = useHud((s) => s.practice),
+    scene = useHud((s) => s.scene),
+    attack = useHud((s) => s.sceneAttack);
   return (
     <Sheet>
       <h2 className="gilded text-5xl md:text-7xl">Paused</h2>
       <div className="flex flex-col gap-3">
         <GoldButton autoFocus onClick={() => game.setPaused(false)}>
-          {practice ? "Back to the preview" : "Keep fighting"}
+          {practice || scene ? "Back to the preview" : "Keep fighting"}
         </GoldButton>
+        {scene && (
+          <GoldButton
+            quiet
+            aria-pressed={attack}
+            onClick={() => game.toggleSceneAttack()}
+          >
+            Monsters attack: {attack ? "on" : "off"}
+          </GoldButton>
+        )}
         <SoundToggle />
         <GoldButton quiet onClick={() => game.toSelect()}>
-          Choose another class
+          {scene ? "Back to the lobby" : "Choose another class"}
         </GoldButton>
         <SettingSliders />
       </div>

@@ -112,6 +112,7 @@ export {
   ROCK_PROP,
   TREE_PROP,
   VILLAGE_PROPS,
+  MIST_PROPS,
   propFile,
   type PropId,
 } from "./props";
@@ -128,3 +129,4 @@ export {
 export { T } from "./class-tints";
 export { CLERIC } from "./cleric";
 export { ARCHER } from "./archer";
+export * from "./scene";

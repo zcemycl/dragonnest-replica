@@ -2,17 +2,13 @@ import * as THREE from "three";
 import type { Game } from "../game";
 import { blowOf, stopsHim } from "../bodies";
 import { sfx } from "../audio";
-import { ARENA_RADIUS } from "../world";
+import { confine } from "../world";
 import { TAU, forward, rand } from "../util";
 import { Foe } from "./Foe";
 import { STATS } from "./helpers";
 
 export function keepIn(self: Foe) {
-  const r = Math.hypot(self.pos.x, self.pos.z),
-    lim = ARENA_RADIUS - self.radius;
-  if (r <= lim) return;
-  self.pos.x *= lim / r;
-  self.pos.z *= lim / r;
+  confine(self.pos, self.radius);
 }
 
 export function pickWander(self: Foe, dist: number) {

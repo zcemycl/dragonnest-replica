@@ -29,6 +29,14 @@ export function hurtHero(
   stops: boolean,
 ) {
   if (!heroAlive(self) || self.ended) return;
+  if (self.scene) {
+    // the scene preview: you feel the blow, and lose nothing
+    sfx.hurt();
+    shake(self, 0.45);
+    self.post.kick(0.1, 0.22, 0xff1020);
+    hud.set({ hurt: ++self.ids });
+    return;
+  }
   const left = throughBuffs(self, dmg, from, push);
   if (left === null) return;
   const d = Math.round(left * rand(0.9, 1.1));

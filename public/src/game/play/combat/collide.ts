@@ -5,7 +5,7 @@ import { Foe, HERO_MASS } from "../../foe";
 import { inside } from "./targets";
 import type { GameHost } from "../host";
 import { middle } from "../../shapes";
-import { ARENA_RADIUS } from "../../world";
+import { confine } from "../../world";
 import { keepOut } from "../../world/solids";
 
 /** How wide the hero is against a wall, m. */
@@ -52,11 +52,8 @@ export function collide(self: GameHost) {
       H.z -= p.z * kh;
       a.pos.x += p.x * kf;
       a.pos.z += p.z * kf;
-      const r = Math.hypot(a.pos.x, a.pos.z),
-        lim = ARENA_RADIUS - a.radius; // pinned at the wall: the push comes back
-      if (r > lim) {
-        a.pos.x *= lim / r;
-        a.pos.z *= lim / r;
+      // pinned at the wall: the push comes back
+      if (confine(a.pos, a.radius)) {
         const back = part(self, body(a), hero());
         if (back) {
           H.x += back.x;

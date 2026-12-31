@@ -4,6 +4,7 @@ import { cloneProp } from "../props";
 import { TAU } from "../util";
 import { World } from "./World";
 import { plaza } from "./village-ground";
+import { cellMeshes } from "./chunks";
 import { forest, type Band } from "./forest";
 
 type Rand = (a: number, b: number) => number;
@@ -83,7 +84,10 @@ function stand(
     self.occluders.push({ o, x, z, r: Math.max(size.x, size.z) * 0.5, box });
 }
 
-/** Many of one small or far-off thing in a band, as one draw call. */
+/** Ferns and rocks are drawn in cells this wide. */
+const CELL = 24;
+
+/** Many of one small or far-off thing in a band, one draw call to each cell of the ground. */
 function strew(
   self: World,
   id: PropId,
@@ -113,16 +117,17 @@ function strew(
   });
   src.traverse((o) => {
     if (!(o instanceof THREE.Mesh)) return;
-    const im = new THREE.InstancedMesh(o.geometry, o.material, n),
-      m = new THREE.Matrix4();
-    places.forEach((p, i) =>
-      im.setMatrixAt(i, m.multiplyMatrices(p, o.matrixWorld)),
-    );
-    im.userData.shared = true;
-    im.castShadow = to < 30;
-    im.receiveShadow = true;
-    im.frustumCulled = false;
-    self.scene.add(im);
+    for (const { im } of cellMeshes(
+      o.geometry,
+      o.material,
+      places,
+      CELL,
+      o.matrixWorld,
+    )) {
+      im.userData.shared = true;
+      im.castShadow = to < 30;
+      self.scene.add(im);
+    }
   });
 }
 

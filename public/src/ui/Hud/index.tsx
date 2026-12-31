@@ -4,6 +4,7 @@ import { useDebug } from "@/hooks";
 import { TouchControls } from "../Touch";
 import { Controls, Preview } from "./Controls";
 import { DebugBar } from "./DebugBar";
+import { SceneHud } from "./Scene";
 import { Skills } from "./Skills";
 import { Boss, Combo, MouseSpeed, Notice, Wave } from "./Status";
 import { Vitals } from "./Vitals";
@@ -13,7 +14,16 @@ export function Hud({ game }: { game: Game }) {
     practice = useHud((s) => s.practice),
     debugMode = useHud((s) => s.debug),
     windows = useDebug((s) => s.open) && debugMode, // the debug windows take the key list's corner
-    touch = useHud((s) => s.touch);
+    touch = useHud((s) => s.touch),
+    scene = useHud((s) => s.scene);
+  if (scene)
+    return (
+      <div className="pointer-events-none absolute inset-0">
+        <SceneHud game={game} />
+        <Notice />
+        <MouseSpeed />
+      </div>
+    );
   return (
     <div className="pointer-events-none absolute inset-0">
       {hurt > 0 && (

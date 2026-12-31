@@ -164,6 +164,27 @@ export class GameHost {
   tap: { code: string; at: number } | null = null;
   stick: { x: number; z: number } | null = null;
   practice = false;
+  /** Scene preview: walking the arena in first person. */
+  scene = false;
+  /** The X-ray view's eye: what it looks at, how that is panned off your character, and from where. */
+  map = { x: 0, z: 0, panX: 0, panZ: 0, yaw: 0, pitch: 0.85, distance: 48 };
+  /** Trees and large props as [x, z, radius], for the side map. */
+  landmarks: [number, number, number][] = [];
+  /** Puts back what the X-ray view changed. */
+  unfade: (() => void)[] = [];
+  /** X-ray view: removes what your character cannot see, and counts what is left. */
+  cull: (() => void) | null = null;
+  shown = { monsters: 0, scenery: 0, total: 0 };
+  /** Scene preview: the frame rate over time, and what the last frame drew. */
+  perf = {
+    at: 0,
+    frames: 0,
+    time: 0,
+    mode: "walk" as "on" | "off" | "walk",
+    points: [] as { fps: number; mode: "on" | "off" | "walk" }[],
+    calls: 0,
+    triangles: 0,
+  };
   orb = {
     yaw: 0,
     pitch: 0.22,

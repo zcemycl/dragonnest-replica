@@ -41,7 +41,8 @@ export function ClassSelectView({
         fight={fight}
         settings={settings}
       />
-      <header className="col-span-full flex items-start justify-between gap-3">
+      {/* the right of the header is left for the frame rate graph */}
+      <header className="col-span-full flex items-start justify-between gap-3 pr-48">
         <h1 className="font-title text-xl text-gold md:text-2xl [@media(max-height:500px)]:text-lg">
           Awakening Arena
         </h1>

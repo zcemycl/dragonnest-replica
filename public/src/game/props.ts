@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   ABYSS_PROPS,
+  MIST_PROPS,
   OUTSIDE_PROPS,
   fullUrl,
   modelUrl,
@@ -61,9 +62,12 @@ async function loadOne(id: PropId, data?: ArrayBuffer) {
 }
 
 /** The props a fight needs on top of the village ones, which load with the game. */
-export function arenaProps(village: boolean, abyss: boolean): PropId[] {
-  if (!village) return OUTSIDE_PROPS;
-  return abyss ? ABYSS_PROPS : [];
+export function arenaProps(
+  { village, mist }: { village?: boolean; mist?: boolean },
+  abyss: boolean,
+): PropId[] {
+  if (!village && !mist) return OUTSIDE_PROPS;
+  return [...(mist ? MIST_PROPS : []), ...(abyss ? ABYSS_PROPS : [])];
 }
 
 /** Loads each prop once. One that fails is left out, and tried again next time. */

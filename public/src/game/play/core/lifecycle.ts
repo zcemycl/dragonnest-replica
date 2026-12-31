@@ -5,16 +5,7 @@ import { loadFoeSkins } from "../../assets";
 import { arenaProps, loadProps } from "../../props";
 import { sfx } from "../../audio";
 import { classById, modelOf } from "../../classes";
-import {
-  type FoeKind,
-  foeSpec,
-  GOBLIN,
-  GOBLIN_RELEASE,
-  heroSpec,
-  OX,
-  PIG,
-} from "../../models";
-import { FOE_MODEL } from "../constants";
+import { type FoeKind, foeSet, foeSpec, heroSpec } from "../../models";
 import { clearRun, enter } from "./run";
 import { debugMode } from "./state";
 import { maxHp } from "./waves";
@@ -50,9 +41,11 @@ export function begin(
   sfx.unlock();
   self.def = classById(id);
   arena = Math.max(0, Math.min(arena, ARENAS.length - 1));
+  sfx.arena(ARENAS[arena]);
   hud.set({ fight });
   clearRun(self);
   self.practice = practice;
+  self.scene = mode === "scene";
   self.debugTools.on = mode === "debug";
   self.pace = 1;
   hud.set({
@@ -65,6 +58,7 @@ export function begin(
     level,
     paused: false,
     practice,
+    scene: self.scene,
     pace: 1,
     debug: debugMode(self),
     load: 0,
@@ -78,9 +72,9 @@ export function begin(
     };
   void (async () => {
     try {
-      if (!practice) await loadFoeSkins((n) => mark(n * 0.45));
+      if (!practice) await loadFoeSkins(ARENAS[arena], (n) => mark(n * 0.45));
       // before build, which dresses the arena with whatever has loaded
-      await loadProps(arenaProps(!!ARENAS[arena].village, fight === "abyss"));
+      await loadProps(arenaProps(ARENAS[arena], fight === "abyss"));
       if (run !== self.runId) return;
       mark(practice ? 0.2 : 0.5);
       await Promise.race([
@@ -132,23 +126,14 @@ export function loadFoes(self: GameHost, kinds: FoeKind[]): Promise<void> {
   return Promise.all(
     kinds.map(async (k) => {
       if (self.specs.has(k)) return;
-      const url = FOE_MODEL[k],
+      const { url, ...rig } = foeSet(world!.def)[k],
         model = await loadSkin(url).catch((e) => {
           console.warn(url, "failed, using primitives", e);
           return undefined;
         });
       if (self.world !== world || !world || self.specs.has(k)) return; // the arena changed while it loaded
       const spec = foeSpec(k, world.def.foe);
-      if (model && (k === "grunt" || k === "thrower"))
-        Object.assign(spec, {
-          model,
-          skin: GOBLIN[k],
-          riseTime: 0.95,
-          release: k === "thrower" ? GOBLIN_RELEASE : undefined,
-        });
-      if (model && k === "brute")
-        Object.assign(spec, { model, skin: PIG, riseTime: 1.3 });
-      if (model && k === "boss") Object.assign(spec, { model, skin: OX });
+      if (model) Object.assign(spec, rig, { model });
       self.specs.set(k, spec);
     }),
   ).then(() => undefined);

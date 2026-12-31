@@ -2,9 +2,16 @@ import * as THREE from "three";
 import type { ArenaDef } from "../types";
 import { TAU, clamp, fbm2, noise2, smooth } from "../util";
 import { World } from "./World";
-import { grassGeometry } from "./helpers-2";
+import { outOfTrail } from "./level";
+import { plantGrass } from "./grass-cells";
 
 export function height(_self: World, x: number, z: number) {
+  // the trail is level; the land rises in the woods well off it
+  if (_self.def.mist)
+    return (
+      smooth(9, 30, outOfTrail(x, z)) *
+      (1.5 + fbm2(x * 0.07 + 9, z * 0.07 + 9) * 6)
+    );
   const r = Math.hypot(x, z);
   // a village needs level ground; its hills start well beyond the houses
   const [from, to] = _self.def.village ? [48, 80] : [27, 52];
@@ -53,18 +60,24 @@ export function addGrass(
         "#include <normal_fragment_begin>\nnormal=normalize(vNormal);",
       );
   };
-  const im = new THREE.InstancedMesh(grassGeometry(), mat, def.grassCount),
-    m = new THREE.Matrix4(),
+  const places: THREE.Matrix4[] = [],
     q = new THREE.Quaternion(),
     up = new THREE.Vector3(0, 1, 0),
     v = new THREE.Vector3(),
     s = new THREE.Vector3();
-  let k = 0;
   for (let i = 0; i < def.grassCount; i++) {
     const an = R(0, TAU),
-      d = Math.sqrt(R(0, 1)) * 41,
-      x = Math.sin(an) * d,
+      d = Math.sqrt(R(0, 1)) * 41;
+    let x = Math.sin(an) * d,
       z = Math.cos(an) * d;
+    if (def.mist) {
+      // the whole length of the trail, and a little way into the trees
+      x = R(-36, 38);
+      z = R(-14, 262);
+      const out = outOfTrail(x, z);
+      // the trodden middle keeps only a few weeds
+      if (out > 9 || (out < -5 && R(0, 1) < 0.75)) continue;
+    }
     if (def.floor === "tiles" && d < 22.6) continue;
     // the paved square and its lanes keep only a few weeds
     if (def.village && (d < 21 || Math.min(Math.abs(x), Math.abs(z)) < 1.8))
@@ -77,19 +90,15 @@ export function addGrass(
       continue;
     if (fbm2(x * 0.2 + 5, z * 0.2) < 0.36) continue;
     const h = def.grassHeight * R(0.6, 1.5);
-    im.setMatrixAt(
-      k++,
-      m.compose(
+    places.push(
+      new THREE.Matrix4().compose(
         v.set(x, self.height(x, z), z),
         q.setFromAxisAngle(up, R(0, TAU)),
         s.set(R(0.9, 1.5), h, R(0.9, 1.5)),
       ),
     );
   }
-  im.count = k;
-  im.receiveShadow = true;
-  im.frustumCulled = false;
-  self.scene.add(im);
+  plantGrass(self, places, mat);
 }
 
 /** A camera closer to a background building than this sees little else. */
@@ -126,11 +135,12 @@ function clearView(self: World, focus: THREE.Vector3, camera: THREE.Vector3) {
     len = dx * dx + dz * dz || 1;
   for (const c of self.occluders) {
     if (c.box) {
-      c.o.visible = !inTheWay(c.o, c.box, focus, camera);
+      c.o.visible = self.openView || !inTheWay(c.o, c.box, focus, camera);
       continue;
     }
     const k = clamp(((c.x - camera.x) * dx + (c.z - camera.z) * dz) / len);
     const clear =
+      self.openView ||
       Math.hypot(camera.x + dx * k - c.x, camera.z + dz * k - c.z) > c.r;
     if (!c.fade) {
       c.o.visible = clear;
@@ -169,6 +179,7 @@ export function update(
     self.lava.emissiveIntensity =
       1.5 + Math.sin(self.wind.uTime.value * 1.4) * 0.4;
   self.ambient(dt, focus);
+  for (const f of self.follow) f(focus);
   clearView(self, focus, camera);
   self.motes.update(dt);
   self.leaves.update(dt);

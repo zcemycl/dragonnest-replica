@@ -1,9 +1,11 @@
 import { ARENAS } from "../../arenas";
 import { endGuard, endSniper, endWard } from "../combat/buffs";
-import { WAVES } from "../constants";
+import { BOUNDS } from "../../world";
 import { enterLab, lockPointer } from "./lab";
+import { enterScene } from "./scene";
+import { closeXray } from "./scene-xray";
 import { debugMode, orbiting } from "./state";
-import { maxHp } from "./waves";
+import { maxHp, wavesOf } from "./waves";
 import type { GameHost } from "../host";
 import { hud } from "../../store";
 
@@ -11,7 +13,8 @@ export function enter(self: GameHost) {
   const s = hud.get();
   if (!self.world || !self.hero) return toSelect(self);
   self.power = 1 + s.level * 0.28;
-  self.heroPos.set(0, 0, -9);
+  const a = ARENAS[s.arena];
+  self.heroPos.set(0, 0, a.mist ? 0 : -9);
   self.yaw = self.camYaw = self.anchor = 0;
   self.camPitch = self.tilt = 0.1;
   self.camAt.copy(self.heroPos).setY(1.3);
@@ -19,7 +22,26 @@ export function enter(self: GameHost) {
   self.stage.rest();
   self.waveDelay = 0.9;
   self.ended = false;
-  const a = ARENAS[s.arena];
+  BOUNDS.gate = Infinity;
+  self.world.openView = self.scene;
+  if (self.scene) {
+    enterScene(self);
+    self.perf.points = [];
+    hud.set({
+      sceneAttack: false,
+      sceneThird: false,
+      sceneMap: false,
+      sceneCull: true,
+      hurt: 0,
+      phase: "play",
+      wave: 0,
+      waves: 0,
+      boss: null,
+      notice: { id: ++self.ids, text: a.name, sub: a.sub },
+    });
+    lockPointer(self);
+    return;
+  }
   if (self.practice) {
     self.heroPos.set(0, 0, 0);
     self.camAt.set(0, 1.3, 0);
@@ -50,7 +72,7 @@ export function enter(self: GameHost) {
   hud.set({
     phase: "play",
     wave: 0,
-    waves: debugMode(self) ? 0 : WAVES.length,
+    waves: debugMode(self) ? 0 : wavesOf(a).length,
     boss: null,
     notice: debugMode(self)
       ? {
@@ -68,9 +90,9 @@ export function enter(self: GameHost) {
 
 export function toSelect(self: GameHost) {
   clearRun(self);
-  self.practice = false;
+  self.practice = self.scene = false;
   self.debugTools.end();
-  hud.set({ practice: false, debug: false });
+  hud.set({ practice: false, scene: false, sceneMap: false, debug: false });
   self.stage.rest();
   document.exitPointerLock?.();
   hud.set({
@@ -93,6 +115,7 @@ export function setPaused(self: GameHost, p: boolean) {
 }
 
 export function clearRun(self: GameHost) {
+  closeXray(self);
   self.carried.release();
   for (const f of self.foes) {
     f.rig.root.removeFromParent();

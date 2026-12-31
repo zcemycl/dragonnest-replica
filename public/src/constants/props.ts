@@ -47,6 +47,14 @@ export const PROP_MODELS = [
   "village-grove",
   "village-campfire",
   "village-bench",
+  "mist-oak",
+  "mist-pine",
+  "mist-snag",
+  "mist-roots",
+  "mist-stone",
+  "mist-shrine",
+  "mist-glowcaps",
+  "mist-log",
 ] as const;
 
 export type PropId = (typeof PROP_MODELS)[number];
@@ -58,9 +66,12 @@ export const VILLAGE_PROPS = PROP_MODELS.filter((id) =>
   id.startsWith("village-"),
 );
 
-/** For arenas that are not a village. These load when a fight needs them. */
+/** The foggy forest's own scenery. It loads when a fight there needs it. */
+export const MIST_PROPS = PROP_MODELS.filter((id) => id.startsWith("mist-"));
+
+/** For arenas that are neither. These load when a fight needs them. */
 export const OUTSIDE_PROPS = PROP_MODELS.filter(
-  (id) => !id.startsWith("village-"),
+  (id) => !id.startsWith("village-") && !id.startsWith("mist-"),
 );
 
 /** What the abyss fight adds to the village. */

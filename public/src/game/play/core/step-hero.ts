@@ -9,7 +9,7 @@ import { inside } from "../combat/targets";
 import { GUARD_PACE, LOOK, PACE, WAVES } from "../constants";
 import { followView } from "./camera";
 import { debugMode, heroAlive } from "./state";
-import { nextWave } from "./waves";
+import { nextWave, stepTrail } from "./waves";
 import type { GameHost } from "../host";
 import { clamp, dampAngle, forward, lerp, wrapAngle } from "../../util";
 
@@ -111,10 +111,10 @@ export function stepHero(
   if (speed && Math.random() < dt * 7)
     self.fx.puff(H, 1, 0.5, 0xc8b898, 0.8, 0.3);
 
-  if (
-    !self.practice &&
-    !debugMode(self) && // debug mode: monsters only when dropped from the panel
-    !self.ended &&
+  // debug mode: monsters only when dropped from the panel
+  if (self.practice || debugMode(self) || self.ended) return;
+  if (self.world!.def.mist) stepTrail(self);
+  else if (
     self.wave < WAVES.length - 1 &&
     !self.timers.length &&
     !self.waiting &&

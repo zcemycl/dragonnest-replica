@@ -8,7 +8,9 @@ import { World } from "./World";
  * [prop, height m, x, z, yaw, solid radius]. A radius of 0 is measured from the model. The middle and
  * the places the hero starts stay open.
  */
-const COVER: [PropId, number, number, number, number, number][] = [
+export type Cover = [PropId, number, number, number, number, number];
+
+const COVER: Cover[] = [
   ["village-cottage", 5.6, -12, 7, 2.1, 0],
   ["village-ruin", 4.2, 12.5, -7, -1.1, 0],
   ["village-well", 2.8, 8, 9, 0.4, 0],
@@ -20,8 +22,8 @@ const COVER: [PropId, number, number, number, number, number][] = [
 ];
 
 /** Things in the square to put between yourself and a monster. */
-export function cover(self: World) {
-  for (const [id, height, x, z, yaw, trunk] of COVER) {
+export function cover(self: World, list = COVER) {
+  for (const [id, height, x, z, yaw, trunk] of list) {
     const o = cloneProp(id, height);
     if (!o) continue;
     const size = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()),

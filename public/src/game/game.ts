@@ -29,6 +29,9 @@ import {
 } from "./play/core/touch";
 import { cast } from "./play/moves/cast";
 import { tick } from "./play/core/loop";
+import { toggleSceneAttack, toggleSceneView } from "./play/core/scene";
+import { toggleSceneMap } from "./play/core/scene-map";
+import { toggleSceneCull } from "./play/core/scene-cull";
 
 export class Game {
   readonly host: GameHost;
@@ -127,6 +130,18 @@ export class Game {
   }
   flipPage() {
     return flipPage(this.host);
+  }
+  toggleSceneAttack() {
+    return toggleSceneAttack(this.host);
+  }
+  toggleSceneView() {
+    return toggleSceneView(this.host);
+  }
+  toggleSceneMap() {
+    return toggleSceneMap(this.host);
+  }
+  toggleSceneCull() {
+    return toggleSceneCull(this.host);
   }
   cast(slot: number) {
     return cast(this.host, slot);

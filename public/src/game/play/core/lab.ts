@@ -44,7 +44,8 @@ export function toggleFreeze(self: GameHost) {
 }
 
 export function lockPointer(self: GameHost) {
-  if (hud.get().touch) return;
+  // the X-ray map needs the pointer free
+  if (hud.get().touch || hud.get().sceneMap) return;
   const ask = (o?: object) => {
     try {
       return Promise.resolve(

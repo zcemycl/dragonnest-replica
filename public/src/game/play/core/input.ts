@@ -1,5 +1,6 @@
 import { listenKeys } from "./keyboard";
 import { listenPointer } from "./pointer";
+import { listenMap } from "./scene-map";
 import type { GameHost } from "../host";
 
 export type Listen = <K extends keyof WindowEventMap>(
@@ -17,4 +18,5 @@ export function listen(self: GameHost) {
   on(window, "resize", self.resize);
   listenKeys(self, on);
   listenPointer(self, on);
+  listenMap(self, on);
 }

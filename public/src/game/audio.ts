@@ -1,20 +1,38 @@
 import { FX_CLIPS, FX_GAIN, type FxName } from "@/constants";
 import type { SoundOwner } from "@/types";
+import { ARENAS } from "./arenas";
 import { Bank } from "./bank";
 import type { FoeKind } from "./models";
 import { hud, saveVolume, type VolumeKind } from "./store";
 import { Synth } from "./synth";
 import { clamp } from "./util";
 
+const MIST_VOICE = {
+  grunt: "thornling",
+  thrower: "sporecap",
+  brute: "mossback",
+  boss: "warden",
+} as const;
+
+/** The Mistwood's growls, which only a fight there downloads. */
+const MIST_CLIPS = Object.values(MIST_VOICE).flatMap((who) =>
+  (["yell", "hurt", "die"] as const).map((cry) => `${who}-${cry}` as const),
+);
+
 /** Generated effects, wordless voices and music; the synthesiser covers any clip still missing. */
 export class Sfx extends Synth {
-  private readonly bank = new Bank(FX_CLIPS, FX_GAIN);
+  private readonly bank = new Bank(FX_CLIPS, FX_GAIN, MIST_CLIPS);
 
   override unlock() {
     const first = !this.ctx;
     super.unlock();
     if (first && this.ctx && this.out && this.mix)
       this.bank.bind(this.ctx, this.out, this.mix.music);
+  }
+
+  /** Fetches the sounds only this arena has. */
+  arena({ mist }: { mist?: boolean }) {
+    if (mist) this.bank.need(MIST_CLIPS);
   }
 
   /** A clip under its maker's volume (none: the interface's own), else the synthesiser's stand-in. */
@@ -33,12 +51,13 @@ export class Sfx extends Synth {
 
   /** A monster's cry. The gap keeps a crowd from shouting all at once. */
   foe(kind: FoeKind, cry: "yell" | "hurt" | "die" | "skill") {
-    const who = kind === "boss" || kind === "brute" ? kind : "goblin",
+    const own = kind === "boss" || kind === "brute" ? kind : "goblin",
+      who = ARENAS[hud.get().arena]?.mist ? MIST_VOICE[kind] : own,
       // a skill is announced with the same bellow as any threat
       what = cry === "skill" ? "yell" : cry,
       name = `${who}-${what}` as FxName,
       gap = { yell: 1.6, hurt: 0.22, die: 0.12 }[what],
-      roar = who === "boss" && what !== "hurt";
+      roar = kind === "boss" && what !== "hurt";
     this.clip(name, gap, "foe", roar ? () => super.roar() : undefined);
   }
 

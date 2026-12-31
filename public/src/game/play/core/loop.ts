@@ -2,6 +2,9 @@ import { EXPOSURE } from "../constants";
 import { moveCamera, orbitCamera } from "./camera";
 import { resize } from "./lab";
 import { drawOverlay, pushHud } from "./overlay";
+import { sceneCamera, stepScene } from "./scene";
+import { drawMap } from "./scene-overlay";
+import { countFrame, drawPerf } from "./scene-perf";
 import { simulate } from "./simulate";
 import { frozen, orbiting } from "./state";
 import type { GameHost } from "../host";
@@ -16,7 +19,8 @@ export function frame(self: GameHost, now: number) {
 }
 
 export function tune(self: GameHost, raw: number) {
-  if (document.hidden || raw > 0.5) return;
+  // the preview keeps one resolution, so its frame rates can be compared
+  if (document.hidden || raw > 0.5 || self.scene) return;
   if (raw > 1 / 42) {
     self.slowFrames++;
     self.fastFrames = 0;
@@ -51,6 +55,33 @@ export function tick(self: GameHost, real: number) {
     self.overlay.clearRect(0, 0, self.w, self.h);
     self.center.set(0.5, 0.45);
     self.post.render(real, self.center);
+    return;
+  }
+  if (self.scene) {
+    const dt = s.paused ? 0 : real;
+    if (dt) {
+      stepScene(self, dt);
+      // from above, the scenery keeps up with the middle of the map
+      const focus = s.sceneMap
+        ? self.aimed.set(self.map.x, 0, self.map.z)
+        : self.heroPos;
+      self.world.update(dt, focus, self.camera.position);
+      sceneCamera(self, dt);
+      self.cull?.();
+    }
+    self.overlay.clearRect(0, 0, self.w, self.h);
+    if (s.sceneMap) drawMap(self);
+    self.post.setScene(self.world.scene, self.camera);
+    // counted over every pass of the frame, not only the last
+    const { info } = self.renderer;
+    info.autoReset = false;
+    info.reset();
+    self.post.render(dt, self.center);
+    info.autoReset = true;
+    self.perf.calls = info.render.calls;
+    self.perf.triangles = info.render.triangles;
+    if (dt) countFrame(self);
+    drawPerf(self);
     return;
   }
   if (!s.paused) {

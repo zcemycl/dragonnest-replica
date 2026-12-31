@@ -65,6 +65,18 @@ export const FX_CLIPS = {
   "boss-yell": 2,
   "boss-hurt": 2,
   "boss-die": 2,
+  "thornling-yell": 2,
+  "thornling-hurt": 2,
+  "thornling-die": 2,
+  "sporecap-yell": 2,
+  "sporecap-hurt": 2,
+  "sporecap-die": 2,
+  "mossback-yell": 2,
+  "mossback-hurt": 2,
+  "mossback-die": 2,
+  "warden-yell": 2,
+  "warden-hurt": 2,
+  "warden-die": 2,
 } as const;
 
 export type FxName = keyof typeof FX_CLIPS;
@@ -85,6 +97,15 @@ export const FX_GAIN: Partial<Record<FxName, number>> = {
   "brute-yell": 0.85,
   "brute-hurt": 0.7,
   "boss-hurt": 0.8,
+  "thornling-yell": 0.55,
+  "thornling-hurt": 0.6,
+  "thornling-die": 0.65,
+  "sporecap-yell": 0.55,
+  "sporecap-hurt": 0.6,
+  "sporecap-die": 0.65,
+  "mossback-yell": 0.85,
+  "mossback-hurt": 0.7,
+  "warden-hurt": 0.8,
 };
 
 /** Plays in the arena, well under the effects. */

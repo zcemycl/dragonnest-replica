@@ -147,9 +147,11 @@ export interface ArenaDef {
   grassHeight: number;
   tree: TreeKind;
   floor: "none" | "tiles" | "lava" | "path" | "ice";
-  ambient: "pollen" | "leaves" | "fireflies" | "embers" | "snow";
+  ambient: "pollen" | "leaves" | "fireflies" | "embers" | "snow" | "wisps";
   foe: { skin: number; cloth: number; accent: number };
   boss: string;
   /** Ringed by the abandoned village rather than cliffs. */
   village?: boolean;
+  /** A forest drowned in fog, with its own scenery and monsters. */
+  mist?: boolean;
 }

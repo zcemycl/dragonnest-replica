@@ -18,9 +18,15 @@ export class World {
   };
   fogBase!: THREE.Color;
   fires: THREE.Vector3[] = [];
+  /** Run each frame with where the view is centred: scenery that keeps up with it. */
+  follow: ((focus: THREE.Vector3) => void)[] = [];
   lava?: THREE.MeshStandardMaterial;
   tmp = new THREE.Color();
   abyss = false;
+  /** Nothing is hidden or faded to keep the hero in sight (the scene preview, seen through his eyes). */
+  openView = false;
+  /** Seen whole from above: nothing far off is left out. */
+  mapView = false;
   /** Tall scenery: hidden while it stands between the camera and the hero. */
   occluders: {
     o: THREE.Object3D;

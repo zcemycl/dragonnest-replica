@@ -1,7 +1,10 @@
 import { BATTLE_MUSIC, christmasAudioUrl } from "@/constants";
 import { rand } from "./util";
 
-/** Loads the generated clips once and plays them, and loops the battle music. */
+/**
+ * Loads the generated clips once and plays them, and loops the battle music. Clips named in `later`
+ * wait until `need` asks for them.
+ */
 export class Bank<Name extends string> {
   private ctx?: AudioContext;
   private out?: AudioNode;
@@ -10,20 +13,37 @@ export class Bank<Name extends string> {
   private fight?: AudioBufferSourceNode;
   private readonly last = new Map<string, number>();
   private wantMusic = false;
+  /** Clips to load: now if there is somewhere to decode them, else when bound. */
+  private readonly wanted = new Set<Name>();
 
   constructor(
     private readonly clips: Record<Name, number>,
     private readonly gains: Partial<Record<Name, number>>,
-  ) {}
+    later: readonly NoInfer<Name>[] = [],
+  ) {
+    for (const name of Object.keys(clips) as Name[])
+      if (!later.includes(name)) this.wanted.add(name);
+  }
 
   bind(ctx: AudioContext, out: AudioNode, music: AudioNode) {
     this.tune = music;
     this.ctx = ctx;
     this.out = out;
-    for (const [name, takes] of Object.entries(this.clips))
-      for (let i = 1; i <= (takes as number); i++)
-        void this.load(`fx-${name}-${i}.ogg`);
+    for (const name of this.wanted) this.loadTakes(name);
     void this.load(BATTLE_MUSIC.file).then(() => this.sync());
+  }
+
+  need(names: readonly Name[]) {
+    for (const name of names) {
+      if (this.wanted.has(name)) continue;
+      this.wanted.add(name);
+      if (this.ctx) this.loadTakes(name);
+    }
+  }
+
+  private loadTakes(name: Name) {
+    for (let i = 1; i <= this.clips[name]; i++)
+      void this.load(`fx-${name}-${i}.ogg`);
   }
 
   private async load(file: string) {

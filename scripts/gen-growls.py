@@ -58,6 +58,48 @@ GROWLS = {
             3.0,
         ),
     },
+    # the Mistwood's
+    "thornling": {
+        "yell": (
+            "a small creature made of wood hissing and chittering, dry twigs "
+            "creaking and snapping",
+            1.4,
+        ),
+        "hurt": ("a small forest critter's sharp squeak with a crack of dry wood", 0.6),
+        "die": ("a small creature's thin dying chitter as branches splinter", 1.8),
+    },
+    "sporecap": {
+        "yell": (
+            "a small toad-like creature croaking and gurgling angrily, wet and nasal",
+            1.4,
+        ),
+        "hurt": ("a squishy little beast letting out a short wet croak of pain", 0.6),
+        "die": (
+            "a small toad creature's deflating wheezing croak with a soft puff",
+            1.8,
+        ),
+    },
+    "mossback": {
+        "yell": (
+            "a huge troll beast's deep grinding roar, rocks scraping together",
+            1.6,
+        ),
+        "hurt": ("a massive creature's short low grunt with a crunch of stone", 0.7),
+        "die": ("a giant beast's long low moan as boulders crumble", 2.0),
+    },
+    "warden": {
+        "yell": (
+            "a gigantic forest demon's eerie bellowing elk bugle and roar, "
+            "thunderous, echoing",
+            2.5,
+        ),
+        "hurt": ("a gigantic stag beast's harsh deep snort and bellow of pain", 0.9),
+        "die": (
+            "a colossal stag monster's long mournful dying call falling into a "
+            "rumble, wood cracking",
+            3.0,
+        ),
+    },
 }
 
 

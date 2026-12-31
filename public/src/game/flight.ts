@@ -7,7 +7,7 @@ import { Shape as Dot } from "./particles";
 import { lay, middle, moved } from "./shapes";
 import type { Tint } from "./types";
 import { forward, lerp, rand } from "./util";
-import { ARENA_RADIUS } from "./world";
+import { outside } from "./world";
 import { blocked } from "./world/solids";
 import { tintOf } from "./zone";
 
@@ -101,8 +101,7 @@ export class Flying {
     for (let i = 1; i <= n && !this.over; i++) {
       this.at.lerpVectors(was, to, i / n);
       this.shape = this.placed();
-      this.over =
-        (k >= 1 && i === n) || Math.hypot(this.at.x, this.at.z) > ARENA_RADIUS;
+      this.over = (k >= 1 && i === n) || outside(this.at.x, this.at.z);
       // cover stops what flies along the ground, not what drops from the sky
       if (!this.sky && blocked(this.at)) this.over = true;
       if (!way) continue;
